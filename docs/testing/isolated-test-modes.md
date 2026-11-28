@@ -18,6 +18,16 @@ runner は、DBへの接続やコンテナの起動より前に注釈を確認�
 
 SHARED のクラス（2026-11-18時点で29クラス）は、`payment.safety` のFeature125（owned経路）系27クラスと、`support.isolation` の `FlywayMaintenanceProfilePostgresTest`・`IndependentContainerSmokeTest` です（後者は名前に反して、共有 `ecsite_test` への接続を確認するテストです）。一覧は `grep -rl "IsolatedTestMode(" src/test/java` で確認できます。
 
+## 回帰テストの計画を作る（Feature148）
+
+grep で選んだテストをまとめて流すときは、`scripts/plan-isolated-tests.sh` で計画を作ります。テストのファイルの一覧かクラス名を渡すと、1 クラス 1 行で、`tc <クラス>`（`--testcontainers`）か `shared <クラス>`（`--reset-test-db`）を出します。共有 `ecsite_test` だけを使うクラスは `shared` になります。名前が `Test` で終わらない補助クラス（Fixture、Mock など）は、runner が拒むため除き、除いた名前を標準エラーに出します。
+
+```bash
+grep -rl 'ShippingStop' src/test/java | scripts/plan-isolated-tests.sh > plan.txt
+```
+
+SHARED のクラスは、2026-11-28 時点で 33 クラスです。
+
 ## 実行例
 
 ```bash
