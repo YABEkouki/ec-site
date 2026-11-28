@@ -66,7 +66,7 @@ class OrderChangeFlowClosurePostgresTest {
     @Autowired org.springframework.test.web.servlet.MockMvc mvc;
     @MockitoBean PaymentGateway gateway;
     PaymentSafetyExpandPostgresTest db;
-    String newStatus,oldCancelMode;
+    String newStatus,oldCancelMode,oldStatus;
     final AtomicBoolean oldCancelled=new AtomicBoolean();
     String oldFlow,newFlow;
     UUID operation;
@@ -87,7 +87,7 @@ class OrderChangeFlowClosurePostgresTest {
         OrderPaymentEvidenceFoundationPostgresTest.db=db;OrderPaymentEvidenceFoundationPostgresTest.jdbc=db.jdbc;
         OrderEditApplicationPlanPostgresTest.db=db;
         new OrderEditAdmissionFoundationPostgresTest().runtime(info);
-        reset(gateway);newStatus="requires_payment_method";oldCancelMode="success";oldCancelled.set(false);operation=null;
+        reset(gateway);newStatus="requires_payment_method";oldCancelMode="success";oldStatus="requires_capture";oldCancelled.set(false);operation=null;
     }
     @AfterEach void stopRuntime(){
         if(db!=null)db.jdbc.update("update order_edit_runtime_control set state='STOPPED',generation_id=null,version=version+1 where id=1");
@@ -131,7 +131,7 @@ class OrderChangeFlowClosurePostgresTest {
         });
         when(gateway.observeOrderChangeFlow(anyString())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();String flow=call.getArgument(0);
-            if(flow.equals(oldFlow))return observation(flow,oldCancelled.get()?"canceled":"requires_capture",6000,Map.of());
+            if(flow.equals(oldFlow))return observation(flow,oldCancelled.get()?"canceled":oldStatus,6000,Map.of());
             assertThat(flow).isEqualTo(newFlow);
             return observation(flow,newStatus,afterAmount,Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",operation.toString()));
         });
@@ -603,6 +603,48 @@ class OrderChangeFlowClosurePostgresTest {
         assertThat(OrderEditAdmissionServicePostgresTest.tx(()->db.jdbc.queryForObject("select f144_close_expired(?,?::jsonb,1,'closer',null)",Boolean.class,operation,expiryDocument("expired")))).isTrue();
         assertThat(operationState()).isEqualTo("ABORTED");
     }
+    /**
+     * Feature148 (F-1): a change held for review for another reason (the original authorization was no longer capturable
+     * when the switch was decided) keeps an authorized new payment and no other work. After the automatic window and the
+     * new authorization expire it meets every other condition of f144_change_closable, and only the state condition
+     * keeps it open: just the reviews listed there are closed after expiry.
+     */
+    @Test void aChangeReviewedForAnotherReasonIsNotClosedAfterItsNewAuthorizationExpires(){
+        f=OrderEditAdmissionServicePostgresTest.fixture(false);added=helper().product(f,7000);stockBefore=stock();
+        admission=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        // Room for the DB retry delay (5 seconds) inside the automatic window, counted from now as in stuck().
+        OrderEditAdmissionServicePostgresTest.tx(()->db.jdbc.queryForObject(
+                "select f125_execution_initialize(e.admission_id,(clock_timestamp()-e.original_commit_at)+interval '15 seconds') from order_edit_admission_evidences e where e.admission_id=?",
+                Object.class,admission));
+        assertThat(service().execute(admission).status()).isEqualTo(OrderEditExecutionService.Status.HELD);
+        payment=db.jdbc.queryForObject("select new_payment_id from order_change_operations where id=?",Long.class,operation);
+        authorization=db.jdbc.queryForObject("select id from payment_transactions where payment_id=?",Long.class,payment);
+        // The customer authorizes; meanwhile the original authorization was canceled at PAY.JP.
+        newStatus="requires_capture";oldStatus="canceled";
+        var execution=service();var resumed=execution.reconcile(admission);
+        if(resumed.status()==OrderEditExecutionService.Status.HELD){
+            db.jdbc.queryForObject("select pg_sleep(greatest(0,extract(epoch from next_attempt_at-clock_timestamp()))+0.02) from order_edit_execution_controls where admission_id=?",Object.class,admission);
+            resumed=execution.execute(admission);
+        }
+        var result=resumed;
+        assertThat(one("select state||':'||coalesce(financial_review_reason,'-') from order_change_operations where id=?",operation))
+            .as(()->"result="+result.status()+" execution="+one("select execution_state||':'||coalesce(reason_code,'-') from order_edit_admissions where id=?",admission))
+            .isEqualTo("MANUAL_REVIEW:OLD_AUTH_NOT_READY");
+        assertThat(one("select status from payments where id=?",payment)).isEqualTo("AUTHORIZED");
+        assertThat(one("select switch_decided_at::text from order_change_operations where id=?",operation)).isNull();
+        db.jdbc.queryForObject("select pg_sleep(greatest(0,extract(epoch from automatic_until-clock_timestamp()))+0.05) from order_edit_execution_controls where admission_id=?",Object.class,admission);
+        db.jdbc.update("update payment_authorization_expiries set source='PROVIDER',expires_at=authorization_base_at+interval '1 millisecond' where payment_id=?",payment);
+        clearInvocations(gateway);
+
+        assertThat(expiredClosures.closableOperation(f.order())).isEmpty();
+        assertThat(db.jdbc.queryForObject("select f144_change_closable(?)",Boolean.class,operation)).isFalse();
+        assertThatThrownBy(this::closeExpired).isInstanceOf(ChangeFlowClosureException.class);
+        verify(gateway,never()).observeExpiredFlow(anyString());
+        assertThat(operationState()).isEqualTo("MANUAL_REVIEW");
+        assertThat(one("select status from payments where id=?",payment)).isEqualTo("AUTHORIZED");
+        assertThat(count("order_change_expired_closures where operation_id=?",operation)).isZero();
+        assertHeld(admission);assertThat(stock()).isEqualTo(stockBefore-1);
+    }
     @Test void anAuthorizationBeforeItsRecordedExpiryIsNotClosable(){
         stuck();preAuthorization=false;newStatus="requires_capture";
         synchronization.synchronize(snapshots.find(authorization).orElseThrow());
@@ -645,6 +687,25 @@ class OrderChangeFlowClosurePostgresTest {
         assertThatThrownBy(()->db.jdbc.update("update order_change_expired_closures set internal_note='x' where operation_id=?",operation)).hasMessageContaining("append only");
         assertThatThrownBy(()->db.jdbc.update("delete from order_change_expired_closures where operation_id=?",operation)).hasMessageContaining("append only");
         assertThat(OrderEditAdmissionServicePostgresTest.tx(()->db.jdbc.queryForObject("select f144_close_expired(?,'{}'::jsonb,1,'closer',null)",Boolean.class,operation))).isFalse();
+    }
+    /**
+     * Feature148 (F-2): with the expiry proof written, the DB accepts only the closure that proof stands for. Only
+     * f144_close_expired writes the proof, so the test runs a copy of it that changes just the closure it records; the
+     * copy lives in pg_temp and is rolled back with the refused transaction.
+     */
+    @ParameterizedTest @ValueSource(strings={"reason","request"})
+    void theExpiryProofPermitsOnlyItsOwnClosure(String change){
+        expired("AUTHORIZED");
+        String original=db.jdbc.queryForObject("select pg_get_functiondef('f144_close_expired(uuid,jsonb,bigint,text,text)'::regprocedure)",String.class);
+        String closure="'CLOSED_UNAPPLIED','NEW_AUTH_EXPIRED',op.id)";
+        assertThat(original).contains("FUNCTION public.f144_close_expired(").containsOnlyOnce(closure);
+        String copy=original.replace("FUNCTION public.f144_close_expired(","FUNCTION pg_temp.f148_close_other(")
+            .replace(closure,change.equals("reason")?"'CLOSED_UNAPPLIED','REAUTH_UNFINISHED',op.id)":"'CLOSED_UNAPPLIED','NEW_AUTH_EXPIRED',gen_random_uuid())");
+        assertThatThrownBy(()->OrderEditAdmissionServicePostgresTest.tx(()->{db.jdbc.execute(copy);
+            return db.jdbc.queryForObject("select pg_temp.f148_close_other(?,?::jsonb,1,'closer',null)",Boolean.class,operation,expiryDocument("expired"));}))
+            .hasStackTraceContaining("Expired proof permits only its own closure");
+        assertExpiredUntouched();
+        assertThat(closeExpired()).isEqualTo(ExpiredChangeClosureService.Outcome.CLOSED);assertExpiredClosed();
     }
     @Test void theAdministratorClosesAnExpiredChangeFromTheOrderDetail() throws Exception {
         expired("NEW_FLOW_EVIDENCE_MISMATCH");
