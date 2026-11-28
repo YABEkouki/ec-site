@@ -163,7 +163,11 @@ class OrderChangeFlowClosurePostgresTest {
     void stuck(Duration window){
         f=OrderEditAdmissionServicePostgresTest.fixture(false);added=helper().product(f,7000);stockBefore=stock();
         admission=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
-        if(window!=null)OrderEditAdmissionServicePostgresTest.tx(()->db.jdbc.queryForObject("select f125_execution_initialize(?,?::interval)",Object.class,admission,window.toMillis()+" milliseconds"));
+        // Feature148: the DB counts the automatic window from the acceptance commit (V72). Count it from now instead, so a
+        // slow fixture under load never leaves the execution below past its deadline.
+        if(window!=null)OrderEditAdmissionServicePostgresTest.tx(()->db.jdbc.queryForObject(
+                "select f125_execution_initialize(e.admission_id,(clock_timestamp()-e.original_commit_at)+?::interval) from order_edit_admission_evidences e where e.admission_id=?",
+                Object.class,window.toMillis()+" milliseconds",admission));
         assertThat(service().execute(admission).status()).isEqualTo(OrderEditExecutionService.Status.HELD);
         assertHeld(admission);assertThat(stock()).isEqualTo(stockBefore-1);
         payment=db.jdbc.queryForObject("select new_payment_id from order_change_operations where id=?",Long.class,operation);
