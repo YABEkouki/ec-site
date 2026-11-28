@@ -939,18 +939,25 @@ class WarehouseExportPostgresTest {
             assertThat(w.getStatusDisplayName()).isEqualTo("注文受付");
             return null;
         });
-        assertThat(found(prepared.order(), null, null)).isTrue();
-        assertThat(found(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, null)).isTrue();
-        assertThat(found(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.NOT_PREPARING, null)).isFalse();
-        assertThat(found(waiting.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, null)).isFalse();
-        assertThat(found(waiting.order(), com.example.ecsite.form.AdminShippingPreparationFilter.NOT_PREPARING, OrderStatus.ORDERED)).isTrue();
-        assertThat(found(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, OrderStatus.SHIPPED)).isFalse();
+        assertThat(found(prepared.order(), null, null)).as(() -> searchFacts(prepared.order(), null, null)).isTrue();
+        assertThat(found(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, null)).as(() -> searchFacts(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, null)).isTrue();
+        assertThat(found(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.NOT_PREPARING, null)).as(() -> searchFacts(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.NOT_PREPARING, null)).isFalse();
+        assertThat(found(waiting.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, null)).as(() -> searchFacts(waiting.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, null)).isFalse();
+        assertThat(found(waiting.order(), com.example.ecsite.form.AdminShippingPreparationFilter.NOT_PREPARING, OrderStatus.ORDERED)).as(() -> searchFacts(waiting.order(), com.example.ecsite.form.AdminShippingPreparationFilter.NOT_PREPARING, OrderStatus.ORDERED)).isTrue();
+        assertThat(found(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, OrderStatus.SHIPPED)).as(() -> searchFacts(prepared.order(), com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING, OrderStatus.SHIPPED)).isFalse();
         // Combined with the authorization expiry filter (both optional filters in one query).
         var both = new com.example.ecsite.form.AdminOrderSearchForm();
         both.setOrderId(prepared.order());
         both.setShippingPreparation(com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING);
         both.setAuthorizationExpiry(com.example.ecsite.form.AdminAuthorizationExpiryFilter.EXPIRED);
-        assertThat(orderService.searchOrders(both, 7L, 0, 10).getContent()).isEmpty();
+        assertThat(orderService.searchOrders(both, 7L, 0, 10).getContent()).as(() -> searchFacts(prepared.order(), null, null)).isEmpty();
+    }
+
+    /** Feature148: a one-off miss of this search was never explained; show the order's row if it happens again. */
+    String searchFacts(long orderId, com.example.ecsite.form.AdminShippingPreparationFilter preparation, OrderStatus status) {
+        return "search order=" + orderId + " preparation=" + preparation + " status=" + status + " row=" + jdbc.queryForMap(
+                "select status, shipping_preparation_started_at, handling_status, assigned_admin_account_id, ordered_at, user_id from orders where id=?",
+                orderId);
     }
 
     boolean found(long orderId, com.example.ecsite.form.AdminShippingPreparationFilter preparation, OrderStatus status) {
