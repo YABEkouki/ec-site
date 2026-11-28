@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>休業日カレンダー</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <header th:replace="~{fragments/admin-header :: header}">
+    </header>
+
+    <main>
+        <h1>休業日カレンダー</h1>
+
+        <p th:if="${successMessage}" th:text="${successMessage}" class="message-success"></p>
+        <p th:if="${errorMessage}" th:text="${errorMessage}" class="message-error"></p>
+
+        <p>店と倉庫が休む日です。休業日には変更期限と倉庫向けの出力が来ません（次の営業日に回ります）。
+            一度決まった注文の変更期限は、あとから休業日を変えても変わりません。</p>
+        <p th:unless="${calendar.editable}" id="business-calendar-read-only">
+            休業日を変更できるのは、出荷の緊急対応の権限を持つ管理者だけです。</p>
+
+        <section id="business-calendar-warnings" th:unless="${#lists.isEmpty(calendar.longClosures)}">
+            <h2>注意</h2>
+            <p class="action-required-danger">
+                休業日が <span th:text="${longClosureDays}"></span> 日以上続く期間があります。
+                その直前の営業日の14時以降に受け付けた注文は、変更期限の時点でカード与信の有効期限まで24時間を切り、
+                自動では出荷準備に進まない場合があります（管理者の対応待ちになります）。</p>
+            <ul>
+                <li th:each="c : ${calendar.longClosures}"
+                    th:text="|${#temporals.format(c.first, 'yyyy/MM/dd')} 〜 ${#temporals.format(c.last, 'yyyy/MM/dd')}（${c.days} 日）|">
+                </li>
+            </ul>
+        </section>
+
+        <section id="business-calendar-weekdays">
+            <h2>休業日にする曜日</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>曜日</th>
+                        <th>状態</th>
+                        <th th:if="${calendar.editable}">変更</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="day : ${weekdays}" th:id="|weekday-${day.value}|">
+                        <td th:text="${T(com.example.ecsite.controller.AdminBusinessCalendarController).weekdayName(day)}"></td>
+                        <td th:text="${calendar.closedWeekdays.contains(day)} ? '休業日' : '営業日'"></td>
+                        <td th:if="${calendar.editable}">
+                            <form th:if="${calendar.closedWeekdays.contains(day)}" th:action="@{/admin/business-calendar/weekdays/open}" method="post">
+                                <input type="hidden" name="day" th:value="${day}">
+                                <button type="submit" class="button-secondary">営業日にする</button>
+                            </form>
+                            <form th:unless="${calendar.closedWeekdays.contains(day)}" th:action="@{/admin/business-calendar/weekdays/close}" method="post">
+                                <input type="hidden" name="day" th:value="${day}">
+                                <button type="submit" class="button-secondary"
+                                    onclick="return confirm('この曜日を毎週の休業日にしますか？');">休業日にする</button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section id="business-calendar-holidays">
+            <h2>日付で登録した休業日（今日以降）</h2>
+            <p>祝日と臨時の休業日です。祝日は年ごとに、内閣府の「国民の祝日」の一覧を見て登録してください。
+                登録・削除できるのは、明日から2年先までの日付です。</p>
+            <form th:if="${calendar.editable}" id="business-calendar-add" th:action="@{/admin/business-calendar/holidays}" method="post">
+                <p>
+                    <label for="holidayDate">日付</label>
+                    <input type="date" id="holidayDate" name="date" required>
+                    <label for="holidayName">名前</label>
+                    <input type="text" id="holidayName" name="name" maxlength="100" required placeholder="例：元日">
+                    <button type="submit">休業日に登録する</button>
+                </p>
+            </form>
+            <p th:if="${#lists.isEmpty(calendar.holidays)}">登録された休業日はありません。</p>
+            <table th:unless="${#lists.isEmpty(calendar.holidays)}">
+                <thead>
+                    <tr>
+                        <th>日付</th>
+                        <th>曜日</th>
+                        <th>名前</th>
+                        <th th:if="${calendar.editable}">削除</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="h : ${calendar.holidays}" th:id="|holiday-${h.date}|">
+                        <td th:text="${#temporals.format(h.date, 'yyyy/MM/dd')}"></td>
+                        <td th:text="${T(com.example.ecsite.controller.AdminBusinessCalendarController).weekdayName(h.date.dayOfWeek)}"></td>
+                        <td th:text="${h.name}"></td>
+                        <td th:if="${calendar.editable}">
+                            <form th:if="${h.date.isAfter(calendar.today)}" th:action="@{/admin/business-calendar/holidays/remove}" method="post">
+                                <input type="hidden" name="date" th:value="${h.date}">
+                                <button type="submit" class="button-secondary"
+                                    onclick="return confirm('この日を休業日から外しますか？');">外す</button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section id="business-calendar-changes">
+            <h2>変更の履歴（新しい順に50件）</h2>
+            <p th:if="${#lists.isEmpty(calendar.changes)}">変更の履歴はありません。</p>
+            <table th:unless="${#lists.isEmpty(calendar.changes)}">
+                <thead>
+                    <tr>
+                        <th>日時</th>
+                        <th>変更</th>
+                        <th>対象</th>
+                        <th>管理者</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="c : ${calendar.changes}">
+                        <td th:text="${#temporals.format(c.at, 'yyyy/MM/dd HH:mm')}"></td>
+                        <td th:switch="${c.type}">
+                            <span th:case="'ADD_HOLIDAY'">休業日を登録</span>
+                            <span th:case="'REMOVE_HOLIDAY'">休業日から外す</span>
+                            <span th:case="'CLOSE_WEEKDAY'">曜日を休業日に</span>
+                            <span th:case="'OPEN_WEEKDAY'">曜日を営業日に</span>
+                        </td>
+                        <td th:text="${c.date != null} ? |${#temporals.format(c.date, 'yyyy/MM/dd')} ${c.name}| : |${T(com.example.ecsite.controller.AdminBusinessCalendarController).weekdayName(T(java.time.DayOfWeek).of(c.isoDow))}曜日|">
+                        </td>
+                        <td th:text="${c.username}"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+
+</body>
+
+</html>
