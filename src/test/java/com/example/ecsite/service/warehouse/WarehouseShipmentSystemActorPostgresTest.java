@@ -124,7 +124,7 @@ class WarehouseShipmentSystemActorPostgresTest {
 
         assertSystemShipment(f, "SHIPPED");
         assertThat(order(f)).containsEntry("shipment_capture_payment_id", f.payment())
-                .containsEntry("shipping_preparation_started_by_account_id", 7L);
+                .containsEntry("shipping_preparation_started_by_account_id", preparer);
         assertThat(captureRow(f)).containsEntry("status", "SUCCEEDED").containsEntry("initiator_type", "SYSTEM")
                 .containsEntry("initiator_id", null).containsEntry("initiator_username", IMPORTER);
         assertThat(capture.captureForWarehouseImport(f.order(), SYSTEM).status()).isEqualTo(CaptureResultStatus.CAPTURED);
@@ -319,11 +319,16 @@ class WarehouseShipmentSystemActorPostgresTest {
         return f;
     }
 
+    /** Feature151: database id of the permitted "first" administrator (set by {@link #prepareByAdministrator}). */
+    long preparer;
+
     void prepareByAdministrator(long order) {
         // Feature136: an administrator (emergency) preparation is written with its record (V97).
         var at = jdbc.queryForObject("select change_deadline_at+interval '10 minutes' from orders where id=?",
                 java.time.LocalDateTime.class, order);
-        com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc, order, com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, 7L, "first"), at, null);
+        var admin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "first");
+        preparer = admin.id();
+        com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc, order, admin, at, null);
     }
 
     CaptureResult captured(Fixture f) { return new CaptureResult(CaptureResultStatus.CAPTURED, f.provider(), null, null); }

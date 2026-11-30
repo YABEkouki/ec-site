@@ -43,9 +43,14 @@ class OrderShippingMetadataPostgresTest {
         return jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at) values(?,100,localtimestamp) returning id", Long.class, user);
     }
 
+    /** Feature151: database id of the permitted "admin" preparer (set by {@link #prepare}). */
+    long preparer;
+
     void prepare(long id) {
         // Feature136: an administrator preparation is written with its emergency record (V97).
-        com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc, id, com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, 7L, "admin"),
+        var admin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "admin");
+        preparer = admin.id();
+        com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc, id, admin,
                 LocalDateTime.of(2026, 10, 16, 10, 0), null);
     }
 
@@ -104,7 +109,7 @@ class OrderShippingMetadataPostgresTest {
         jdbc.update("update orders set shipment_capture_payment_id=? where id=?", payment, id);
         var entity = orders.findById(id).orElseThrow();
         assertThat(entity.getShippingPreparationStartedAt()).isEqualTo(LocalDateTime.of(2026,10,16,10,0));
-        assertThat(entity.getShippingPreparationStartedByAccountId()).isEqualTo(7L);
+        assertThat(entity.getShippingPreparationStartedByAccountId()).isEqualTo(preparer);
         assertThat(entity.getShippingPreparationStartedByUsername()).isEqualTo("admin");
         assertThat(entity.getShippedByAccountId()).isEqualTo(8L);
         assertThat(entity.getShippedByUsername()).isEqualTo("shipper");

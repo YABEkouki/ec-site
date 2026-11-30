@@ -71,7 +71,9 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
         return user(new AdminUserDetails(id, username, "password", true,
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
     }
-    private RequestPostProcessor admin() { return admin(7L, "admin-first"); }
+    /** Feature151: database ids of the two permitted administrators (made in {@link #permittedAdmins()}). */
+    private long firstAdmin, secondAdmin;
+    private RequestPostProcessor admin() { return admin(firstAdmin, "admin-first"); }
     private static final String REASON = "顧客の要望により至急発送";
     /** Feature136: the detail form posts the reason and the confirmed content revision (fresh fixtures: 0). */
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder startPost(long id) {
@@ -80,8 +82,8 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
 
     @org.junit.jupiter.api.BeforeEach
     void permittedAdmins() {
-        com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, 7L, "<script>first</script>");
-        com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, 9L, "second");
+        firstAdmin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "<script>first</script>").id();
+        secondAdmin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "second").id();
     }
     private String postUrl(long id) { return "/admin/orders/" + id + "/start-shipping-preparation"; }
     private String detail(long id, String returnUrl) {
@@ -180,13 +182,13 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
         String returnUrl = "/admin/orders?status=PAID&page=2&size=20&sort=id,desc";
         var before = row(id);
         String username = "<script>first</script>";
-        var post = mvc.perform(startPost((id)).with(admin(7L, username)).with(csrf())
+        var post = mvc.perform(startPost((id)).with(admin(firstAdmin, username)).with(csrf())
                         .param("returnUrl", returnUrl).param("actorId", "999").param("username", "forged"))
                 .andExpect(status().isFound()).andExpect(redirectedUrl(detail(id, returnUrl)))
                 .andExpect(flash().attribute("successMessage", "緊急出荷として発送準備を開始しました。"))
                 .andReturn();
         var saved = row(id);
-        assertThat(saved).containsEntry("shipping_preparation_started_by_account_id", 7L)
+        assertThat(saved).containsEntry("shipping_preparation_started_by_account_id", firstAdmin)
                 .containsEntry("shipping_preparation_started_by_username", username)
                 .containsEntry("shipment_capture_payment_id", null);
         assertThat(saved.get("shipping_preparation_started_at")).isNotNull();
@@ -204,8 +206,8 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
                 .doesNotContain("発送準備を開始する", "<script>first</script>");
         String displayedTime = ((java.sql.Timestamp) saved.get("shipping_preparation_started_at")).toLocalDateTime()
                 .format(DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm"));
-        assertThat(html).contains(displayedTime, "開始管理者ID", ">7</dd>");
-        mvc.perform(startPost((id)).with(admin(9L, "second")).with(csrf()).param("returnUrl", returnUrl))
+        assertThat(html).contains(displayedTime, "開始管理者ID", ">" + firstAdmin + "</dd>");
+        mvc.perform(startPost((id)).with(admin(secondAdmin, "second")).with(csrf()).param("returnUrl", returnUrl))
                 .andExpect(status().isFound()).andExpect(redirectedUrl(detail(id, returnUrl)))
                 .andExpect(flash().attribute("successMessage", "この注文は既に発送準備を開始しています。"));
         assertThat(row(id)).isEqualTo(saved);
@@ -312,14 +314,14 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
         long id = fixture(kind.equals("manual") ? "manual" : "card");
         new TransactionTemplate(manager).executeWithoutResult(tx -> {
             Order order = orders.findById(id).orElseThrow();
-            if (!kind.equals("legacy")) com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc, order, new com.example.ecsite.support.EmergencyShippingFixtures.Admin(17L, "<preparer>"), order.getChangeDeadlineAt());
+            if (!kind.equals("legacy")) com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc, order, "<preparer>", order.getChangeDeadlineAt());
             if (kind.equals("pending") || kind.equals("captured") || kind.equals("failed")) {
                 Payment payment = payments.findByOrderIdOrderByCreatedAtAscIdAsc(id).getFirst();
                 var now = orders.findCurrentTimeInTokyo();
-                order.confirmCardShipment(now, 7L, "admin-first", payment.getId());
+                order.confirmCardShipment(now, firstAdmin, "admin-first", payment.getId());
                 PaymentTransaction capture = new PaymentTransaction(payment, PaymentTransactionType.CAPTURE,
                         order.getTotalAmount(), order.getContentRevision(), UUID.randomUUID().toString(), now,
-                        new PaymentTransactionInitiator(PaymentTransactionInitiatorType.ADMIN, 7L, "admin-first", "memo"));
+                        new PaymentTransactionInitiator(PaymentTransactionInitiatorType.ADMIN, firstAdmin, "admin-first", "memo"));
                 if (kind.equals("captured")) { capture.markSucceeded(payment.getProviderPaymentId(), now); payment.markCaptured(now); order.recordShipmentCaptureSucceeded(payment.getId(), now); }
                 if (kind.equals("failed")) capture.markFailed(payment.getProviderPaymentId(), "failed", "PRIVATE_PROVIDER_RESPONSE", now);
                 transactions.save(capture);
@@ -351,11 +353,11 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
 
     private long pendingCaptureFixture() {
         long id=fixture("card");
-        new TransactionTemplate(manager).executeWithoutResult(tx->{Order order=orders.findById(id).orElseThrow();com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,order,new com.example.ecsite.support.EmergencyShippingFixtures.Admin(18L,"preparer"),order.getChangeDeadlineAt());});
-        var actor=new AdminUserDetails(7L,"original-shipper","password",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        new TransactionTemplate(manager).executeWithoutResult(tx->{Order order=orders.findById(id).orElseThrow();com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,order,"preparer",order.getChangeDeadlineAt());});
+        var actor=new AdminUserDetails(firstAdmin,"original-shipper","password",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         try {
             org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(actor,"",actor.getAuthorities()));
-            captureStart.start(id,7L,"original-shipper","original memo");
+            captureStart.start(id,firstAdmin,"original-shipper","original memo");
         } finally {org.springframework.security.core.context.SecurityContextHolder.clearContext();}
         return id;
     }
@@ -377,13 +379,13 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
         expectedGatewayReads=1;
         when(gateway.retrievePaymentFlow(provider)).thenReturn(new com.example.ecsite.payment.PaymentFlowState(provider,com.example.ecsite.payment.PaymentFlowStatus.valueOf(flowStatus),null,null));
         String returnUrl="/admin/orders?status=SHIPPED&page=2&size=20&sort=id,desc";
-        mvc.perform(post("/admin/orders/"+id+"/capture/requery").with(admin(9L,"new-admin")).with(csrf()).param("returnUrl",returnUrl).param("paymentId","999").param("transactionId","888").param("actorId","777"))
+        mvc.perform(post("/admin/orders/"+id+"/capture/requery").with(admin(secondAdmin,"new-admin")).with(csrf()).param("returnUrl",returnUrl).param("paymentId","999").param("transactionId","888").param("actorId","777"))
             .andExpect(status().isFound()).andExpect(redirectedUrl(detail(id,returnUrl)))
             .andExpect(flash().attribute(flowStatus.equals("SUCCEEDED")?"successMessage":"errorMessage",flowStatus.equals("SUCCEEDED")?"売上確定済みであることを確認しました。":"売上確定結果を引き続き確認中です。"));
-        assertThat(row(id)).containsEntry("status","SHIPPED").containsEntry("shipped_at",before.get("shipped_at")).containsEntry("shipped_by_account_id",7L).containsEntry("shipped_by_username","original-shipper");
+        assertThat(row(id)).containsEntry("status","SHIPPED").containsEntry("shipped_at",before.get("shipped_at")).containsEntry("shipped_by_account_id",firstAdmin).containsEntry("shipped_by_username","original-shipper");
         assertThat(row(id).get("paid_at")!=null).isEqualTo(flowStatus.equals("SUCCEEDED"));
         assertThat(jdbc.queryForObject("select count(*) from order_status_histories where order_id=? and to_status='SHIPPED'",Long.class,id)).isEqualTo(1);
-        assertThat(jdbc.queryForMap("select initiator_id,initiator_username,internal_note from payment_transactions where transaction_type='CAPTURE' and payment_id in(select id from payments where order_id=?)",id)).containsEntry("initiator_id",7L).containsEntry("initiator_username","original-shipper").containsEntry("internal_note","original memo");
+        assertThat(jdbc.queryForMap("select initiator_id,initiator_username,internal_note from payment_transactions where transaction_type='CAPTURE' and payment_id in(select id from payments where order_id=?)",id)).containsEntry("initiator_id",firstAdmin).containsEntry("initiator_username","original-shipper").containsEntry("internal_note","original memo");
         String html=mvc.perform(get("/admin/orders/"+id).with(admin()).param("returnUrl",returnUrl)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("page=2&amp;size=20&amp;sort=id,desc");
         if(flowStatus.equals("SUCCEEDED")){
