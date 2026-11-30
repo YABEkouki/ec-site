@@ -19,7 +19,7 @@ import com.example.ecsite.repository.OrderRepository;
  * its Payments (Order first, Payments by id). The acceptance time is the Asia/Tokyo database clock
  * read after those locks, so every later deadline consumer that locks Order and then reads the
  * database clock observes a time at or after it. No caller-supplied timestamp is accepted.
- * V81 triggers verify the stamp, the 14:00 deadline rule, immutability and the evidence row.
+ * V81 triggers verify the stamp, immutability and the evidence row; V117 verifies the business-day deadline rule.
  */
 @Service
 public class OrderAcceptanceService {
@@ -43,7 +43,8 @@ public class OrderAcceptanceService {
         Objects.requireNonNull(order, "order");
         if (!order.isAwaitingAcceptance()) return false;
         LocalDateTime acceptedAt = orders.findCurrentTimeInTokyo();
-        LocalDateTime deadline = deadlines.calculate(acceptedAt);
+        // Feature150-B: share-locks the business calendar after the Order lock, then reads it.
+        LocalDateTime deadline = deadlines.calculateForAcceptance(acceptedAt);
         order.acceptFormally(acceptedAt, deadline);
         // Flush Order (and the already applied Payment/Transaction success) before the evidence
         // insert, whose trigger cross-checks them. The deferred V81 check requires both at commit.

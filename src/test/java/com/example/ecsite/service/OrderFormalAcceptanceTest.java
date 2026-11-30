@@ -119,4 +119,23 @@ class OrderFormalAcceptanceTest {
         assertThat(view.canStart()).isFalse();
         assertThat(view.message()).contains("正式受注前");
     }
+
+    /** Feature150-B: the formal acceptance takes the deadline from the calendar read under its share lock. */
+    @Test
+    void formalAcceptanceUsesTheLockedCalendarRead() {
+        var orders = org.mockito.Mockito.mock(com.example.ecsite.repository.OrderRepository.class);
+        var deadlines = org.mockito.Mockito.mock(OrderDeadlineCalculator.class);
+        var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        LocalDateTime acceptedAt = LocalDateTime.of(2026, 12, 18, 15, 0);
+        LocalDateTime monday = LocalDateTime.of(2026, 12, 21, 14, 0);
+        org.mockito.Mockito.when(orders.findCurrentTimeInTokyo()).thenReturn(acceptedAt);
+        org.mockito.Mockito.when(deadlines.calculateForAcceptance(acceptedAt)).thenReturn(monday);
+        Order order = Order.awaitingAcceptance(1L, acceptedAt.minusMinutes(5));
+
+        assertThat(new OrderAcceptanceService(orders, deadlines, jdbc).acceptAfterInitialAuthorization(order, 20L, 100L)).isTrue();
+        assertThat(order.getAcceptedAt()).isEqualTo(acceptedAt);
+        assertThat(order.getChangeDeadlineAt()).isEqualTo(monday);
+        org.mockito.Mockito.verify(deadlines).calculateForAcceptance(acceptedAt);
+        org.mockito.Mockito.verify(deadlines, org.mockito.Mockito.never()).calculate(org.mockito.ArgumentMatchers.any(LocalDateTime.class));
+    }
 }

@@ -51,7 +51,7 @@ public class OrderShippingPreparationViewFactory {
         public String message() {
             return switch (state) {
                 case CANDIDATE -> "発送準備開始の候補です。受付時に変更期限・注文状態・決済状況を確認し、開始可否を最終判定します。";
-                case SAME_DAY_CANDIDATE -> "14時以降に受け付けた注文です。本日中であれば、翌日14時の変更期限を待たずに"
+                case SAME_DAY_CANDIDATE -> "14時以降または休業日に受け付けた注文です。本日中であれば、次の営業日14時の変更期限を待たずに"
                         + "緊急出荷として発送準備を開始できます。開始後、お客様は注文の変更・キャンセルができなくなります。";
                 case BEFORE_DEADLINE -> "変更期限前のため、発送準備を開始できません。";
                 case AWAITING_ACCEPTANCE -> "カード与信（3Dセキュア認証を含む）が完了しておらず正式受注前のため、発送準備を開始できません。";
