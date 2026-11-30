@@ -144,8 +144,8 @@ class WarehouseExportPostgresTest {
 
     @Test void administratorPreparationAndCaptureStartRespectTheExpiry() {
         var date = nextBusinessDate();
-        authenticate(41, "expiry-admin");
-        com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, 41L, "expiry-admin");
+        var expiryAdmin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "expiry-admin");
+        authenticate(expiryAdmin.id(), expiryAdmin.username());
         var soon = card(date);
         providerExpiry(soon.payment(), "interval '23 hours'");
         assertThatThrownBy(() -> com.example.ecsite.support.EmergencyShippingFixtures.start(preparations, jdbc, soon.order()))
@@ -159,7 +159,7 @@ class WarehouseExportPostgresTest {
                 .isEqualTo(com.example.ecsite.service.ShippingPreparationStartResult.Status.STARTED);
         jdbc.update("update payment_authorization_expiries set source='PROVIDER', expires_at=authorization_base_at+interval '1 hour'"
                 + " where payment_id=?", prepared.payment());
-        assertThatThrownBy(() -> captureStarts.start(prepared.order(), 41L, "expiry-admin", null))
+        assertThatThrownBy(() -> captureStarts.start(prepared.order(), expiryAdmin.id(), "expiry-admin", null))
                 .isInstanceOf(com.example.ecsite.service.payment.AuthorizationExpiryException.class)
                 .hasMessageContaining("有効期限が切れている");
         assertThat(orderRow(prepared.order())).containsEntry("status", "ORDERED").containsEntry("shipment_capture_payment_id", null);
@@ -391,9 +391,22 @@ class WarehouseExportPostgresTest {
         @Override public java.time.Instant instant() { return now; }
     }
 
+    /**
+     * The refresh pass over this class's payments only. Feature151: in a batched run other classes leave AUTHORIZED
+     * payments with earlier estimated expiries, and a pass takes at most 200 (oldest first), so this class's could be
+     * left out; the candidates are read as the service reads them, then limited to the payments made here.
+     */
     com.example.ecsite.service.payment.AuthorizationExpiryRefreshService refresher(java.time.Clock clock) {
-        return new com.example.ecsite.service.payment.AuthorizationExpiryRefreshService(refreshTransactions, gateway, clock, 200, java.time.Duration.ofHours(6));
+        var scoped = org.mockito.Mockito.mock(com.example.ecsite.service.payment.AuthorizationExpiryRefreshService.Transactions.class,
+                org.mockito.AdditionalAnswers.delegatesTo(refreshTransactions));
+        org.mockito.Mockito.doAnswer(call -> refreshTransactions.candidates(10_000).stream()
+                        .filter(c -> OWN_PAYMENTS.contains(c.paymentId())).limit(call.<Integer>getArgument(0)).toList())
+                .when(scoped).candidates(org.mockito.ArgumentMatchers.anyInt());
+        return new com.example.ecsite.service.payment.AuthorizationExpiryRefreshService(scoped, gateway, clock, 200, java.time.Duration.ofHours(6));
     }
+
+    /** Card payments made by this class's fixtures (Feature151, see {@link #refresher}). */
+    private static final java.util.Set<Long> OWN_PAYMENTS = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     void stubAuthorization(Fixture f, com.example.ecsite.payment.AuthorizationResultStatus status, java.time.Instant expiresAt) {
         org.mockito.Mockito.when(gateway.retrieveAuthorization(flow(f))).thenAnswer(call -> {
@@ -905,7 +918,7 @@ class WarehouseExportPostgresTest {
         writer.runPass();
         assertThat(fileOutputs.find(id).orElseThrow().attempts()).isEqualTo(1);
         rejects("55000", () -> jdbc.update("update warehouse_file_outputs set state='PENDING' where id=?", id));
-        var admin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, 7L, "first");
+        var admin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "first");
         authenticate(admin.id(), admin.username());
         assertThatThrownBy(() -> fileOutputs.retry(id)).isInstanceOf(WarehouseFileOutputStore.NotRetryableException.class);
         rejects("55000", () -> jdbc.update("insert into warehouse_file_output_retries(output_id,admin_account_id,admin_username,previous_attempts,requested_at)"
@@ -944,7 +957,7 @@ class WarehouseExportPostgresTest {
         assertThatThrownBy(() -> fileOutputs.retry(output.id())).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         rejects("42501", () -> jdbc.update("insert into warehouse_file_output_retries(output_id,admin_account_id,admin_username,previous_attempts,requested_at)"
                 + " values (?,?,'nobody',0,now())", output.id(), Long.MAX_VALUE - 1));
-        var admin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, 7L, "first");
+        var admin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "first");
         authenticate(admin.id(), admin.username());
         var reset = fileOutputs.retry(output.id());
         assertThat(reset.state()).isEqualTo(WarehouseFileOutputStore.State.PENDING);
@@ -1741,7 +1754,12 @@ class WarehouseExportPostgresTest {
                 f.order(), f.payment(), transactionId, adminId);
     }
 
-    private static final AtomicInteger DAYS_AGO = new AtomicInteger(1000 + new Random().nextInt(20000));
+    /**
+     * Business dates 1000–16000 days ago (+3 per call), apart from the other warehouse test classes (30000+, 60000+).
+     * Feature151: kept after 1970, because the admin order search without a period starts at 1970-01-01; up to
+     * 21000 days the dates sometimes fell before it and the order-list search missed the order (the Feature148 flake).
+     */
+    private static final AtomicInteger DAYS_AGO = new AtomicInteger(1000 + new Random().nextInt(15000));
 
     record Fixture(long order, long user, long item, long payment, LocalDate businessDate) {}
 
@@ -1751,7 +1769,7 @@ class WarehouseExportPostgresTest {
     void adminPrepare(long orderId) {
         var at = jdbc.queryForObject("select change_deadline_at+interval '10 minutes' from orders where id=?",
                 java.time.LocalDateTime.class, orderId);
-        com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc, orderId, com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, 7L, "first"), at, null);
+        com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc, orderId, com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "first"), at, null);
     }
 
     LocalDate nextBusinessDate() {
@@ -1797,6 +1815,7 @@ class WarehouseExportPostgresTest {
                 // As checkout does (Feature146-C: the stop must work for an order whose active payment is set).
                 order.bindActivePayment(payment); orders.saveAndFlush(order);
                 paymentId = payment.getId();
+                OWN_PAYMENTS.add(paymentId);
             }
             return new Fixture(order.getId(), user.getId(), order.getItems().getFirst().getId(), paymentId, businessDate);
         });

@@ -61,9 +61,12 @@ class OrderEditShipmentIntegrationTest {
         h=new OrderEditReauthorizationIntegrationTest();h.environment=environment;h.applicationJdbc=jdbc;
         h.manager=manager;h.finance=finance;h.financeTransactions=financeTransactions;h.requestStore=requestStore;h.gateway=gateway;
         h.fixtureDatabase(info);
+        shipper=com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,"shipper").id();
     }
     @AfterEach void cleanup(){if(h!=null)h.stopRuntime();reset(orders,clock,evidenceGuard);}
-    void admin(){com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,9L,"shipper");var actor=new com.example.ecsite.security.AdminUserDetails(9L,"shipper","unused",true,
+    /** Feature151: database id of the permitted "shipper" administrator. */
+    volatile long shipper;
+    void admin(){shipper=com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,"shipper").id();var actor=new com.example.ecsite.security.AdminUserDetails(shipper,"shipper","unused",true,
         List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
             new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(actor,"",actor.getAuthorities()));}
@@ -99,8 +102,8 @@ class OrderEditShipmentIntegrationTest {
         preparation(f.order());captureTransport(f.order(),CaptureResultStatus.CAPTURED);
         assertThat(payments.canCaptureForShipment(f.order())).isTrue();
         assertThat(views.read(orders.findById(f.order()).orElseThrow()).canCapture()).isTrue();
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         assertThat(jdbc.queryForObject("select amount from payment_transactions where payment_id=? and transaction_type='CAPTURE'",Integer.class,f.payment())).isEqualTo(total(f.order()));
         assertThat(jdbc.queryForObject("select amount from payment_transactions where payment_id=? and transaction_type='AUTHORIZE'",Integer.class,f.payment())).isEqualTo(6000);
         assertThat(views.read(orders.findById(f.order()).orElseThrow()).state()).isEqualTo(com.example.ecsite.controller.OrderPaymentViewFactory.State.CAPTURED);
@@ -110,13 +113,13 @@ class OrderEditShipmentIntegrationTest {
         var f=OrderEditAdmissionServicePostgresTest.fixture(false);long product=h.helper().product(f,6000);
         edit(f,List.of(new Line(null,product,1)),OrderChangeRoutePolicy.Route.RETAIN_AUTH);
         preparation(f.order());captureTransport(f.order(),CaptureResultStatus.PENDING);
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
         byte[] body=jdbc.queryForObject("select request_body from capture_requests where payment_id=?",byte[].class,f.payment());
         when(gateway.retrievePaymentFlow(activeFlow(f.order()))).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return new PaymentFlowState(activeFlow(f.order()),PaymentFlowStatus.SUCCEEDED,null,null);
         });
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         assertThat(jdbc.queryForObject("select request_body from capture_requests where payment_id=?",byte[].class,f.payment())).isEqualTo(body);
         verify(gateway,times(1)).capture(any());
     }
@@ -132,7 +135,7 @@ class OrderEditShipmentIntegrationTest {
         edit(f,List.of(new Line(null,replacement,1)),OrderChangeRoutePolicy.Route.RETAIN_AUTH);
         assertThat(jdbc.queryForObject("select count(*) from order_items where id=?",Integer.class,newItem)).isZero();
         preparation(f.order());captureTransport(f.order(),CaptureResultStatus.CAPTURED);
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         assertThat(jdbc.queryForList("select payment_id from payment_transactions where payment_id in (?,?) and transaction_type='CAPTURE'",Long.class,f.payment(),newPayment)).containsExactly(newPayment);
         // Feature133-A: both owned edits and the shipment each record one customer notification. The owned writer
         // inserts history items after the history header; the commit-time snapshot still contains them.
@@ -169,22 +172,22 @@ class OrderEditShipmentIntegrationTest {
         edit(f,List.of(new Line(null,h.helper().product(f,6000),1)),OrderChangeRoutePolicy.Route.RETAIN_AUTH);
         assertThat(jdbc.queryForObject("select content_revision from orders where id=?",Integer.class,f.order())).isEqualTo(2);
         preparation(f.order());captureTransport(f.order(),CaptureResultStatus.CAPTURED);
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         verify(gateway,times(1)).capture(any());
     }
     @Test void reauthorizedOrderCapturesItsFullNewTotal(){
         var f=OrderEditAdmissionServicePostgresTest.fixture(false);
         edit(f,List.of(new Line(null,h.helper().product(f,7000),1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);
         preparation(f.order());captureTransport(f.order(),CaptureResultStatus.CAPTURED);
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         assertThat(jdbc.queryForObject("select count(*) from payment_transactions where payment_id=? and transaction_type='CAPTURE'",Integer.class,f.payment())).isZero();
     }
     @Test void failedCaptureDoesNotCreateAnotherPost(){
         var f=OrderEditAdmissionServicePostgresTest.fixture(false);
         edit(f,List.of(new Line(null,h.helper().product(f,6000),1)),OrderChangeRoutePolicy.Route.RETAIN_AUTH);
         preparation(f.order());captureTransport(f.order(),CaptureResultStatus.FAILED);
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.FAILED);
-        assertThatThrownBy(()->capture.captureForShipment(f.order(),9L,"shipper",null)).isInstanceOf(RuntimeException.class);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.FAILED);
+        assertThatThrownBy(()->capture.captureForShipment(f.order(),shipper,"shipper",null)).isInstanceOf(RuntimeException.class);
         verify(gateway,times(1)).capture(any());
     }
     @Test void unknownCapturePostIsReconciledByGetWithoutResending(){
@@ -192,9 +195,9 @@ class OrderEditShipmentIntegrationTest {
         edit(f,List.of(new Line(null,h.helper().product(f,5000),1)),OrderChangeRoutePolicy.Route.RETAIN_AUTH);
         preparation(f.order());
         when(gateway.capture(any())).thenAnswer(call->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();throw new PaymentGatewayException("response lost");});
-        assertThatThrownBy(()->capture.captureForShipment(f.order(),9L,"shipper",null)).isInstanceOf(PaymentGatewayException.class);
+        assertThatThrownBy(()->capture.captureForShipment(f.order(),shipper,"shipper",null)).isInstanceOf(PaymentGatewayException.class);
         when(gateway.retrievePaymentFlow(activeFlow(f.order()))).thenReturn(new PaymentFlowState(activeFlow(f.order()),PaymentFlowStatus.SUCCEEDED,null,null));
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         verify(gateway,times(1)).capture(any());
     }
     @Test void concurrentCaptureStartsOnlyOnePost()throws Exception{
@@ -209,9 +212,9 @@ class OrderEditShipmentIntegrationTest {
         when(gateway.retrievePaymentFlow(flow)).thenReturn(new PaymentFlowState(flow,PaymentFlowStatus.PROCESSING,null,null));
         var pool=java.util.concurrent.Executors.newSingleThreadExecutor();
         try{
-            var first=pool.submit(()->{admin();try{return capture.captureForShipment(f.order(),9L,"shipper",null);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}});
+            var first=pool.submit(()->{admin();try{return capture.captureForShipment(f.order(),shipper,"shipper",null);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}});
             assertThat(entered.await(30,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-            assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
+            assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
             resume.countDown();assertThat(first.get(30,java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(CaptureResultStatus.CAPTURED);
             verify(gateway,times(1)).capture(any());
             assertThat(jdbc.queryForObject("select count(*) from payment_transactions where payment_id=? and transaction_type='CAPTURE'",Integer.class,f.payment())).isEqualTo(1);
@@ -237,7 +240,7 @@ class OrderEditShipmentIntegrationTest {
         assertThat(total(f.order())).isEqualTo(5000);
         assertThat(jdbc.queryForList("select distinct tax_rate::integer from order_items where order_id=? order by 1",Integer.class,f.order())).containsExactly(8,10);
         preparation(f.order());captureTransport(f.order(),CaptureResultStatus.CAPTURED);
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
     }
 
     @ParameterizedTest @ValueSource(ints={-1,0,1,2,3})
@@ -255,13 +258,13 @@ class OrderEditShipmentIntegrationTest {
         preparation(f.order());
         if(stage==0){
             doReturn(blocked).when(evidenceGuard).inspect(any());
-            assertThatThrownBy(()->capture.captureForShipment(f.order(),9L,"shipper",null)).isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(()->capture.captureForShipment(f.order(),shipper,"shipper",null)).isInstanceOf(RuntimeException.class);
             verify(gateway,never()).capture(any());
         }else{
-            var started=captureStart.start(f.order(),9L,"shipper",null);
+            var started=captureStart.start(f.order(),shipper,"shipper",null);
             doReturn(blocked).when(evidenceGuard).inspect(any());
             if(stage==1)assertThatThrownBy(()->capturePreparation.prepare(started.initialPost())).isInstanceOf(RuntimeException.class);
-            if(stage==2)assertThatThrownBy(()->capture.captureForShipment(f.order(),9L,"shipper",null)).isInstanceOf(RuntimeException.class);
+            if(stage==2)assertThatThrownBy(()->capture.captureForShipment(f.order(),shipper,"shipper",null)).isInstanceOf(RuntimeException.class);
             if(stage==3)assertThat(captureResults.apply(started.snapshot(),new CaptureResult(CaptureResultStatus.CAPTURED,activeFlow(f.order()),null,null)))
                     .isEqualTo(com.example.ecsite.service.payment.PaymentResultApplication.CONFLICT);
             verify(gateway,never()).capture(any());verify(gateway,never()).retrievePaymentFlow(anyString());

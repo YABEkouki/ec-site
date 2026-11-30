@@ -191,7 +191,7 @@ class OrderModificationGuardPostgresTest {
     }
 
     private void prepare(Fixture f) {
-        com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc,f.orderId,com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,1L,"admin"),null,null);
+        com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc,f.orderId,com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,"admin"),null,null);
     }
     private OrderShippingAddressForm address(String name) {
         OrderShippingAddressForm form=new OrderShippingAddressForm();form.setShippingName(name);

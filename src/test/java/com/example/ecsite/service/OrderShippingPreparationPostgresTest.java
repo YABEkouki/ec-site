@@ -87,8 +87,8 @@ class OrderShippingPreparationPostgresTest {
     void setup() {
         workers = Executors.newFixedThreadPool(2);
         release = new CountDownLatch(1);
-        authenticate(7L, "first", "ROLE_ADMIN");
         ensurePermittedAdmins();
+        authenticate(firstAdmin, "first", "ROLE_ADMIN");
     }
 
     @AfterEach
@@ -113,7 +113,7 @@ class OrderShippingPreparationPostgresTest {
         assertThat(result.status()).isEqualTo(ShippingPreparationStartResult.Status.STARTED);
         assertThat(result.startedAt()).isBetween(earliest, latest);
         assertThat(result.startedAt().getNano() % 1000).isZero();
-        assertThat(result.startedByAccountId()).isEqualTo(7L);
+        assertThat(result.startedByAccountId()).isEqualTo(firstAdmin);
         assertThat(result.startedByUsername()).isEqualTo("first");
         assertStored(f, result);
         assertThat(withoutPreparation(state(f))).isEqualTo(withoutPreparation(before));
@@ -126,8 +126,9 @@ class OrderShippingPreparationPostgresTest {
                 + "and convalidated", Integer.class)).isEqualTo(2);
     }
 
-    @ParameterizedTest @ValueSource(longs = {7, 9})
-    void retryKeepsFirstActorAndSkipsPaymentAndDeadlineValidation(long retryActor) {
+    @ParameterizedTest @ValueSource(booleans = {true, false})
+    void retryKeepsFirstActorAndSkipsPaymentAndDeadlineValidation(boolean sameActor) {
+        long retryActor = sameActor ? firstAdmin : secondAdmin;
         Fixture f = fixture(true);
         var original = start(f);
         // Make a new start ineligible. An accepted preparation must still be reusable.
@@ -217,14 +218,14 @@ class OrderShippingPreparationPostgresTest {
         Fixture f = fixture(true);
         var before = state(f);
         CompletableFuture<Integer> blocker = new CompletableFuture<>();
-        Future<ShippingPreparationStartResult> first = workers.submit(() -> asAdmin(7L, "first", () -> tx(() -> {
+        Future<ShippingPreparationStartResult> first = workers.submit(() -> asAdmin(firstAdmin, "first", () -> tx(() -> {
             var result = start(f);
             blocker.complete(backendPid());
             await(release);
             return result;
         })));
         int pid = blocker.get(20, TimeUnit.SECONDS);
-        Future<ShippingPreparationStartResult> second = workers.submit(() -> asAdmin(9L, "second", () -> start(f)));
+        Future<ShippingPreparationStartResult> second = workers.submit(() -> asAdmin(secondAdmin, "second", () -> start(f)));
         assertBlockedBy(pid);
         // The first call has returned inside its outer transaction, but has not committed.
         assertThat(orderRow(f).get("shipping_preparation_started_at")).isNull();
@@ -234,7 +235,7 @@ class OrderShippingPreparationPostgresTest {
         assertThat(firstResult.status()).isEqualTo(ShippingPreparationStartResult.Status.STARTED);
         assertThat(secondResult.status()).isEqualTo(ShippingPreparationStartResult.Status.ALREADY_STARTED);
         assertThat(secondResult.startedAt()).isEqualTo(firstResult.startedAt());
-        assertThat(secondResult.startedByAccountId()).isEqualTo(7L);
+        assertThat(secondResult.startedByAccountId()).isEqualTo(firstAdmin);
         assertThat(secondResult.startedByUsername()).isEqualTo("first");
         assertStored(f, firstResult);
         assertThat(withoutPreparation(state(f))).isEqualTo(withoutPreparation(before));
@@ -244,14 +245,14 @@ class OrderShippingPreparationPostgresTest {
     void orderWaitRechecksCommittedCancellation() throws Exception {
         Fixture f = fixture(true);
         CompletableFuture<Integer> blocker = new CompletableFuture<>();
-        Future<?> first = workers.submit(() -> asAdmin(7L, "holder", () -> tx(() -> {
+        Future<?> first = workers.submit(() -> asAdmin(firstAdmin, "holder", () -> tx(() -> {
             orders.findByIdForUpdate(f.orderId()).orElseThrow();
             jdbc.update("update orders set status='CANCELLED' where id=?", f.orderId());
             blocker.complete(backendPid()); await(release); return null;
         })));
         int pid = blocker.get(20, TimeUnit.SECONDS);
         clearInvocations(orders, paymentService);
-        Future<?> second = workers.submit(() -> asAdmin(9L, "second", () -> start(f)));
+        Future<?> second = workers.submit(() -> asAdmin(secondAdmin, "second", () -> start(f)));
         assertBlockedBy(pid);
         verify(orders, never()).findCurrentTimeInTokyo();
         release.countDown(); first.get(20, TimeUnit.SECONDS);
@@ -265,13 +266,13 @@ class OrderShippingPreparationPostgresTest {
     void databaseTimeIsReadOnlyAfterWaitingForPaymentLock() throws Exception {
         Fixture f = fixture(true);
         CompletableFuture<Integer> blocker = new CompletableFuture<>();
-        Future<?> first = workers.submit(() -> asAdmin(7L, "holder", () -> tx(() -> {
+        Future<?> first = workers.submit(() -> asAdmin(firstAdmin, "holder", () -> tx(() -> {
             payments.findByOrderIdForUpdate(f.orderId());
             blocker.complete(backendPid()); await(release); return null;
         })));
         int pid = blocker.get(20, TimeUnit.SECONDS);
         clearInvocations(orders);
-        Future<ShippingPreparationStartResult> second = workers.submit(() -> asAdmin(9L, "second", () -> start(f)));
+        Future<ShippingPreparationStartResult> second = workers.submit(() -> asAdmin(secondAdmin, "second", () -> start(f)));
         assertBlockedBy(pid);
         verify(orders, never()).findCurrentTimeInTokyo();
         LocalDateTime justBeforeRelease = dbNow();
@@ -285,12 +286,12 @@ class OrderShippingPreparationPostgresTest {
     void acquiredPaymentLockRemainsHeldUntilOuterCommit() throws Exception {
         Fixture f = fixture(true);
         CompletableFuture<Integer> blocker = new CompletableFuture<>();
-        Future<ShippingPreparationStartResult> first = workers.submit(() -> asAdmin(7L, "first", () -> tx(() -> {
+        Future<ShippingPreparationStartResult> first = workers.submit(() -> asAdmin(firstAdmin, "first", () -> tx(() -> {
             var result = start(f);
             blocker.complete(backendPid()); await(release); return result;
         })));
         int pid = blocker.get(20, TimeUnit.SECONDS);
-        Future<Integer> second = workers.submit(() -> asAdmin(9L, "second", () -> tx(() -> {
+        Future<Integer> second = workers.submit(() -> asAdmin(secondAdmin, "second", () -> tx(() -> {
             payments.findByOrderIdForUpdate(f.orderId());
             return backendPid();
         })));
@@ -316,7 +317,7 @@ class OrderShippingPreparationPostgresTest {
         Fixture f = fixture(true);
         CompletableFuture<Integer> blocker = new CompletableFuture<>();
         CompletableFuture<Map<String, Object>> expected = new CompletableFuture<>();
-        Future<?> first = workers.submit(() -> asAdmin(7L, "holder", () -> tx(() -> {
+        Future<?> first = workers.submit(() -> asAdmin(firstAdmin, "holder", () -> tx(() -> {
             // Test-only holder never requests Order, avoiding an artificial lock cycle.
             payments.findByOrderIdForUpdate(f.orderId());
             blocker.complete(backendPid()); await(release);
@@ -331,7 +332,7 @@ class OrderShippingPreparationPostgresTest {
         })));
         int pid = blocker.get(20, TimeUnit.SECONDS);
         clearInvocations(orders);
-        Future<?> second = workers.submit(() -> asAdmin(9L, "second", () -> start(f)));
+        Future<?> second = workers.submit(() -> asAdmin(secondAdmin, "second", () -> start(f)));
         assertBlockedBy(pid);
         verify(orders, never()).findCurrentTimeInTokyo();
         release.countDown(); first.get(20, TimeUnit.SECONDS);
@@ -363,13 +364,13 @@ class OrderShippingPreparationPostgresTest {
         var clock = new AtomicReference<>(f.deadline().minusNanos(1000));
         doAnswer(invocation -> clock.get()).when(orders).findCurrentTimeInTokyo();
         CompletableFuture<Integer> blocker = new CompletableFuture<>();
-        Future<?> first = workers.submit(() -> asAdmin(7L, "holder", () -> tx(() -> {
+        Future<?> first = workers.submit(() -> asAdmin(firstAdmin, "holder", () -> tx(() -> {
             orders.findByIdForUpdate(f.orderId()).orElseThrow();
             blocker.complete(backendPid()); await(release); return null;
         })));
         int pid = blocker.get(20, TimeUnit.SECONDS);
         clearInvocations(orders);
-        Future<ShippingPreparationStartResult> second = workers.submit(() -> asAdmin(9L, "second", () -> start(f)));
+        Future<ShippingPreparationStartResult> second = workers.submit(() -> asAdmin(secondAdmin, "second", () -> start(f)));
         assertBlockedBy(pid);
         verify(orders, never()).findCurrentTimeInTokyo();
         clock.set(f.deadline()); release.countDown(); first.get(20, TimeUnit.SECONDS);
@@ -386,14 +387,14 @@ class OrderShippingPreparationPostgresTest {
         doAnswer(invocation -> clock.get()).when(orders).findCurrentTimeInTokyo();
         when(calculator.calculate(any(), any(ChargeTaxSnapshot.class))).thenReturn(amount(f.taxId(), 1000));
         CompletableFuture<Integer> blocker = new CompletableFuture<>();
-        Future<?> first = workers.submit(() -> asAdmin(7L, "first", () -> tx(() -> {
+        Future<?> first = workers.submit(() -> asAdmin(firstAdmin, "first", () -> tx(() -> {
             com.example.ecsite.support.LegacyItemDecreaseFixture.decreaseContentOnly(context, f.orderId(), f.userId(), java.util.Map.of(f.itemIds().get(0), 1, f.itemIds().get(1), 0));
             blocker.complete(backendPid()); await(release); return null;
         })));
         int pid = blocker.get(20, TimeUnit.SECONDS);
         clearInvocations(evaluator);
         // Feature136: the administrator confirmed revision 0 on the screen, before the decrease committed.
-        Future<ShippingPreparationStartResult> second = workers.submit(() -> asAdmin(9L, "second",
+        Future<ShippingPreparationStartResult> second = workers.submit(() -> asAdmin(secondAdmin, "second",
                 () -> preparation.start(f.orderId(), REASON, 0)));
         assertBlockedBy(pid); clock.set(f.deadline()); release.countDown(); first.get(20, TimeUnit.SECONDS);
         assertThatThrownBy(() -> second.get(20, TimeUnit.SECONDS))
@@ -406,7 +407,7 @@ class OrderShippingPreparationPostgresTest {
         assertThat(jdbc.queryForObject("select count(*) from emergency_shipping_preparations where order_id=?",
                 Integer.class, f.orderId())).isZero();
         // Confirming the current content succeeds.
-        var result = asAdmin(9L, "second", () -> start(f));
+        var result = asAdmin(secondAdmin, "second", () -> start(f));
         assertThat(result.status()).isEqualTo(ShippingPreparationStartResult.Status.STARTED);
         assertStored(f, result);
     }
@@ -426,9 +427,9 @@ class OrderShippingPreparationPostgresTest {
                 case ADDRESS, ADDRESS_NO_OP -> orderService.changeShippingAddressForUser(f.orderId(), f.userId(), "customer",
                         address(operation == Modification.ADDRESS ? "Changed" : "Original"));
                 case LOCAL_CUSTOMER_CANCEL -> orderService.cancelOrderForUser(f.orderId(), f.userId(), "customer");
-                case LOCAL_ADMIN_CANCEL -> orderService.cancelOrder(f.orderId(), 7L, "first", null);
+                case LOCAL_ADMIN_CANCEL -> orderService.cancelOrder(f.orderId(), firstAdmin, "first", null);
                 case CARD_CUSTOMER_CANCEL -> cancellation.start(f.orderId(), f.userId(), "customer");
-                case CARD_ADMIN_CANCEL -> adminCancellation.cancel(f.orderId(), 7L, "first", null);
+                case CARD_ADMIN_CANCEL -> adminCancellation.cancel(f.orderId(), firstAdmin, "first", null);
             }
         }).isInstanceOf(InvalidOrderStatusException.class).hasMessageContaining("変更受付");
         assertThat(state(f)).isEqualTo(before);
@@ -486,7 +487,7 @@ class OrderShippingPreparationPostgresTest {
         var call = preloadThenCommit(f, true, alsoPayment, false, () -> start(f));
         var result = call.result().get(20, TimeUnit.SECONDS);
         assertThat(result.status()).isEqualTo(ShippingPreparationStartResult.Status.ALREADY_STARTED);
-        assertThat(result.startedByAccountId()).isEqualTo(7L);
+        assertThat(result.startedByAccountId()).isEqualTo(firstAdmin);
         assertThat(result.startedByUsername()).isEqualTo("first");
         assertThat(state(f)).isEqualTo(call.committedState());
         assertStored(f, result);
@@ -770,7 +771,7 @@ class OrderShippingPreparationPostgresTest {
             Runnable change) throws Exception {
         CompletableFuture<Integer> ready = new CompletableFuture<>();
         CountDownLatch committed = new CountDownLatch(1);
-        Future<ShippingPreparationStartResult> result = workers.submit(() -> asAdmin(9L, "second", () -> tx(() -> {
+        Future<ShippingPreparationStartResult> result = workers.submit(() -> asAdmin(secondAdmin, "second", () -> tx(() -> {
             Order order = null;
             if (loadOrder) {
                 order = orders.findById(f.orderId()).orElseThrow();
@@ -916,16 +917,13 @@ class OrderShippingPreparationPostgresTest {
         return jdbc.queryForObject("select content_revision from orders where id=?", Integer.class, f.orderId());
     }
 
-    /** Feature136: test administrators 7 ("first") and 9 ("second") exist with the emergency shipping permission. */
+    /** Feature151: database ids of the permitted administrators "first" and "second". */
+    private long firstAdmin, secondAdmin;
+
+    /** Feature136: the test administrators "first" and "second" exist with the emergency shipping permission. */
     private void ensurePermittedAdmins() {
-        for (var admin : List.of(Map.entry(7L, "first"), Map.entry(9L, "second"))) {
-            jdbc.update("""
-                    insert into admin_accounts(id,username,password,enabled,created_at,updated_at,emergency_shipping_allowed)
-                    select ?,?,'{noop}unused',true,localtimestamp,localtimestamp,true
-                    where not exists(select 1 from admin_accounts where id=?)
-                    """, admin.getKey(), admin.getValue(), admin.getKey());
-        }
-        jdbc.queryForObject("select setval(pg_get_serial_sequence('admin_accounts','id'),(select max(id) from admin_accounts))", Long.class);
+        firstAdmin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "first").id();
+        secondAdmin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "second").id();
     }
 
     private LocalDateTime dbNow() { return jdbc.queryForObject("select clock_timestamp() AT TIME ZONE 'Asia/Tokyo'", LocalDateTime.class); }
