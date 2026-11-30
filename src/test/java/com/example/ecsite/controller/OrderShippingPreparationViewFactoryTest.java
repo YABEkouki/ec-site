@@ -154,7 +154,7 @@ class OrderShippingPreparationViewFactoryTest {
         assertThat(sameDay.state()).isEqualTo(OrderShippingPreparationViewFactory.State.SAME_DAY_CANDIDATE);
         assertThat(sameDay.canStart()).isTrue();
         assertThat(sameDay.sameDay()).isTrue();
-        assertThat(sameDay.message()).contains("14時以降に受け付けた注文", "変更・キャンセルができなくなります");
+        assertThat(sameDay.message()).contains("14時以降または休業日に受け付けた注文", "次の営業日14時の変更期限", "変更・キャンセルができなくなります");
         var nextMorning = factory(LocalDateTime.of(2026, 11, 21, 9, 0)).create(acceptedAfterCutoff());
         assertThat(nextMorning.state()).isEqualTo(OrderShippingPreparationViewFactory.State.BEFORE_DEADLINE);
         assertThat(nextMorning.canStart()).isFalse();

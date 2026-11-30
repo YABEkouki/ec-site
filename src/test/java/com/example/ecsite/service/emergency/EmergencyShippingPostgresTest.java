@@ -283,7 +283,7 @@ class EmergencyShippingPostgresTest {
                 + "order_status,content_revision,total_amount,change_deadline_at,created_at,mode) "
                 + "values (?,?,?,'same day',?,'ORDERED',0,0,localtimestamp,localtimestamp,?)";
         // A legacy order (no formal acceptance) can never be a same-day emergency.
-        rejects("23514", "Same-day emergency shipping requires an order accepted after 14:00",
+        rejects("23514", "Same-day emergency shipping requires an order whose deadline is a later business day",
                 () -> tx(() -> jdbc.update(insert, legacy, admin.id(), admin.username(), dbNow(), "SAME_DAY")));
         rejects("23514", "Unknown emergency shipping mode",
                 () -> tx(() -> jdbc.update(insert, legacy, admin.id(), admin.username(), dbNow(), "EARLY")));

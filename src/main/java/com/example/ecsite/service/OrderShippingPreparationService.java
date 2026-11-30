@@ -108,7 +108,7 @@ public class OrderShippingPreparationService {
         } else if (policy.allowsSameDayEmergency(order, now)) {
             mode = EmergencyShippingMode.SAME_DAY;
         } else {
-            throw new IllegalStateException("注文変更期限に到達しておらず、14時以降受付の当日出荷にも当たりません。");
+            throw new IllegalStateException("注文変更期限に到達しておらず、14時以降・休業日受付の当日出荷にも当たりません。");
         }
         // V97: the record comes first (order still unprepared), then the order preparation that must match it.
         try {

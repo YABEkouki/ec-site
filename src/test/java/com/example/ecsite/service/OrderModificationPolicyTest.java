@@ -140,4 +140,30 @@ class OrderModificationPolicyTest {
         assertThat(policy.allowsModification(order, now)).isFalse();
         assertThat(policy.allowsPreparationStart(order, now)).isFalse();
     }
+
+    /** Feature150-B: an accepted order whose deadline is 14:00 of a later business day. */
+    private Order accepted(LocalDateTime acceptedAt, LocalDateTime deadline) {
+        Order order = new Order(1L, 100, acceptedAt.minusMinutes(5), deadline);
+        ReflectionTestUtils.setField(order, "acceptanceMode", com.example.ecsite.entity.OrderAcceptanceMode.AUTHORIZED_ACCEPTANCE);
+        ReflectionTestUtils.setField(order, "acceptedAt", acceptedAt);
+        return order;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        // Friday after 14:00, deadline Monday: same day only on Friday
+        "2026-12-18T15:00,2026-12-21T14:00,2026-12-18T20:00,true",
+        "2026-12-18T15:00,2026-12-21T14:00,2026-12-19T10:00,false",
+        // accepted on a closed Sunday morning, deadline Monday: same day on Sunday
+        "2026-12-20T10:00,2026-12-21T14:00,2026-12-20T11:00,true",
+        "2026-12-20T10:00,2026-12-21T14:00,2026-12-20T09:59,false",
+        // year-end closure: accepted 12/28 after 14:00, deadline 1/4
+        "2026-12-28T14:30,2027-01-04T14:00,2026-12-28T23:59,true",
+        // accepted before 14:00 on a business day: the deadline is that day, never a same-day emergency
+        "2026-12-17T10:00,2026-12-17T14:00,2026-12-17T11:00,false"
+    })
+    void sameDayEmergencyNeedsADeadlineOnALaterBusinessDay(LocalDateTime acceptedAt, LocalDateTime deadline,
+            LocalDateTime now, boolean allowed) {
+        assertThat(policy.allowsSameDayEmergency(accepted(acceptedAt, deadline), now)).isEqualTo(allowed);
+    }
 }

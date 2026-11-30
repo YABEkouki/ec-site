@@ -32,9 +32,9 @@ public class OrderModificationPolicy {
     }
 
     /**
-     * Feature136-C1: an order formally accepted at or after the 14:00 cutoff (deadline = 14:00 of the next day)
-     * may be shipped in an emergency on its acceptance day, before that deadline. V99 checks the same shape
-     * against the recorded preparation time.
+     * Feature136-C1: an order formally accepted at or after the 14:00 cutoff (or on a closed day, Feature150-B),
+     * whose deadline is therefore 14:00 of a later business day, may be shipped in an emergency on its acceptance
+     * day, before that deadline. V117 (replacing V99) checks the same shape against the recorded preparation time.
      */
     public boolean allowsSameDayEmergency(Order order, LocalDateTime now) {
         if (!hasValidDeadline(order, now) || !isPreparationUnstarted(order) || order.getAcceptedAt() == null
@@ -43,7 +43,7 @@ public class OrderModificationPolicy {
         }
         LocalDateTime acceptedAt = order.getAcceptedAt();
         LocalDateTime deadline = order.getChangeDeadlineAt();
-        return deadline.equals(acceptedAt.toLocalDate().plusDays(1).atTime(14, 0))
+        return deadline.toLocalDate().isAfter(acceptedAt.toLocalDate())
                 && now.toLocalDate().equals(acceptedAt.toLocalDate())
                 && !now.isBefore(acceptedAt) && now.isBefore(deadline);
     }
