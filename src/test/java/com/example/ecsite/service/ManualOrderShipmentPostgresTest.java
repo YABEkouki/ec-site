@@ -63,10 +63,11 @@ class ManualOrderShipmentPostgresTest {
     @MockitoBean PaymentGateway gateway;
     private ExecutorService workers;
     private final CountDownLatch release = new CountDownLatch(1);
-    private static final com.example.ecsite.support.EmergencyShippingFixtures.Admin PREPARER=new com.example.ecsite.support.EmergencyShippingFixtures.Admin(7L,"preparer");
+    /** Feature151: the permitted "preparer" administrator, with its database id. */
+    private com.example.ecsite.support.EmergencyShippingFixtures.Admin PREPARER;
     @BeforeEach void setup() {
         workers=Executors.newFixedThreadPool(2); authenticate(9L,"shipper");
-        com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,7L,"preparer");
+        PREPARER=com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,"preparer");
     }
     @AfterEach void cleanup() throws Exception {
         release.countDown(); workers.shutdownNow();
@@ -106,7 +107,7 @@ class ManualOrderShipmentPostgresTest {
             if (prepared) {
                 // Feature136: an administrator preparation needs its emergency record first, on a candidate order (V97).
                 com.example.ecsite.support.EmergencyShippingFixtures.record(jdbc,order.getId(),PREPARER,ordered.withHour(14));
-                order.beginShippingPreparation(ordered.withHour(14),7L,"preparer"); orders.saveAndFlush(order);
+                order.beginShippingPreparation(ordered.withHour(14),PREPARER.id(),"preparer"); orders.saveAndFlush(order);
             }
             if (!candidate) { ReflectionTestUtils.setField(order,"status",OrderStatus.valueOf(status)); orders.saveAndFlush(order); }
             Long paymentId=null;
@@ -144,7 +145,7 @@ class ManualOrderShipmentPostgresTest {
         assertThat(row).containsEntry("status","SHIPPED").containsEntry("shipped_by_account_id",9L)
                 .containsEntry("shipped_by_username","shipper").containsEntry("shipment_capture_payment_id",null);
         assertThat(row.get("paid_at")).isEqualTo(beforeOrder.get("paid_at"));
-        assertThat(row.get("shipping_preparation_started_by_account_id")).isEqualTo(7L);
+        assertThat(row.get("shipping_preparation_started_by_account_id")).isEqualTo(PREPARER.id());
         for (String key:List.of("status","shipped_at","shipped_by_account_id","shipped_by_username")) beforeOrder.put(key,row.get(key));
         assertThat(row).isEqualTo(beforeOrder);
         before.remove("order"); after.remove("order"); before.remove("order_status_histories"); after.remove("order_status_histories");
@@ -178,11 +179,11 @@ class ManualOrderShipmentPostgresTest {
     }
     @Test void preparationWinsOrderLockThenWaitingShipmentUsesNewMetadata() throws Exception {
         Fixture f=fixture(false,"PAID",null); var ready=new CompletableFuture<Integer>();
-        Future<?> first=workers.submit(() -> asAdmin(7,"preparer",() -> tx(() -> { com.example.ecsite.support.EmergencyShippingFixtures.start(preparation,jdbc,f.id()); ready.complete(pid()); await(release); return null; })));
+        Future<?> first=workers.submit(() -> asAdmin(PREPARER.id(),"preparer",() -> tx(() -> { com.example.ecsite.support.EmergencyShippingFixtures.start(preparation,jdbc,f.id()); ready.complete(pid()); await(release); return null; })));
         int blocker=ready.get(20,TimeUnit.SECONDS);
         Future<?> shipment=workers.submit(() -> asAdmin(9,"shipper",() -> { ship(f); return null; }));
         blockedBy(blocker); release.countDown(); first.get(20,TimeUnit.SECONDS); shipment.get(20,TimeUnit.SECONDS);
-        assertThat(orderRow(f)).containsEntry("status","SHIPPED").containsEntry("shipping_preparation_started_by_account_id",7L);
+        assertThat(orderRow(f)).containsEntry("status","SHIPPED").containsEntry("shipping_preparation_started_by_account_id",PREPARER.id());
         assertThat(historyCount(f)).isEqualTo(1);
     }
     @Test void cancellationWinsOrderLockThenShipmentRejectsLatestCancelledState() throws Exception {
@@ -235,7 +236,7 @@ class ManualOrderShipmentPostgresTest {
                 orders.findByIdForUpdate(f.id()).orElseThrow(); payments.findByOrderIdForUpdate(f.id());
                 switch(change) {
                     case "prepared" -> { var at=now(); com.example.ecsite.support.EmergencyShippingFixtures.record(jdbc,f.id(),PREPARER,at);
-                        em.find(Order.class,f.id()).beginShippingPreparation(at,7L,"preparer"); }
+                        em.find(Order.class,f.id()).beginShippingPreparation(at,PREPARER.id(),"preparer"); }
                     case "cancelled" -> { } // Feature136-B: attempted below; V98 refuses cancelling a prepared order.
                     case "shipped" -> ship(f);
                     case "payment" -> jdbc.update("update payments set status='AUTHORIZED' where id=?",f.paymentId());

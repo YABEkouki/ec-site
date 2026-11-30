@@ -167,6 +167,9 @@ class OrderReauthorizationPostgresTest {
     /** Feature135: expired_at added to requires_capture observations built by {@link #jsonObservation}. */
     String expiredAt;
     @AfterEach void clearExpiredAt(){expiredAt=null;}
+    /** Feature151: database id of the permitted "shipper" administrator. */
+    long shipper;
+    @org.junit.jupiter.api.BeforeEach void shipperAdmin(){shipper=com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,"shipper").id();}
     @Test void reauthorizationRecordsTheProviderExpiryOfTheNewPayment(){
         var f=fixture();var op=accept(f,3);
         expiredAt=java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusDays(7).truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString();
@@ -1918,7 +1921,7 @@ class OrderReauthorizationPostgresTest {
             case "active"->jdbc.update("update orders set active_payment_id=? where id=?",next,c.orderId());
             case "shipping"->{
                 // Feature136 (V97): a recovery target with an unfinished change can no longer be prepared at all.
-                assertThatThrownBy(()->com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc,c.orderId(),com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,9L,"shipper"),null,null))
+                assertThatThrownBy(()->com.example.ecsite.support.EmergencyShippingFixtures.prepare(jdbc,c.orderId(),com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,"shipper"),null,null))
                     .hasMessageContaining("Unresolved order change or payment work blocks emergency shipping");
                 assertThat(jdbc.queryForObject("select shipping_preparation_started_at is null from orders where id=?",Boolean.class,c.orderId())).isTrue();
                 verifyNoInteractions(gateway);return;}
@@ -2003,7 +2006,7 @@ class OrderReauthorizationPostgresTest {
         assertThat(jdbc.queryForObject("select count(*) from order_content_change_histories where order_id=?",Integer.class,c.orderId())).isEqualTo(1);
     }
     void seedLegacyRecoveryCancellation(RecoveryFixture f,OldCancelRecovery.Command c){
-        var actor=new OldCancelRecovery.Actor(9L,"shipper");
+        var actor=new OldCancelRecovery.Actor(shipper,"shipper");
         var snapshot=resultTransactions.recoverySnapshot(c,false,actor);recoveryAudits.start(snapshot,actor);
         long start=System.nanoTime();var started=clock.instant();
         var old=gateway.observeOrderChangeFlow(f.base().oldFlow());var next=gateway.observeOrderChangeFlow(newFlow);
@@ -2061,10 +2064,10 @@ class OrderReauthorizationPostgresTest {
         else{var f=recoveryFixture(fixture(180,1),2);base=f.base();op=f.op();if(phase.equals("COMMIT_PENDING"))seedLegacyRecoveryCancellation(f,recoveryCommand(f));}
         assertThat(state(op.id())).isEqualTo(phase);
         // Feature136 (V97): the former contradictory fixture (prepared during an unfinished change) is refused by the DB.
-        assertThatThrownBy(()->tx(()->{var order=orders.findByIdForUpdate(base.order()).orElseThrow();com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,order,new com.example.ecsite.support.EmergencyShippingFixtures.Admin(9L,"shipper"),op.graceUntil());return null;}))
+        assertThatThrownBy(()->tx(()->{var order=orders.findByIdForUpdate(base.order()).orElseThrow();com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,order,"shipper",op.graceUntil());return null;}))
             .hasMessageContaining("Unresolved order change or payment work blocks emergency shipping");
         clearInvocations(gateway);
-        assertThatThrownBy(()->capture.captureForShipment(base.order(),9L,"shipper",null)).hasMessageContaining("未解決");
+        assertThatThrownBy(()->capture.captureForShipment(base.order(),shipper,"shipper",null)).hasMessageContaining("未解決");
         var response=adminMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/admin/orders/"+base.order()).with(recoveryAdmin()))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.model().attribute("canCaptureForShipment",false)).andReturn();
@@ -2085,7 +2088,7 @@ class OrderReauthorizationPostgresTest {
         doReturn(deadline.atZone(java.time.ZoneId.of("Asia/Tokyo")).toInstant()).when(clock).instant();
         com.example.ecsite.support.EmergencyShippingFixtures.start(shippingPreparation,jdbc,c.orderId());clearInvocations(gateway);
         assertThat(jdbc.queryForObject("select count(*) from payment_transactions t join payments p on p.id=t.payment_id where p.order_id=? and t.transaction_type='CAPTURE'",Integer.class,c.orderId())).isZero();
-        var started=diagnosticCaptureStart.start(c.orderId(),9L,"shipper",note);
+        var started=diagnosticCaptureStart.start(c.orderId(),shipper,"shipper",note);
         assertThat(started.disposition()).isEqualTo(com.example.ecsite.service.payment.PaymentStartDisposition.NEW);
         long id=started.transactionId();
         assertThat(jdbc.queryForObject("select status from payment_transactions where id=?",String.class,id)).isEqualTo("PENDING");
@@ -2127,8 +2130,8 @@ class OrderReauthorizationPostgresTest {
         });
         String note=switch(input){case "NULL"->null;case "EMPTY"->"";case "SPACES"->"   ";case "TEXT"->"発送確認済み";case "PADDED"->"  発送確認済み  ";default->throw new AssertionError();};
         String expected=note==null||note.trim().isEmpty()?null:note.trim();
-        assertThat(capture.captureForShipment(base.order(),9L,"shipper",note).status()).isEqualTo(CaptureResultStatus.CAPTURED);
-        assertThat(capture.captureForShipment(base.order(),9L,"shipper",note).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(base.order(),shipper,"shipper",note).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(base.order(),shipper,"shipper",note).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         verify(gateway,times(1)).capture(any());
         assertThat(jdbc.queryForObject("select internal_note from payment_transactions where payment_id=? and transaction_type='CAPTURE'",String.class,active)).isEqualTo(expected);
         assertThat(jdbc.queryForObject("select internal_note from order_status_histories where order_id=? and to_status='SHIPPED'",String.class,base.order())).isEqualTo(expected);
@@ -2152,7 +2155,7 @@ class OrderReauthorizationPostgresTest {
         doReturn(deadline).when(orders).findCurrentTimeInTokyo();
         doReturn(deadline.atZone(java.time.ZoneId.of("Asia/Tokyo")).toInstant()).when(clock).instant();
         com.example.ecsite.support.EmergencyShippingFixtures.start(shippingPreparation,jdbc,base.order());clearInvocations(gateway);
-        var started=diagnosticCaptureStart.start(base.order(),9L,"shipper","original");
+        var started=diagnosticCaptureStart.start(base.order(),shipper,"shipper","original");
         assertThat(jdbc.update("update order_status_histories set internal_note='different' where order_id=? and to_status='SHIPPED'",base.order())).isEqualTo(1);
         assertThatThrownBy(()->diagnosticCapturePreparation.prepare(started.initialPost()))
             .isExactlyInstanceOf(IllegalStateException.class).hasMessageContaining("売上確定対象を安全に確認できません");
@@ -2203,7 +2206,7 @@ class OrderReauthorizationPostgresTest {
                 .containsEntry("payment_id",next).containsEntry("amount",910).containsEntry("order_content_revision",1).containsEntry("status","PENDING");
             return new CaptureResult(CaptureResultStatus.CAPTURED,newFlow,null,null);
         });
-        assertThat(capture.captureForShipment(base.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(base.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         assertThat(jdbc.queryForObject("select status from payments where id=?",String.class,next)).isEqualTo("CAPTURED");
         assertThat(jdbc.queryForMap("select status,amount,order_content_revision from payment_transactions where payment_id=? and transaction_type='CAPTURE'",next))
             .containsEntry("status","SUCCEEDED").containsEntry("amount",910).containsEntry("order_content_revision",1);
@@ -2212,7 +2215,7 @@ class OrderReauthorizationPostgresTest {
         assertThat(jdbc.queryForObject("select paid_at from orders where id=?",java.time.LocalDateTime.class,base.order())).isNotNull();
         assertThat(jdbc.queryForObject("select request_body from capture_requests where payment_id=?",byte[].class,next))
             .isEqualTo("{\"amount_to_capture\":910}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        assertThat(capture.captureForShipment(base.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
+        assertThat(capture.captureForShipment(base.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.CAPTURED);
         verify(gateway,times(1)).capture(any());verify(gateway,never()).capture(argThat(r->r.flowId().equals(base.oldFlow())));
         verify(gateway,never()).retrievePaymentFlow(any());verify(gateway,never()).sendOrderChangeRequest(any());
         assertThat(jdbc.queryForObject("select count(*) from payment_transactions where payment_id=? and transaction_type='CAPTURE'",Integer.class,base.oldPayment())).isZero();
@@ -2228,7 +2231,7 @@ class OrderReauthorizationPostgresTest {
         assertThatThrownBy(()->com.example.ecsite.support.EmergencyShippingFixtures.start(shippingPreparation,jdbc,c.orderId())).isInstanceOf(RuntimeException.class);
         assertThat(recovery.recover(c)).isEqualTo(OldCancelRecovery.Result.COMPLETED);
         com.example.ecsite.support.EmergencyShippingFixtures.start(shippingPreparation,jdbc,c.orderId());when(gateway.capture(any())).thenAnswer(call->{var request=(com.example.ecsite.payment.capture.CaptureHttpRequest)call.getArgument(0);assertThat(request.flowId()).isEqualTo(newFlow);return new CaptureResult(CaptureResultStatus.PENDING,newFlow,null,null);});
-        assertThat(capture.captureForShipment(c.orderId(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
+        assertThat(capture.captureForShipment(c.orderId(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
         verify(gateway,never()).sendOrderChangeRequest(any());
     }
     @Test void reusedRecoveryUuidWithDifferentContentIsRejected(){
@@ -2297,7 +2300,7 @@ class OrderReauthorizationPostgresTest {
         assertThat(service.advance(c.orderId(),c.operationId()).state()).isEqualTo("MANUAL_REVIEW");
         assertThat(service.reconcile(c.orderId(),c.operationId()).state()).isEqualTo("MANUAL_REVIEW");
         webhook.synchronize("payment_flow.canceled",f.base().oldFlow());verifyNoInteractions(gateway);assertHeldOriginal(f.base(),f.op());
-        assertThatThrownBy(()->capture.captureForShipment(c.orderId(),9L,"shipper",null)).isInstanceOf(RuntimeException.class);verify(gateway,never()).capture(any());
+        assertThatThrownBy(()->capture.captureForShipment(c.orderId(),shipper,"shipper",null)).isInstanceOf(RuntimeException.class);verify(gateway,never()).capture(any());
     }
     @Test void v68AuditIdentityAndTerminalOutcomesCannotBeRewrittenOrDeleted(){
         var f=recoveryFixture();var c=recoveryCommand(f);assertThat(recovery.recover(c)).isEqualTo(OldCancelRecovery.Result.COMPLETED);
@@ -2309,7 +2312,7 @@ class OrderReauthorizationPostgresTest {
 
     record AuditFixture(RecoveryFixture recovery, OldCancelRecovery.Command command){}
     AuditFixture v68StartedAudit(){
-        var f=recoveryFixture();var c=recoveryCommand(f);var actor=new OldCancelRecovery.Actor(9L,"shipper");
+        var f=recoveryFixture();var c=recoveryCommand(f);var actor=new OldCancelRecovery.Actor(shipper,"shipper");
         recoveryAudits.start(resultTransactions.recoverySnapshot(c,false,actor),actor);
         return new AuditFixture(f,c);
     }
@@ -2406,7 +2409,7 @@ class OrderReauthorizationPostgresTest {
             """,UUID.randomUUID(),target,applied,completed,new byte[32],history,f.command().requestId()),"P0001");
     }
     @Test void v68RepositoryPermittedRetriesAndConflictFreeze(){
-        var f=v68StartedAudit();var c=f.command();var actor=new OldCancelRecovery.Actor(9L,"shipper");
+        var f=v68StartedAudit();var c=f.command();var actor=new OldCancelRecovery.Actor(shipper,"shipper");
         var snapshot=resultTransactions.recoverySnapshot(c,false,actor);
         recoveryAudits.start(snapshot,actor);recoveryAudits.hold(c.requestId());recoveryAudits.hold(c.requestId());
         recoveryAudits.start(snapshot,actor);recoveryAudits.conflict(c.requestId());var frozen=jdbc.queryForObject("select to_jsonb(a)::text from order_change_recovery_audits a where request_id=?",String.class,c.requestId());
@@ -2450,7 +2453,7 @@ class OrderReauthorizationPostgresTest {
     String recoveryUrl(RecoveryFixture f){return "/admin/orders/"+f.base().order()+"/changes/"+f.op().id()+"/old-cancel-recovery";}
     org.springframework.test.web.servlet.request.RequestPostProcessor recoveryAdmin(){
         return org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(
-            new com.example.ecsite.security.AdminUserDetails(9L,"shipper","unused",true,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+            new com.example.ecsite.security.AdminUserDetails(shipper,"shipper","unused",true,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
     }
     @Test void adminRecoveryPageIsReadOnlyAndPostIsIdempotent()throws Exception{
         var f=recoveryFixture();var session=new org.springframework.mock.web.MockHttpSession();var before=preservedBusiness(f.base(),f.op());
@@ -2818,10 +2821,10 @@ class OrderReauthorizationPostgresTest {
         assertThat(completionControl().complete(gateway,f.order(),op.id())).isEqualTo(RequestedAbortCompletionControl.Result.COMPLETED);
         com.example.ecsite.support.EmergencyShippingFixtures.start(shippingPreparation,jdbc,f.order());
         when(gateway.capture(any())).thenAnswer(call->{var request=(com.example.ecsite.payment.capture.CaptureHttpRequest)call.getArgument(0);assertThat(request.flowId()).isEqualTo(f.oldFlow());return new CaptureResult(CaptureResultStatus.PENDING,f.oldFlow(),null,null);});
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
         assertCompletionReplayAfterLaterWork(f,op);
         when(gateway.retrievePaymentFlow(f.oldFlow())).thenReturn(new PaymentFlowState(f.oldFlow(),PaymentFlowStatus.SUCCEEDED,null,null));
-        capture.captureForShipment(f.order(),9L,"shipper",null);
+        capture.captureForShipment(f.order(),shipper,"shipper",null);
         assertThat(jdbc.queryForObject("select status from payments where id=?",String.class,f.oldPayment())).isEqualTo("CAPTURED");
         assertCompletionReplayAfterLaterWork(f,op);
     }
@@ -2874,7 +2877,7 @@ class OrderReauthorizationPostgresTest {
         assertThat(cancellationResults.apply(start.snapshot(),new CancellationResult(CancellationResultStatus.CANCELLED,newFlow)))
             .isEqualTo(com.example.ecsite.service.payment.PaymentResultApplication.ALREADY_APPLIED);
     }
-    void admin(){com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,9L,"shipper");var actor=new com.example.ecsite.security.AdminUserDetails(9L,"shipper","unused",true,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));
+    void admin(){com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,"shipper");var actor=new com.example.ecsite.security.AdminUserDetails(shipper,"shipper","unused",true,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(actor,"",actor.getAuthorities()));}
     @AfterEach void cleanup(){org.springframework.security.core.context.SecurityContextHolder.clearContext();reset(orders,clock);}
     @Test void newActivePaymentShipsWithV54FixedTargetAndPendingCaptureOnlyGets(){
@@ -2886,10 +2889,10 @@ class OrderReauthorizationPostgresTest {
             assertThat(jdbc.queryForObject("select status from orders where id=?",String.class,f.order())).isEqualTo("SHIPPED");
             var request=(com.example.ecsite.payment.capture.CaptureHttpRequest)call.getArgument(0);assertThat(request.flowId()).isEqualTo(newFlow);
             return new CaptureResult(CaptureResultStatus.PENDING,newFlow,null,null);});
-        assertThat(capture.captureForShipment(f.order(),9L,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
+        assertThat(capture.captureForShipment(f.order(),shipper,"shipper",null).status()).isEqualTo(CaptureResultStatus.PENDING);
         var bytes=jdbc.queryForObject("select request_body from capture_requests where payment_id=(select active_payment_id from orders where id=?)",byte[].class,f.order());
         when(gateway.retrievePaymentFlow(newFlow)).thenReturn(new PaymentFlowState(newFlow,PaymentFlowStatus.SUCCEEDED,null,null));
-        capture.captureForShipment(f.order(),9L,"shipper",null);verify(gateway,times(1)).capture(any());
+        capture.captureForShipment(f.order(),shipper,"shipper",null);verify(gateway,times(1)).capture(any());
         assertThat(jdbc.queryForObject("select request_body from capture_requests where payment_id=(select active_payment_id from orders where id=?)",byte[].class,f.order())).isEqualTo(bytes);
         assertThat(jdbc.queryForObject("select status from orders where id=?",String.class,f.order())).isEqualTo("SHIPPED");
     }

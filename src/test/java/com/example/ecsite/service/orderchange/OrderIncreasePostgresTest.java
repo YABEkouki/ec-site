@@ -104,7 +104,7 @@ class OrderIncreasePostgresTest {
         assertThatThrownBy(()->cancellation.start(f.order(),f.user(),"customer")).hasMessageContaining("未解決");
         assertThatThrownBy(()->tx(()->paymentService.startAuthorization(orders.findByIdForUpdate(f.order()).orElseThrow()))).hasMessageContaining("未解決");
         assertThatThrownBy(()->orderService.changeShippingAddressForUser(f.order(),f.user(),"customer",new com.example.ecsite.form.OrderShippingAddressForm())).hasMessageContaining("未解決");
-        com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,9L,"admin");var actor=new com.example.ecsite.security.AdminUserDetails(9L,"admin","password",true,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));
+        long adminId=com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc,"admin").id();var actor=new com.example.ecsite.security.AdminUserDetails(adminId,"admin","password",true,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(actor,"",actor.getAuthorities()));
         assertThatThrownBy(()->com.example.ecsite.support.EmergencyShippingFixtures.start(preparation,jdbc,f.order())).hasMessageContaining("未解決");
         verifyNoInteractions(gateway);

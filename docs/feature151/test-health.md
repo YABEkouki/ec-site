@@ -64,3 +64,29 @@
 - 151-A：実装と 1 クラスずつの確認で 2〜3 時間（1 クラス 2 分前後 × 約 20 クラス＋直し）。
 - 151-B：並べて流すと 3〜5 時間（Feature134 の速さからの見積もり。並べられない問題が多く見つかると延びる）。
 - 再起動とブラウザでの確認は不要（アプリは変えない）。
+
+## 6. 151-A の結果（2026-11-30）
+
+`feature/151-a-admin-ids` で実装した（テストと計画スクリプト、手順書だけ。アプリとマイグレーションは変えていない）。
+
+### 6.1 作ったもの
+
+- `EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, username)`：名前で探し、なければ作る（`on conflict (username) do nothing`）。ID は DB が決めたものを返す。ID を決め打ちにする旧版は消した。
+  - `begin(jdbc, order, username, at)` も名前で受け取り、使った管理者を返す。`PREPARER` は名前（"preparer"）にした。
+- 固定 ID（1、7、9、17、18、41）で管理者を作っていた 10 クラスを、返ってきた ID を使うように直した：AdminOrderShippingPreparationSecurity、OrderShippingPreparation、ManualOrderShipment、OrderShippingMetadata、OrderEditShipmentIntegration、OrderReauthorization、OrderIncrease、OrderModificationGuard、WarehouseExport、WarehouseShipmentSystemActor。
+  - DB に行を作らない ID（ログイン中の利用者だけ、外部キーのない列、エンティティだけの確認）はそのままにした。
+  - OrderShippingPreparation の「同じ管理者／別の管理者で再実行」のテストは、ID 7・9 の引数を「同じかどうか」の引数に変えた。
+- `scripts/plan-isolated-tests.sh --batch N`：同じモードのクラスを最大 N 個ずつ 1 行にまとめる。DB の版数を固定するクラス（`spring.flyway.target`、13 クラス）は 1 行に 1 つだけ置く。手順書（`docs/testing/isolated-test-modes.md`）に書き足した。
+
+### 6.2 見つけて直したテストの不具合
+
+- **Feature148 の原因不明の失敗（E-3）の原因**：`WarehouseExportPostgresTest` は業務日を「今日から 1000〜21000 日前」の乱数で決めていた。管理画面の注文検索は、期間を指定しないと 1970-01-01 以降で絞るため、1970 年より前になると検索に出なかった（今回、Feature148 で足した出力に `ordered_at=1969-06-14` が出た）。範囲を 1000〜16000 日前にした（ほかの倉庫のテストの 30000 日〜、60000 日〜とは重ならない）。
+- **まとめて流すと起きたもの**（1 クラスずつなら通る）
+  - `OrderIncreasePostgresTest`：版数 107 に固定したクラスが、ほかのクラスが V118 まで上げた DB で動き、V108 の守りに止められた。→ 計画スクリプトで 1 行に 1 つにした。
+  - `WarehouseExportPostgresTest` の与信期限の確かめ直し：1 回の処理は期限の近い順に最大 200 件で、ほかのクラスが残した与信で埋まり、このクラスの与信が処理されなかった。→ テストの中では、このクラスが作った与信だけを候補にした（候補の読み方はサービスと同じ）。
+
+### 6.3 確認
+
+- 直したクラスと `EmergencyShippingFixtures` を使うクラス、28 クラス（1085 テスト）
+  - 1 クラスずつ：全クラス PASS。
+  - まとめて（`--batch 50`：shared 1 行、tc 4 行＋版数固定 2 クラス）：全クラス PASS。固定 ID がぶつかる失敗はなくなった。

@@ -28,6 +28,14 @@ grep -rl 'ShippingStop' src/test/java | scripts/plan-isolated-tests.sh > plan.tx
 
 SHARED のクラスは、2026-11-28 時点で 33 クラスです。
 
+最初の引数に `--batch N` を付けると、同じモードのクラスを最大 N 個ずつ 1 行にまとめます（`tc A B C`）。1 行のクラスは、1 回の runner の実行で、同じ DB を使って順に流れるので、1 クラスずつより速くなります（Feature151）。DB の版数を固定するクラス（`spring.flyway.target`）は、自分専用の DB が要るため、`--batch` を付けても 1 行に 1 つだけ置きます。
+
+```bash
+find src/test/java -name '*Test.java' | scripts/plan-isolated-tests.sh --batch 50 > plan.txt
+```
+
+同じ DB で続けて流すため、テストは、ほかのクラスが残したデータがあっても通るように書きます。テスト用の管理者は ID を決め打ちにせず、`EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, username)`（名前で探し、なければ作る）か `permittedAdmin(jdbc, prefix)`（毎回新しく作る）を使い、返ってきた ID を使います。
+
 ## 実行例
 
 ```bash

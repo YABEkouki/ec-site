@@ -38,22 +38,18 @@ public final class EmergencyShippingFixtures {
     }
 
     /**
-     * Makes the fixed test administrator (id, username) exist with the permission. Existing fake ids used by
-     * older tests (e.g. 9 "shipper") become real rows; an id already taken by another username fails loudly.
+     * Feature151: the permitted test administrator with this username, created when missing. The id is the one the
+     * database assigned (never a fixed id), so test classes sharing one database do not collide; the same username
+     * always means the same administrator.
      */
-    public static Admin ensurePermittedAdmin(JdbcTemplate jdbc, long id, String username) {
+    public static Admin ensurePermittedAdmin(JdbcTemplate jdbc, String username) {
         jdbc.update("""
-                insert into admin_accounts(id,username,password,enabled,created_at,updated_at,emergency_shipping_allowed)
-                select ?,?,'{noop}unused',true,localtimestamp,localtimestamp,true
-                where not exists(select 1 from admin_accounts where id=?)
-                """, id, username, id);
-        jdbc.queryForObject("select setval(pg_get_serial_sequence('admin_accounts','id'),(select max(id) from admin_accounts))",
-                Long.class);
+                insert into admin_accounts(username,password,enabled,created_at,updated_at,emergency_shipping_allowed)
+                values (?,'{noop}unused',true,localtimestamp,localtimestamp,true)
+                on conflict (username) do nothing
+                """, username);
+        long id = jdbc.queryForObject("select id from admin_accounts where username=?", Long.class, username);
         grant(jdbc, id);
-        String stored = jdbc.queryForObject("select username from admin_accounts where id=?", String.class, id);
-        if (!username.equals(stored)) {
-            throw new IllegalStateException("admin id " + id + " is already used by " + stored);
-        }
         return new Admin(id, username);
     }
 
@@ -71,17 +67,18 @@ public final class EmergencyShippingFixtures {
         return service.start(orderId, "test fixture", revision);
     }
 
-    /** Fixed administrator used by older fixtures as the preparer (id 7, "preparer"). */
-    public static final Admin PREPARER = new Admin(7L, "preparer");
+    /** Username of the administrator older fixtures use as the preparer (its id comes from the database). */
+    public static final String PREPARER = "preparer";
 
     /**
      * Inside the caller's transaction, for a persisted and still unprepared order entity: writes the record,
      * then sets the preparation on the entity (flushed with the transaction).
      */
-    public static void begin(JdbcTemplate jdbc, com.example.ecsite.entity.Order order, Admin admin, LocalDateTime at) {
-        ensurePermittedAdmin(jdbc, admin.id(), admin.username());
+    public static Admin begin(JdbcTemplate jdbc, com.example.ecsite.entity.Order order, String username, LocalDateTime at) {
+        Admin admin = ensurePermittedAdmin(jdbc, username);
         record(jdbc, order.getId(), admin, at);
         order.beginShippingPreparation(at, admin.id(), admin.username());
+        return admin;
     }
 
     /**
