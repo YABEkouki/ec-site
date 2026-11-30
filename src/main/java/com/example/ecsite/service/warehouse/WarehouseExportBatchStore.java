@@ -49,6 +49,12 @@ public class WarehouseExportBatchStore {
                 WarehouseExportBatchStore::batch, businessDate);
     }
 
+    /** The regular batch of the business date, if one was opened (Feature150-C: resumed even on a closed date). */
+    public Optional<Batch> findRegular(LocalDate businessDate) {
+        return jdbc.query("select " + COLUMNS + " from warehouse_export_batches where business_date=? and kind='REGULAR'",
+                WarehouseExportBatchStore::batch, businessDate).stream().findFirst();
+    }
+
     public Optional<Batch> find(long batchId) {
         return jdbc.query("select " + COLUMNS + " from warehouse_export_batches where id=?",
                 WarehouseExportBatchStore::batch, batchId).stream().findFirst();

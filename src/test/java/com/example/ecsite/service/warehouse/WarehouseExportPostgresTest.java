@@ -38,6 +38,8 @@ class WarehouseExportPostgresTest {
     @Autowired WarehouseExportService service;
     @Autowired WarehouseExportOrderTransactions transactions;
     @Autowired WarehouseExportBatchStore batches;
+    @Autowired com.example.ecsite.service.calendar.BusinessDaysReader calendarReader;
+    @Autowired com.example.ecsite.service.calendar.BusinessCalendarService calendar;
     @Autowired JdbcTemplate jdbc;
     @Autowired OrderRepository orders;
     @Autowired UserRepository users;
@@ -533,7 +535,7 @@ class WarehouseExportPostgresTest {
 
     /** A runner limited to orders from {@code startDate}, so other tests' fixtures are never swept into its batches. */
     WarehouseExportRunner runner(LocalDate startDate) {
-        return new WarehouseExportRunner(batches, service, holdStore, finalDecisions, orders, startDate.toString(), 1);
+        return new WarehouseExportRunner(batches, service, holdStore, finalDecisions, orders, calendarReader, startDate.toString(), 1);
     }
 
     void authenticate(long id, String username) {
@@ -578,6 +580,64 @@ class WarehouseExportPostgresTest {
         assertThat(next.lineCount()).isEqualTo(1);
         assertThat(jdbc.queryForObject("select batch_id from warehouse_export_lines where order_id=?", Long.class, held.order()))
                 .isEqualTo(next.batchId());
+    }
+
+    /** A past business date whose weekday has no open order due today or later, so it can be closed (V116). */
+    LocalDate closableBusinessDate() {
+        for (int i = 0; i < 50; i++) {
+            var date = nextBusinessDate();
+            if (jdbc.queryForObject("""
+                    select count(*) from orders where status not in ('CANCELLED','SHIPPED')
+                      and change_deadline_at >= (timezone('Asia/Tokyo',clock_timestamp()))::date
+                      and extract(isodow from change_deadline_at) = ?""", Integer.class, date.getDayOfWeek().getValue()) == 0) {
+                return date;
+            }
+        }
+        throw new IllegalStateException("no closable weekday");
+    }
+
+    /** Feature150-C: no batch on a closed business date; due orders wait for the next business day's batch. */
+    @Test void theRunnerSkipsAClosedBusinessDateAndTheNextBusinessDayExportsItsOrders() {
+        var admin = com.example.ecsite.support.EmergencyShippingFixtures.permittedAdmin(jdbc, "f150-export");
+        var date = closableBusinessDate(); var due = card(date);
+        var weekday = date.getDayOfWeek();
+        calendar.closeWeekday(admin.id(), admin.username(), weekday);
+        try {
+            var skipped = runner(date).run(date);
+            assertThat(skipped.status()).isEqualTo(WarehouseExportRunner.Status.CLOSED_DAY);
+            assertThat(skipped.batchId()).isNull();
+            assertThat(jdbc.queryForObject("select count(*) from warehouse_export_batches where business_date=?", Integer.class, date)).isZero();
+            assertUnprepared(due.order());
+            // V118: the database refuses a batch for the closed date as well.
+            assertThatThrownBy(() -> jdbc.update("insert into warehouse_export_batches(business_date) values (?)", date))
+                    .hasMessageContaining("No warehouse export batch opens on a closed business date");
+            // The next (open) business date picks the order due on the closed date.
+            var next = runner(date).run(date.plusDays(1));
+            assertThat(next.status()).isEqualTo(WarehouseExportRunner.Status.SEALED);
+            assertThat(jdbc.queryForObject("select batch_id from warehouse_export_lines where order_id=?", Long.class, due.order()))
+                    .isEqualTo(next.batchId());
+        } finally {
+            calendar.openWeekday(admin.id(), admin.username(), weekday);
+        }
+    }
+
+    /** Feature150-C: a batch opened before its date became closed is still resumed and sealed. */
+    @Test void aBatchOpenedBeforeItsDateWasClosedIsStillSealed() {
+        var admin = com.example.ecsite.support.EmergencyShippingFixtures.permittedAdmin(jdbc, "f150-resume");
+        var date = closableBusinessDate(); var done = card(date); var pending = card(date);
+        long batch = batch(date);
+        service.export(batch, done.order());  // a pass that stopped before sealing
+        var weekday = date.getDayOfWeek();
+        calendar.closeWeekday(admin.id(), admin.username(), weekday);
+        try {
+            var resumed = runner(date).run(date);
+            assertThat(resumed.status()).isEqualTo(WarehouseExportRunner.Status.SEALED);
+            assertThat(resumed.batchId()).isEqualTo(batch);
+            assertThat(resumed.lineCount()).isEqualTo(2);
+            assertThat(lines(pending.order())).isEqualTo(1);
+        } finally {
+            calendar.openWeekday(admin.id(), admin.username(), weekday);
+        }
     }
 
     @Test void theRunnerResumesAnInterruptedBatchAndRespectsTheStartDate() {
