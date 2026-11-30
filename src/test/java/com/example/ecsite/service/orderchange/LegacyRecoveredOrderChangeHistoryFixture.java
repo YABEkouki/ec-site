@@ -11,6 +11,7 @@ public final class LegacyRecoveredOrderChangeHistoryFixture {
         var test=new OrderReauthorizationPostgresTest();
         test.manager=context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
         test.jdbc=context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        test.shipperAdmin(); // Feature151: the permitted "shipper" administrator (a @BeforeEach in the test class)
         test.users=context.getBean(com.example.ecsite.repository.UserRepository.class);
         test.categories=context.getBean(com.example.ecsite.repository.CategoryRepository.class);
         test.taxes=context.getBean(com.example.ecsite.repository.TaxCategoryRepository.class);
