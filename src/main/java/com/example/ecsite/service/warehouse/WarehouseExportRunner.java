@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.ecsite.repository.OrderRepository;
+import com.example.ecsite.service.calendar.BusinessDaysReader;
 import com.example.ecsite.service.orderchange.OrderChangeFinalDecisionService;
 
 /**
@@ -21,6 +22,9 @@ import com.example.ecsite.service.orderchange.OrderChangeFinalDecisionService;
  * while the application was down is caught up later. One pass judges every candidate once (one transaction per
  * order), then seals the batch. A held order therefore waits for the next day's batch; it is never added to a
  * batch later the same day. A pass interrupted before sealing is resumed by the next run.
+ *
+ * Feature150-C: no new batch is opened on a closed business date (V118 refuses it too). Orders due earlier stay
+ * candidates, so they are judged by the next business day's batch. An already opened batch is still resumed.
  */
 @Service
 @Transactional(propagation = Propagation.NEVER)
@@ -28,7 +32,7 @@ public class WarehouseExportRunner {
     private static final Logger log = LoggerFactory.getLogger(WarehouseExportRunner.class);
     static final LocalTime EXPORT_TIME = LocalTime.of(14, 5);
 
-    public enum Status { NOT_STARTED, ALREADY_SEALED, SEALED }
+    public enum Status { NOT_STARTED, CLOSED_DAY, ALREADY_SEALED, SEALED }
 
     public record Result(Status status, LocalDate businessDate, Long batchId, int exported, int held, int failed,
             Integer lineCount) {}
@@ -40,9 +44,11 @@ public class WarehouseExportRunner {
     private final LocalDate startDate;
     private final int pageSize;
     private final WarehouseExportHoldStore holds;
+    private final BusinessDaysReader calendar;
 
     public WarehouseExportRunner(WarehouseExportBatchStore batches, WarehouseExportService exports,
             WarehouseExportHoldStore holds, OrderChangeFinalDecisionService finalDecisions, OrderRepository orders,
+            BusinessDaysReader calendar,
             @Value("${app.warehouse-export.start-date:}") String startDate,
             @Value("${app.warehouse-export.page-size:100}") int pageSize) {
         if (pageSize <= 0) throw new IllegalArgumentException("app.warehouse-export.page-size must be positive");
@@ -51,6 +57,7 @@ public class WarehouseExportRunner {
         this.holds = holds;
         this.finalDecisions = finalDecisions;
         this.orders = orders;
+        this.calendar = calendar;
         this.startDate = startDate == null || startDate.isBlank() ? null : LocalDate.parse(startDate.trim());
         this.pageSize = pageSize;
     }
@@ -76,6 +83,12 @@ public class WarehouseExportRunner {
         }
         if (startDate == null || businessDate.isBefore(startDate)) {
             return new Result(Status.NOT_STARTED, businessDate, null, 0, 0, 0, null);
+        }
+        if (batches.findRegular(businessDate).isEmpty()
+                && calendar.read(businessDate, businessDate).isClosed(businessDate)) {
+            // Checked every scheduler tick on a closed day, so not logged above debug.
+            log.debug("Warehouse export skipped on a closed business date. businessDate={}", businessDate);
+            return new Result(Status.CLOSED_DAY, businessDate, null, 0, 0, 0, null);
         }
         var existing = batches.openOrGet(businessDate);
         if (!existing.open()) {

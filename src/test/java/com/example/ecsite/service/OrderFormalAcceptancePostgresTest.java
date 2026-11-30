@@ -145,7 +145,7 @@ class OrderFormalAcceptancePostgresTest {
         assertRejected("Acceptance time must be the current transaction database time", () -> jdbc.update("update orders set accepted_at=timezone('Asia/Tokyo',clock_timestamp())-interval '1 hour', "
                 + "change_deadline_at=date_trunc('day',timezone('Asia/Tokyo',clock_timestamp())-interval '1 hour')+interval '1 day 14 hours' where id=?", f.order()));
         // Deadline not following the 14:00 rule is rejected.
-        assertRejected("ck_orders_acceptance_deadline", () -> jdbc.update("update orders set accepted_at=timezone('Asia/Tokyo',clock_timestamp()), "
+        assertRejected("The change deadline must be 14:00", () -> jdbc.update("update orders set accepted_at=timezone('Asia/Tokyo',clock_timestamp()), "
                 + "change_deadline_at=timezone('Asia/Tokyo',clock_timestamp())+interval '3 days' where id=?", f.order()));
         // Acceptance without evidence cannot commit (deferred check).
         assertRejected("must commit with its evidence", () -> jdbc.update("update orders set accepted_at=v.t, change_deadline_at=case when v.t<date_trunc('day',v.t)+interval '14 hours' "
@@ -279,7 +279,7 @@ class OrderFormalAcceptancePostgresTest {
                     + "admin_username,reason,prepared_at,order_status,content_revision,total_amount,change_deadline_at,created_at,mode) "
                     + "values (?,?,?,'x',timezone('Asia/Tokyo',clock_timestamp()),'ORDERED',0,0,localtimestamp,localtimestamp,'SAME_DAY')",
                     f.order(), admin.id(), admin.username())))
-                    .hasMessageContaining("Same-day emergency shipping requires an order accepted after 14:00");
+                    .hasMessageContaining("Same-day emergency shipping requires an order whose deadline is a later business day");
         }
         // Otherwise the run crossed 14:00 or midnight between acceptance and the check; nothing time-stable to assert.
     }

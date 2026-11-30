@@ -460,7 +460,7 @@
             <p>通常は14:05の倉庫向け注文データ出力で発送準備に移ります。この操作は個別の緊急出荷として記録され、
                 この注文は自動出力の対象外になります。</p>
             <p th:if="${shippingPreparationView.sameDay()}" id="emergency-shipping-same-day" class="message-error">
-                変更期限（翌日14時）前の当日出荷です。開始すると、お客様は注文の変更・キャンセルができなくなります。</p>
+                変更期限（次の営業日14時）前の当日出荷です。開始すると、お客様は注文の変更・キャンセルができなくなります。</p>
             <input type="hidden" name="returnUrl" th:value="${returnUrl}">
             <input type="hidden" name="expectedContentRevision" th:value="${order.contentRevision}">
             <p>
