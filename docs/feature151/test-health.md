@@ -90,3 +90,25 @@
 - 直したクラスと `EmergencyShippingFixtures` を使うクラス、28 クラス（1085 テスト）
   - 1 クラスずつ：全クラス PASS。
   - まとめて（`--batch 50`：shared 1 行、tc 4 行＋版数固定 2 クラス）：全クラス PASS。固定 ID がぶつかる失敗はなくなった。
+
+## 7. 151-B の結果（2026-11-30）
+
+`feature/151-b-full-regression` で、全テストを流した（main 8b33d82＋151-A、マイグレーション V118）。
+
+### 7.1 流し方と結果
+
+- 計画：`find src/test/java -name '*Test.java' | scripts/plan-isolated-tests.sh --batch 50`（29 行：shared 33 クラスで 1 行、tc 50 クラスずつの行、1 行 1 クラスの行）。
+- かかった時間：約 3 時間 10 分（19:55〜23:04、runner の合計 11,294 秒）。1 クラスずつなら 12〜15 時間の見込みだった。
+- 結果：413 件のうち 410 クラス PASS、2 クラス失敗、1 件は結果なし。直したあと、失敗した 2 クラスを含む 4 クラスを 1 クラスずつ流して全部 PASS。**テストクラス 412 がすべて PASS**（6,596 テスト）。
+- スキップ 3 件は、どちらも手動のときだけ動かすテストで、もともとスキップされるもの：`MailServiceIntegrationTest`（`@Disabled`、Mailpit の手動確認）、`PaymentAuditNotificationManualResendProcessRecoveryTest` の 2 件（`ecsite.restart.enabled=true` のときだけ）。
+- アプリ側を直す必要のある失敗はなかった。
+
+### 7.2 直したもの（テストと計画スクリプトだけ）
+
+- **151-A の直し漏れ**：`CustomerLegacyOrderChangeHistoryVerifierPostgresTest`、`CustomerOrderChangeSavedHistoryWebPostgresTest` が、管理者の認証が無効（ID 0）で失敗した。2 つの部品（`LegacyRecoveredOrderChangeHistoryFixture`、`LegacyOrderChangeEvidenceFixture`）が `OrderReauthorizationPostgresTest` を自分で組み立てて使うため、151-A で足した `@BeforeEach`（"shipper" 管理者を作る）が呼ばれていなかった。組み立てるときに呼ぶようにした。その部品を使う 4 クラスを流し直して PASS。
+- **計画スクリプト**：`CaptureConnectionTest` はテストクラスではなくアノテーション（名前が Test で終わる）で、計画に入り「テストが 1 件もない」で結果なしになっていた。その名前のクラスがないファイルは計画から外すようにした（いまの計画は 412 クラス）。
+
+### 7.3 分かったこと
+
+- 151-A のあと、まとめて流すことで起きる失敗はなかった（失敗した 2 クラスは、どちらも 1 行 1 クラスで流れていた）。
+- 今後の回帰テストは `--batch 50` で、全体なら 3 時間ほどで流せる。

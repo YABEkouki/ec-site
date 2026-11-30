@@ -33,6 +33,9 @@ plan() {
     if [[ ! -f $file ]]; then
         echo "left out (no source file): $class" >&2; return 0
     fi
+    if ! grep -qE "^[^/*]*\bclass ${class##*.}\b" "$file"; then
+        echo "left out (no class of that name, e.g. an annotation): $class" >&2; return 0
+    fi
     local annotation
     annotation=$(grep -o '@IsolatedTestMode([^)]*)' "$file" | head -1 || true)
     local alone=""
