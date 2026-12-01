@@ -95,6 +95,23 @@ public class ThreeDsFlowCancellationStore {
                 CANCELLATION, orderId);
     }
 
+    /** Feature153-B: one row per change of the order withdrawn after a 3D Secure failure, with its cancellation if any. */
+    public record OrderRow(UUID controlId, long paymentId, String flowId, LocalDateTime withdrawnAt,
+            Cancellation cancellation, List<Send> sends) {}
+
+    public List<OrderRow> forOrderView(long orderId) {
+        return jdbc.query("""
+                select b.control_id, b.new_payment_id, p.provider_payment_id, timezone('Asia/Tokyo', b.recorded_at) withdrawn_at
+                from order_edit_failure_business_closures b join payments p on p.id = b.new_payment_id
+                where b.order_id = ? order by b.recorded_at, b.control_id
+                """, (r, n) -> {
+            UUID control = r.getObject(1, UUID.class);
+            Cancellation cancellation = find(control).orElse(null);
+            return new OrderRow(control, r.getLong(2), r.getString(3), r.getObject(4, LocalDateTime.class), cancellation,
+                    cancellation == null ? List.of() : sends(cancellation.id()));
+        }, orderId);
+    }
+
     public List<Send> sends(long cancellationId) {
         return jdbc.query("select " + SEND_COLUMNS + " from three_ds_flow_cancellation_sends where cancellation_id=? order by id",
                 SEND, cancellationId);

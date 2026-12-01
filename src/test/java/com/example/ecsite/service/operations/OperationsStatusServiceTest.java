@@ -50,7 +50,7 @@ class OperationsStatusServiceTest {
 
     @Test void everythingOffShowsTheDefaultsWithoutWarnings() {
         var s = service().read();
-        assertThat(s.enabling()).extracting(Process::order).containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
+        assertThat(s.enabling()).extracting(Process::order).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9);
         assertThat(s.enabling()).allSatisfy(p -> assertThat(p.enabled()).isFalse());
         assertThat(s.alwaysOn()).allSatisfy(p -> assertThat(p.enabled()).isTrue());
         assertThat(s.warnings()).isEmpty();
@@ -62,6 +62,22 @@ class OperationsStatusServiceTest {
         assertThat(s.runtime().readable()).isTrue();
         assertThat(s.runtime().available()).isTrue();
         assertThat(s.connection().live()).isTrue();
+    }
+
+    @Test void leftOpenThreeDsFlowsWarnWhileOffAndRejectedOnesAlways() {
+        counts.put("f153_flow_cancellable", 2L);
+        counts.put("three_ds_flow_cancellations where status='REJECTED'", 1L);
+        var s = service().read();
+        assertThat(named(s, 9).variable()).isEqualTo("THREE_DS_FLOW_CANCEL_ENABLED");
+        assertThat(named(s, 9).effect()).contains("PAY.JP POST");
+        assertThat(s.warnings()).anySatisfy(w -> assertThat(w).contains("無効ですが、取消を待つ決済が 2 件"));
+        assertThat(s.warnings()).anySatisfy(w -> assertThat(w).contains("受け付けなかったものが 1 件"));
+        env.setProperty("app.three-ds-flow-cancel.enabled", "true");
+        counts.remove("three_ds_flow_cancellations where status='REJECTED'");
+        var on = service().read();
+        assertThat(named(on, 9).enabled()).isTrue();
+        assertThat(on.warnings()).noneSatisfy(w -> assertThat(w).contains("取消を待つ決済"));
+        assertThat(on.warnings()).noneSatisfy(w -> assertThat(w).contains("受け付けなかった"));
     }
 
     @Test void neitherRecipientsNorFoldersAreShown() {

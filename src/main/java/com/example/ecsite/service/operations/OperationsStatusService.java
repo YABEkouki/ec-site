@@ -46,7 +46,7 @@ public class OperationsStatusService {
     @Transactional(readOnly = true)
     public Status read() {
         var enabling = List.of(auditNotification(), customerNotification(), expiryRefresh(), unpaidClosure(),
-                changeClosure(), warehouseExport(), warehouseFile(), shipmentImport());
+                changeClosure(), warehouseExport(), warehouseFile(), shipmentImport(), threeDsFlowCancel());
         var alwaysOn = List.of(reconciliation(), discrepancyAudit());
         var runtime = runtime();
         var connection = connection();
@@ -147,6 +147,21 @@ public class OperationsStatusService {
                 "/admin/warehouse-shipments");
     }
 
+    /** Feature153-B. */
+    private Process threeDsFlowCancel() {
+        boolean on = flag("app.three-ds-flow-cancel.enabled", false);
+        return new Process(9, "3D セキュアの失敗で取りやめた変更の決済の取消", "THREE_DS_FLOW_CANCEL_ENABLED", on, true, "PAY.JP POST（取消）",
+                List.of(setting("間隔", "app.three-ds-flow-cancel.fixed-delay", "5m")),
+                "最後の取消の確認", time("select max(completed_at) from three_ds_flow_cancellations where status='CANCELED'"),
+                List.of(count("取消を待つ決済", """
+                        select count(*) from order_edit_failure_business_closures b join payments p on p.id=b.new_payment_id
+                        where f153_flow_cancellable(b.control_id,p.id,p.provider_payment_id)
+                          and not exists(select 1 from three_ds_flow_cancellations c
+                                         where c.closure_control_id=b.control_id and c.status in ('CANCELED','REJECTED'))"""),
+                        count("PAY.JP が取消を受け付けなかった決済", "select count(*) from three_ds_flow_cancellations where status='REJECTED'")),
+                null);
+    }
+
     private Process reconciliation() {
         boolean on = flag("app.payment.reconciliation.enabled", false);
         return new Process(0, "決済の照合と注文変更の後片付け", "app.payment.reconciliation.enabled", on, true, "PAY.JP GET・POST",
@@ -201,6 +216,10 @@ public class OperationsStatusService {
         backlogWhileOff(warnings, p.get(1), 0, "有効にすると、作成から送る期限内のものだけが送られ、古いものは期限切れになります。");
         backlogWhileOff(warnings, p.get(6), 0, "有効にすると古い順に書き出します。");
         backlogWhileOff(warnings, p.get(7), 0, "有効にするまで出荷と売上の確定は行われません。");
+        backlogWhileOff(warnings, p.get(8), 0, "PAY.JP の決済が開いたままで、照合のずれとして残ります。");
+        if (p.get(8).backlog().get(1).count() > 0)
+            warnings.add("3D セキュアの失敗で取りやめた変更の決済のうち、PAY.JP が取消を受け付けなかったものが "
+                    + p.get(8).backlog().get(1).count() + " 件あります。注文詳細で確かめてください。");
         if (p.get(6).enabled() && !p.get(5).enabled())
             warnings.add("倉庫ファイルの書き出しは有効ですが、14:05 の倉庫向け出力は無効です（緊急出荷の分だけを書き出します）。");
         if (p.get(7).enabled() && !p.get(6).enabled())
