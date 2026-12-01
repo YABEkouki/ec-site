@@ -143,7 +143,7 @@ class AdminOrderControllerTest {
 
         AdminOrderSearchForm searchForm = new AdminOrderSearchForm();
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -224,7 +224,7 @@ class AdminOrderControllerTest {
         AdminOrderSearchForm searchForm = new AdminOrderSearchForm();
         searchForm.setStatus(OrderStatus.PAID);
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -265,7 +265,7 @@ class AdminOrderControllerTest {
 
         Long orderId = 1L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -404,7 +404,7 @@ class AdminOrderControllerTest {
 
         String returnUrl = "/admin/orders?status=ORDERED&page=1&size=10";
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 4000,
                 LocalDateTime.of(2026, 9, 30, 10, 0),
@@ -457,7 +457,7 @@ class AdminOrderControllerTest {
 
         Long orderId = 1L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 4000,
                 LocalDateTime.of(2026, 9, 30, 10, 0),
@@ -844,12 +844,12 @@ class AdminOrderControllerTest {
         searchForm.setUserId(10L);
         searchForm.setStatus(OrderStatus.PAID);
 
-        Order firstOrder = new Order(
+        Order firstOrder = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 1000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
                 LocalDateTime.of(2026, 9, 28, 14, 0));
-        Order secondOrder = new Order(
+        Order secondOrder = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -1234,7 +1234,7 @@ class AdminOrderControllerTest {
         when(loginUser.getId())
                 .thenReturn(20L);
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 1000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),

@@ -18,7 +18,7 @@ class OrderCsvServiceTest {
     @Test
     void createCsvOutputsHeaderAndOrderDataWithUtf8Bom() {
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 2500,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -80,7 +80,7 @@ class OrderCsvServiceTest {
     @Test
     void createCsvEscapesCommaQuoteAndLineBreak() {
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 2500,
                 LocalDateTime.of(2026, 9, 28, 10, 0),

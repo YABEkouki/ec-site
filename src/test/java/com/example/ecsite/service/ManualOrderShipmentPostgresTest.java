@@ -104,12 +104,6 @@ class ManualOrderShipmentPostgresTest {
             boolean candidate=status.equals("ORDERED")||status.equals("PAID");
             if (candidate) ReflectionTestUtils.setField(order,"status",OrderStatus.valueOf(status));
             orders.saveAndFlush(order);
-            if (prepared) {
-                // Feature136: an administrator preparation needs its emergency record first, on a candidate order (V97).
-                com.example.ecsite.support.EmergencyShippingFixtures.record(jdbc,order.getId(),PREPARER,ordered.withHour(14));
-                order.beginShippingPreparation(ordered.withHour(14),PREPARER.id(),"preparer"); orders.saveAndFlush(order);
-            }
-            if (!candidate) { ReflectionTestUtils.setField(order,"status",OrderStatus.valueOf(status)); orders.saveAndFlush(order); }
             Long paymentId=null;
             if (paymentStatus!=null) {
                 Payment payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,200,now);
@@ -117,7 +111,15 @@ class ManualOrderShipmentPostgresTest {
                 payments.saveAndFlush(payment); paymentId=payment.getId();
                 PaymentTransaction authorization=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,200,0,unique,now);
                 authorization.markSucceeded(payment.getProviderPaymentId(),now); transactions.saveAndFlush(authorization);
+                // Feature154-B: checkout binds the payment before any preparation, as in production.
+                if (order.getStatus()==OrderStatus.ORDERED) { order.bindActivePayment(payment); orders.saveAndFlush(order); }
             }
+            if (prepared) {
+                // Feature136: an administrator preparation needs its emergency record first, on a candidate order (V97).
+                com.example.ecsite.support.EmergencyShippingFixtures.record(jdbc,order.getId(),PREPARER,ordered.withHour(14));
+                order.beginShippingPreparation(ordered.withHour(14),PREPARER.id(),"preparer"); orders.saveAndFlush(order);
+            }
+            if (!candidate) { ReflectionTestUtils.setField(order,"status",OrderStatus.valueOf(status)); orders.saveAndFlush(order); }
             return new Fixture(order.getId(),product.getId(),paymentId);
         });
     }

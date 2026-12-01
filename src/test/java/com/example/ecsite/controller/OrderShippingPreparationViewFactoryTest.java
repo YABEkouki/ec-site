@@ -15,7 +15,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class OrderShippingPreparationViewFactoryTest {
     private static final LocalDateTime DEADLINE = LocalDateTime.of(2026, 10, 16, 14, 0);
-    private Order order() { return new Order(1L, 100, DEADLINE.withHour(10), DEADLINE); }
+    private Order order() { return com.example.ecsite.support.TestOrders.accepted(1L, 100, DEADLINE.withHour(10), DEADLINE); }
     private OrderShippingPreparationViewFactory factory(LocalDateTime now) {
         return new OrderShippingPreparationViewFactory(new OrderModificationPolicy(),
                 Clock.fixed(now.atZone(ZoneId.of("Asia/Tokyo")).toInstant(), ZoneId.of("Asia/Tokyo")));
@@ -124,7 +124,7 @@ class OrderShippingPreparationViewFactoryTest {
         LocalDateTime deadline = new com.example.ecsite.service.OrderDeadlineCalculator(LocalTime.of(14, 0))
                 .calculate(orderedAt);
         assertThat(deadline).isEqualTo(DEADLINE.plusDays(daysLater));
-        Order order = new Order(1L, 100, orderedAt, deadline);
+        Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, orderedAt, deadline);
         assertThat(factory(deadline.minusNanos(1)).create(order).canStart()).isFalse();
         assertThat(factory(deadline).create(order).canStart()).isTrue();
     }
@@ -177,7 +177,7 @@ class OrderShippingPreparationViewFactoryTest {
 
     @Test
     void legacyOrderIsNeverASameDayCandidate() {
-        Order order = new Order(1L, 100, LocalDateTime.of(2026, 11, 20, 15, 0), LocalDateTime.of(2026, 11, 21, 14, 0));
+        Order order = com.example.ecsite.support.TestOrders.legacy(1L, 100, LocalDateTime.of(2026, 11, 20, 15, 0), LocalDateTime.of(2026, 11, 21, 14, 0));
         assertThat(factory(LocalDateTime.of(2026, 11, 20, 16, 0)).create(order).state())
                 .isEqualTo(OrderShippingPreparationViewFactory.State.BEFORE_DEADLINE);
     }

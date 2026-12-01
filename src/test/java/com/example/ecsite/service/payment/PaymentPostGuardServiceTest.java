@@ -19,7 +19,7 @@ class PaymentPostGuardServiceTest {
     PayJpSafetyProperties properties = new PayJpSafetyProperties(Duration.ofSeconds(5), Duration.ofSeconds(15), Duration.ofHours(23));
     PaymentPostGuardService guard = new PaymentPostGuardService(repository, clock, properties);
     PaymentTransaction operation(LocalDateTime created) {
-        Order order = new Order(1L, 3000, LocalDateTime.now(clock), LocalDateTime.now(clock).plusDays(1));
+        Order order = com.example.ecsite.support.TestOrders.accepted(1L, 3000, LocalDateTime.now(clock), LocalDateTime.now(clock).plusDays(1));
         ReflectionTestUtils.setField(order, "id", 10L);
         Payment payment = new Payment(order, PaymentProvider.PAYJP, PaymentMethod.CARD, 3000, LocalDateTime.now(clock));
         ReflectionTestUtils.setField(payment, "id", 20L);

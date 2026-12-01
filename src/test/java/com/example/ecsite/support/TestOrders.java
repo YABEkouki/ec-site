@@ -1,0 +1,41 @@
+package com.example.ecsite.support;
+
+import java.time.LocalDateTime;
+
+import com.example.ecsite.entity.Order;
+
+/**
+ * Feature154-B: orders for tests that do not touch the database.
+ *
+ * Production creates every order with {@link Order#awaitingAcceptance} and formally accepts it after the initial
+ * authorization ({@link Order#acceptFormally}). Tests use {@link #accepted} for that shape.
+ *
+ * {@link #legacy} is the pre-V81 shape whose change deadline may be any time. Database tests still need it to create
+ * an order whose deadline has already passed, because V81 only lets the database clock of the current transaction be
+ * the acceptance time. Use it only for that, or to test behaviour that is specific to it.
+ */
+public final class TestOrders {
+    private TestOrders() {}
+
+    /** A formally accepted order, as checkout leaves it: accepted at the order time unless that is not before the deadline. */
+    public static Order accepted(Long userId, int totalAmount, LocalDateTime orderedAt, LocalDateTime changeDeadlineAt) {
+        if (changeDeadlineAt == null) return awaiting(userId, totalAmount, orderedAt);
+        Order order = Order.awaitingAcceptance(userId, orderedAt);
+        order.setTotalAmount(totalAmount);
+        LocalDateTime acceptedAt = orderedAt.isBefore(changeDeadlineAt) ? orderedAt : changeDeadlineAt.minusMinutes(1);
+        order.acceptFormally(acceptedAt, changeDeadlineAt);
+        return order;
+    }
+
+    /** A checkout order whose initial authorization has not succeeded yet (no change deadline). */
+    public static Order awaiting(Long userId, int totalAmount, LocalDateTime orderedAt) {
+        Order order = Order.awaitingAcceptance(userId, orderedAt);
+        order.setTotalAmount(totalAmount);
+        return order;
+    }
+
+    /** The pre-V81 shape. Only for a deadline that has already passed in a database test, or for its own behaviour. */
+    public static Order legacy(Long userId, int totalAmount, LocalDateTime orderedAt, LocalDateTime changeDeadlineAt) {
+        return new Order(userId, totalAmount, orderedAt, changeDeadlineAt);
+    }
+}

@@ -43,7 +43,7 @@ class OrderStatusHistoryServiceTest {
     @Test
     void recordSavesOrderStatusHistory() {
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 1000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -66,7 +66,7 @@ class OrderStatusHistoryServiceTest {
     @Test
     void recordSavesTrimmedInternalNote() {
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 1000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -359,7 +359,7 @@ class OrderStatusHistoryServiceTest {
     @Test
     void recordConvertsBlankInternalNoteToNull() {
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 1000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -382,7 +382,7 @@ class OrderStatusHistoryServiceTest {
     @Test
     void recordWithoutInternalNoteSavesNull() {
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 1000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),

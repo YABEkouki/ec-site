@@ -72,7 +72,7 @@ class PaymentOperationSnapshotServiceTest {
         assertThat(snapshots.checkoutTarget(10,20,1)).isEmpty();
     }
     private Payment checkoutPayment(){
-        var now=LocalDateTime.now();var o=new Order(1L,3300,now,now.plusDays(1));ReflectionTestUtils.setField(o,"id",10L);
+        var now=LocalDateTime.now();var o=com.example.ecsite.support.TestOrders.accepted(1L,3300,now,now.plusDays(1));ReflectionTestUtils.setField(o,"id",10L);
         var p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3300,now);ReflectionTestUtils.setField(p,"id",20L);
         p.setProviderPaymentId("pf",now);o.bindActivePayment(p);when(payments.findById(20L)).thenReturn(Optional.of(p));when(payments.findByOrderIdOrderByCreatedAtAscIdAsc(10L)).thenReturn(List.of(p));return p;
     }
@@ -81,7 +81,7 @@ class PaymentOperationSnapshotServiceTest {
         ReflectionTestUtils.setField(t,"id",100L);when(transactions.findByPaymentIdOrderByCreatedAtAscIdAsc(20L)).thenReturn(List.of(t));return t;
     }
     private Payment payment(PaymentTransactionType type) {
-        LocalDateTime now=LocalDateTime.now();Order o=new Order(1L,3300,now,now.plusDays(1));ReflectionTestUtils.setField(o,"id",10L);
+        LocalDateTime now=LocalDateTime.now();Order o=com.example.ecsite.support.TestOrders.accepted(1L,3300,now,now.plusDays(1));ReflectionTestUtils.setField(o,"id",10L);
         Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3300,now);ReflectionTestUtils.setField(p,"id",20L);p.setProviderPaymentId("pf",now);
         if(type!=PaymentTransactionType.AUTHORIZE)p.markAuthorized(now);
         when(payments.findByProviderAndProviderPaymentId(PaymentProvider.PAYJP,"pf")).thenReturn(Optional.of(p));return p;

@@ -34,7 +34,7 @@ class CaptureShipmentOperationsTest {
     com.example.ecsite.config.PayJpSafetyProperties safety=new com.example.ecsite.config.PayJpSafetyProperties(java.time.Duration.ofSeconds(5),java.time.Duration.ofSeconds(15),java.time.Duration.ofHours(23));
     CaptureShipmentOperations service=new CaptureShipmentOperations(orders,payments,transactions,em,context,new OrderShipmentGuard(),policy,histories,requests,connection,active,safety,mock(OrderStatusHistoryRepository.class),admissionGuard);
     LocalDateTime now=LocalDateTime.of(2026,10,19,15,0);
-    Order order=new Order(1L,200,now.minusDays(1),now.minusHours(1));
+    Order order=com.example.ecsite.support.TestOrders.accepted(1L,200,now.minusDays(1),now.minusHours(1));
     Payment payment;
     List<PaymentTransaction> history=new ArrayList<>();
 
@@ -91,7 +91,7 @@ class CaptureShipmentOperationsTest {
             case "amount" -> ReflectionTestUtils.setField(history.getLast(),"amount",300);
             case "revision" -> ReflectionTestUtils.setField(order,"contentRevision",order.getContentRevision()+1); // Feature136-B: setters refuse prepared orders
             case "partial" -> ReflectionTestUtils.setField(order,"shippingPreparationStartedByUsername",null);
-            case "foreign" -> {var other=new Order(1L,200,now.minusDays(1),now);ReflectionTestUtils.setField(other,"id",88L);ReflectionTestUtils.setField(payment,"order",other);}
+            case "foreign" -> {var other=com.example.ecsite.support.TestOrders.accepted(1L,200,now.minusDays(1),now);ReflectionTestUtils.setField(other,"id",88L);ReflectionTestUtils.setField(payment,"order",other);}
         }
         clearInvocations(transactions,histories);
         assertThatThrownBy(() -> { if (mode.equals("snapshot")) service.confirmRequery(first.snapshot()); else service.prepareRequery(42L); })

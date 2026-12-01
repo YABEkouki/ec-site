@@ -32,6 +32,7 @@ class CaptureRequestPostgresTest {
         long order=jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at) values(?,5500,localtimestamp) returning id",Long.class,user);
         String flow="pfw_"+suffix, key="capture-"+suffix;
         long payment=jdbc.queryForObject("insert into payments(order_id,provider,payment_method,status,amount,provider_payment_id) values(?,'PAYJP','CARD','AUTHORIZED',5500,?) returning id",Long.class,order,flow);
+        jdbc.update("update orders set active_payment_id=? where id=?",payment,order); // Feature154-B: as checkout leaves it
         long transaction=jdbc.queryForObject("insert into payment_transactions(payment_id,transaction_type,status,amount,order_content_revision,idempotency_key) values(?,'CAPTURE','PENDING',5500,0,?) returning id",Long.class,payment,key);
         return new Fixture(payment,transaction,flow,key);
     }

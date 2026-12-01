@@ -61,6 +61,7 @@ class OrderAcceptanceCalendarPostgresTest {
     @Autowired TaxCategoryService taxes;
     @Autowired PlatformTransactionManager manager;
     @Autowired JdbcTemplate jdbc;
+    @Autowired PaymentCaptureService capture;
     @MockitoBean PaymentGateway gateway;
 
     @AfterEach void cleanup() { SecurityContextHolder.clearContext(); }
@@ -82,11 +83,20 @@ class OrderAcceptanceCalendarPostgresTest {
             assertThat(jdbc.queryForObject("select change_deadline_at from order_acceptances where order_id=?", LocalDateTime.class, f.order()))
                     .isEqualTo(deadline);
             // Same-day emergency today, whatever the time (V117 and the application agree).
-            authenticateAdmin();
+            AdminAccount shipper = authenticateAdmin();
             var started = com.example.ecsite.support.EmergencyShippingFixtures.start(preparation, jdbc, f.order());
             assertThat(started.status()).isEqualTo(ShippingPreparationStartResult.Status.STARTED);
             assertThat(jdbc.queryForMap("select mode,observed_before_deadline from emergency_shipping_preparations where order_id=?", f.order()))
                     .containsEntry("mode", "SAME_DAY").containsEntry("observed_before_deadline", true);
+            // Feature154-B: the same production-shaped order is shipped and its active payment captured.
+            assertThat(order(f.order())).containsEntry("active_payment_id", f.payment());
+            when(gateway.capture(any())).thenReturn(new CaptureResult(CaptureResultStatus.CAPTURED, f.provider(), null, null));
+            capture.captureForShipment(f.order(), shipper.getId(), shipper.getUsername(), "f154 production shape");
+            assertThat(order(f.order())).containsEntry("status", "SHIPPED").containsEntry("shipment_capture_payment_id", f.payment())
+                    .containsEntry("acceptance_mode", "AUTHORIZED_ACCEPTANCE");
+            assertThat(jdbc.queryForObject("select status from payments where id=?", String.class, f.payment())).isEqualTo("CAPTURED");
+            assertThat(jdbc.queryForObject("select count(*) from payment_transactions where payment_id=? and transaction_type='CAPTURE' and status='SUCCEEDED'",
+                    Integer.class, f.payment())).isOne();
         } finally {
             calendar.removeHoliday(admin.id(), admin.username(), today.plusDays(1));
             calendar.openWeekday(admin.id(), admin.username(), weekday);
@@ -120,7 +130,7 @@ class OrderAcceptanceCalendarPostgresTest {
                 new AuthorizationResult(status, f.provider(), code, code), null));
     }
 
-    private void authenticateAdmin() {
+    private AdminAccount authenticateAdmin() {
         var now = orders.findCurrentTimeInTokyo();
         AdminAccount admin = tx(() -> {
             AdminAccount a = new AdminAccount(); a.setUsername("f127-admin-" + UUID.randomUUID()); a.setPassword("test");
@@ -128,6 +138,7 @@ class OrderAcceptanceCalendarPostgresTest {
         });
         var details = new AdminUserDetails(admin.getId(), admin.getUsername(), "test", true, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(details, "", details.getAuthorities()));
+        return admin;
     }
 
     private CheckoutForm address() {

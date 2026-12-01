@@ -246,7 +246,7 @@ class OrderTest {
         LocalDateTime orderedAt = LocalDateTime.of(2026, 9, 28, 10, 0);
         LocalDateTime changeDeadlineAt = LocalDateTime.of(2026, 9, 28, 14, 0);
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 1L,
                 1000,
                 orderedAt,
@@ -262,7 +262,7 @@ class OrderTest {
         LocalDateTime orderedAt = LocalDateTime.of(2026, 9, 28, 10, 0);
         LocalDateTime changeDeadlineAt = LocalDateTime.of(2026, 9, 28, 14, 0);
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 1L,
                 1000,
                 orderedAt,
@@ -278,7 +278,7 @@ class OrderTest {
         LocalDateTime orderedAt = LocalDateTime.of(2026, 9, 28, 10, 0);
         LocalDateTime changeDeadlineAt = LocalDateTime.of(2026, 9, 28, 14, 0);
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 1L,
                 1000,
                 orderedAt,
@@ -294,7 +294,7 @@ class OrderTest {
         LocalDateTime orderedAt = LocalDateTime.of(2026, 9, 28, 10, 0);
         LocalDateTime changeDeadlineAt = LocalDateTime.of(2026, 9, 28, 14, 0);
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 1L,
                 1000,
                 orderedAt,
@@ -309,7 +309,7 @@ class OrderTest {
     @Test
     void applyAmountUpdatesAllOrderAmounts() {
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 1L,
                 0,
                 LocalDateTime.of(2026, 9, 29, 12, 0),
@@ -335,7 +335,7 @@ class OrderTest {
         LocalDateTime orderedAt = LocalDateTime.of(2026, 9, 28, 10, 0);
         LocalDateTime changeDeadlineAt = LocalDateTime.of(2026, 9, 28, 14, 0);
 
-        return new Order(
+        return com.example.ecsite.support.TestOrders.accepted(
                 1L,
                 1000,
                 orderedAt,

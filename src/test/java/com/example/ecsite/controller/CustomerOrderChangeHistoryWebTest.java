@@ -114,7 +114,7 @@ class CustomerOrderChangeHistoryWebTest {
         String html=show("xss","",200);assertThat(html).contains("&lt;script&gt;").doesNotContain("<script>","old-charge","new-charge");
     }
     @Test void detailRetainsHistoryLink()throws Exception {
-        var order=new Order(2L,3000,LocalDateTime.of(2026,1,1,9,0),LocalDateTime.of(2026,1,1,14,0));
+        var order=com.example.ecsite.support.TestOrders.accepted(2L,3000,LocalDateTime.of(2026,1,1,9,0),LocalDateTime.of(2026,1,1,14,0));
         org.springframework.test.util.ReflectionTestUtils.setField(order,"id",1L);
         when(orders.findOrderByIdAndUserId(1L,2L)).thenReturn(order);
         var html=mvc.perform(get("/orders/1").with(user(customer))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
