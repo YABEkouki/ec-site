@@ -90,3 +90,59 @@ Feature149 では「古い注文変更の名残」と書いたが、正しくは
 
 - 153-A：実装とテストで 4〜6 時間。
 - 153-B：画面と手順書で 2 時間。dev での確認は 30 分。
+
+## 7. 153-A の結果（2026-12-01）
+
+5 章の 1〜5 は、すべて提案どおりに決めていただいた（案 A、取りやめたあとに認証された Flow も取り消す、設定を足して既定は無効、153-B で dev の決済 33 を閉じる、3 章の分け方）。`feature/153-a-flow-cancel` で実装した。
+
+### 7.1 作ったもの
+
+- V119（`three_ds_flow_cancellations`、`three_ds_flow_cancellation_sends`）
+  - 対象かどうかの決まりは、関数 `f153_flow_cancellable` 1 つで、アプリと DB が同じものを使う。
+    - V80 の業務終了の記録がある。
+    - 新しい与信が PAY.JP のカードの決済で、FAILED であり、注文の有効な決済ではない。
+    - その与信の取引が `THREE_DS_FAILED` で失敗し、PAY.JP の ID が Flow と同じ。
+    - 変更が ABORTED。
+  - 記録の作成：上の決まりに合い、注文も業務終了の記録と同じときだけ作れる。状態は OPEN から始まる。
+  - 状態の移り変わり：OPEN → CANCELED・REJECTED、REJECTED → CANCELED だけ。
+    - 送信中（PENDING）の取消があると、記録を終わらせられない。
+    - CANCELED にするときは、結果が分からない取消（UNCONFIRMED）を先に決着させる。
+    - REJECTED にできるのは、最後の取消を PAY.JP が断ったときだけ。
+  - 取消の送信：OPEN の記録にだけ、同時に 1 件まで作れる。PENDING・UNCONFIRMED から決着の状態へ、だけ動ける。
+  - 削除、TRUNCATE、記録の中身の書き換えは断る。決済と取引の行は、この機能では変えない。
+- アプリ（`service/threedsflow`）
+  - `ThreeDsFlowCancellationStore`：対象の取り出し（古い順、REJECTED は対象外）、記録の作成、送信と結果の記録。書き込みは 1 つずつコミットしてから PAY.JP に送る。
+  - `ThreeDsFlowCancellationService`：Flow を GET してから動く。
+    - `requires_payment_method`・`requires_confirmation`・`requires_action`・`requires_capture`：取消を送る（POST）。そのあと GET し、`canceled` なら記録を CANCELED にする。
+    - `canceled`：送らずに CANCELED にする。
+    - `processing`・`succeeded`：何もしない（`succeeded` は手動の売上確定なので起きない。起きたら WARN を出す）。
+    - 読めない、または別の Flow の ID が返ったとき：何もしない。
+    - 結果が分からない取消は、同じ冪等キーで送り直す（23 時間まで）。エラーの答えのあとは、10 分たってから新しいキーで送る。自動の送信は 1 件につき 5 回まで。
+    - PAY.JP が断った（`invalid_status`・`payment_flow_not_cancelable`）ときは REJECTED にして、自動の送信をやめる。
+  - `ThreeDsFlowCancellationScheduler`：`app.three-ds-flow-cancel.enabled=true` のときだけ動く（5 分ごと、1 回 20 件）。
+  - 設定：`THREE_DS_FLOW_CANCEL_ENABLED`（既定は false）、`THREE_DS_FLOW_CANCEL_FIXED_DELAY`（5m）。
+  - `PaymentGateway.cancelWithdrawnChangeFlow`：PAY.JP の Flow の取消。理由は `requested_by_customer`。DB のトランザクションの中からは呼べない。
+- マイグレーションの版数を確かめるテスト 6 クラスを、119 に直した。
+
+### 7.2 テスト
+
+- `ThreeDsFlowCancellationPostgresTest`（共有 DB、15 件）。V80 の取りやめは、既存の基盤（`OrderEditFailureClosureFoundationPostgresTest`）で作る。PAY.JP は模擬にした。
+  - 取りやめた変更だけが対象になる（業務終了の前は対象外）。
+  - 開いた Flow を 1 回だけ取り消し、監査のずれが解消する（不一致 → 一致、同じずれの記録が RESOLVED になる）。決済と取引の行は変わらない。
+  - `requires_confirmation`・`requires_action`・`requires_capture` も取り消す。すでに `canceled` なら送らない。`processing`・`succeeded` は何もしない。
+  - 読めない、または別の Flow の ID が返ったときは送らない。
+  - 結果が分からない取消は、同じキーで送り直す。ほかで取り消されていれば、送り直さずに決着する。
+  - PAY.JP が断ったら、自動の送信をやめ、対象から外れる。
+  - エラーの答えのあとは新しいキーで送り、5 回で止まる。
+  - DB の守り：別の決済、別の Flow の ID、別の注文を断る。二重の記録、書き換え、決まりにない状態の移り変わり、削除、TRUNCATE、送信中の終了を断る。
+  - 設定が無効のときは、スケジューラーがない。
+- 守りを外す確認：15 通り（DB 9、アプリ 6）すべてを検出した。
+  - 1 回目は、記録の状態の移り変わりの守りを外したものを検出できなかった。取消済みを OPEN に戻す更新は、表の CHECK 制約が先に止めていたため。CHECK 制約では止まらない「取消済み → 拒否」を確かめるテストを足し、検出できるようにした。
+- 回帰テスト：3D セキュアの失敗の取りやめ、照合のずれの監査、PAY.JP の窓口、マイグレーションの版数、運用の状態、決済監査の通知に関係するクラスを grep し、`--batch 50` で計画を作った（146 クラス：共有 18、コンテナ 128）。
+  - 結果：146 クラスすべて PASS（3,275 テスト）。スキップ 2 件は、もともと手動のときだけ動かすテスト（`PaymentAuditNotificationManualResendProcessRecoveryTest`）。
+  - かかった時間：約 4 時間 50 分（15:51〜20:39、runner の合計 6,492 秒）。
+
+### 7.3 まだしていないこと（153-B）
+
+- 管理者の注文詳細への表示、「運用の状態」への追加、手順書（4.10）。
+- dev で有効にして、決済 33 の Flow を取り消す（PAY.JP テストモードへの GET と POST）。
