@@ -74,5 +74,10 @@ public interface PaymentGateway {
         throw new UnsupportedOperationException("Unpaid checkout cancellation is not supported");
     }
 
+    /** Feature153-A: cancels the Payment Flow of a change withdrawn after a 3D Secure failure. A success is confirmed by a GET. */
+    default CancellationResult cancelWithdrawnChangeFlow(CancellationRequest request) {
+        throw new UnsupportedOperationException("Withdrawn change Flow cancellation is not supported");
+    }
+
     CaptureResult capture(com.example.ecsite.payment.capture.CaptureHttpRequest request);
 }
