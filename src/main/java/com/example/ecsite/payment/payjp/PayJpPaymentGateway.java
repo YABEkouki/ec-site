@@ -319,6 +319,13 @@ public class PayJpPaymentGateway implements PaymentGateway {
         return cancelFlow(request, "abandoned");
     }
 
+    @Override
+    public CancellationResult cancelWithdrawnChangeFlow(CancellationRequest request) {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Withdrawn change Flow cancellation requires no database transaction");
+        return cancelFlow(request, "requested_by_customer");
+    }
+
     private CancellationResult cancelFlow(CancellationRequest request, String reason) {
 
         Map<String, Object> body = Map.of("cancellation_reason", reason);
