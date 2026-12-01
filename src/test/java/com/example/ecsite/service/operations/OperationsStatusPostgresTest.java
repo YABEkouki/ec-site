@@ -46,7 +46,7 @@ class OperationsStatusPostgresTest {
     @Test void readsEveryProcessFromTheSchema() {
         assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(119);
         var s = service.read();
-        assertThat(s.enabling()).hasSize(8).allSatisfy(p -> {
+        assertThat(s.enabling()).hasSize(9).allSatisfy(p -> {
             assertThat(p.enabled()).isFalse();
             assertThat(p.lastActivity()).isNull();
             assertThat(p.backlog()).allSatisfy(c -> assertThat(c.count()).isZero());

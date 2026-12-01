@@ -142,6 +142,34 @@ class ThreeDsFlowCancellationPostgresTest {
 
     void rejected(Runnable action) { assertThatThrownBy(action::run).isInstanceOf(DataAccessException.class); }
 
+    @Autowired org.springframework.test.web.servlet.MockMvc mvc;
+
+    String detail() throws Exception {
+        long admin = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "f153-viewer").id();
+        var account = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(
+                new com.example.ecsite.security.AdminUserDetails(admin, "f153-viewer", "unused", true,
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/admin/orders/{id}", basis.fixture.f.order())
+                        .with(account))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test void orderDetailShowsTheCancellationOfTheWithdrawnFlow() throws Exception {
+        withdrawn();
+        String before = detail();
+        assertThat(before).contains("three-ds-flow-cancellation").contains(flow).contains("未処理").contains("送信なし");
+        flowReads(PaymentFlowStatus.REQUIRES_PAYMENT_METHOD, PaymentFlowStatus.CANCELED);
+        cancelAnswers(canceled());
+        service.cancel(candidate());
+        String after = detail();
+        assertThat(after).contains("取消済み").contains("ACCEPTED");
+    }
+
+    @Test void orderDetailHasNoSectionWithoutAWithdrawnChange() throws Exception {
+        assertThat(detail()).doesNotContain("three-ds-flow-cancellation");
+    }
+
     @Test void schedulerIsAbsentUnlessEnabled() {
         assertThat(context.getBeanNamesForType(ThreeDsFlowCancellationScheduler.class)).isEmpty();
     }

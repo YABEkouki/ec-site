@@ -506,6 +506,42 @@
 
     </div>
 
+    <section id="three-ds-flow-cancellation"
+        th:if="${threeDsFlowCancellations != null and !threeDsFlowCancellations.isEmpty()}">
+        <h3>3Dセキュアの失敗で取りやめた変更のPAY.JPの決済の取消</h3>
+        <p>
+            お客様が3Dセキュアの認証に失敗して取りやめた注文変更の、新しい決済（PAY.JPのPayment Flow）です。
+            注文と金額は変更前のままです。取り残された決済は、自動の処理がPAY.JPで取り消します（設定で有効なとき）。
+        </p>
+        <table>
+            <thead>
+                <tr><th>取りやめた日時</th><th>決済ID</th><th>PAY.JPの決済</th><th>取消の状態</th><th>完了日時</th><th>PAY.JPへの取消</th></tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${threeDsFlowCancellations}">
+                    <td th:text="${#temporals.format(row.withdrawnAt(), 'yyyy/MM/dd HH:mm:ss')}"></td>
+                    <td th:text="${row.paymentId()}"></td>
+                    <td th:text="${row.flowId()}"></td>
+                    <td th:switch="${row.cancellation() == null ? 'NONE' : row.cancellation().status().name()}">
+                        <span th:case="'NONE'">未処理</span>
+                        <span th:case="'OPEN'">取消を確認中</span>
+                        <span th:case="'CANCELED'">取消済み</span>
+                        <span th:case="'REJECTED'">PAY.JPが取消を受け付けず（自動の送信は停止）</span>
+                    </td>
+                    <td th:text="${row.cancellation() == null or row.cancellation().completedAt() == null ? '-' : #temporals.format(row.cancellation().completedAt(), 'yyyy/MM/dd HH:mm:ss')}"></td>
+                    <td>
+                        <span th:if="${row.sends().isEmpty()}">送信なし</span>
+                        <div th:each="send : ${row.sends()}">
+                            <span th:text="${#temporals.format(send.createdAt(), 'yyyy/MM/dd HH:mm:ss')}"></span>
+                            <span th:text="${send.status().name()}"></span>
+                            <span th:if="${send.errorCode() != null}" th:text="${'（' + send.errorCode() + '）'}"></span>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
     <section id="unpaid-order-closure"
         th:if="${canCloseUnpaid == true or (unpaidClosures != null and !unpaidClosures.isEmpty())}">
         <h3>決済未完了の注文の終了</h3>

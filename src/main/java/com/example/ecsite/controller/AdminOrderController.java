@@ -327,6 +327,7 @@ public class AdminOrderController {
         model.addAttribute("canCancelExpiredAuthorization", expiredCancellations != null && expiredCancellations.available(order.getId()));
         model.addAttribute("customerNotifications", customerNotifications(order));
         addUnpaidClosure(id, model);
+        addThreeDsFlowCancellations(id, model);
         addChangeClosure(id, model);
         addExpiredChangeClosure(id, model);
         addShippingStop(id, model);
@@ -775,6 +776,18 @@ public class AdminOrderController {
             com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureService unpaidClosureService) {
         this.unpaidClosures = unpaidClosures;
         this.unpaidClosureService = unpaidClosureService;
+    }
+
+    private com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore threeDsFlowCancellations;
+    /** Feature153-B. Spring always injects it; hand-built unit fixtures predate it and show nothing. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setThreeDsFlowCancellations(com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore threeDsFlowCancellations) {
+        this.threeDsFlowCancellations = threeDsFlowCancellations;
+    }
+
+    private void addThreeDsFlowCancellations(long orderId, Model model) {
+        if (threeDsFlowCancellations == null) return;
+        model.addAttribute("threeDsFlowCancellations", threeDsFlowCancellations.forOrderView(orderId));
     }
 
     public record UnpaidClosureRow(com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Closure closure,
