@@ -272,3 +272,30 @@
 - `LegacyItemsClosureUpgradePostgresTest`：9.1 の履歴の扱いの変更どおりに、Feature141 より前の減少の履歴が表示されなくなった。期待をそのように直した（古い履歴だけなら「表示できません」、一括編集のあとは「一部の…」）。単独で成功。
 - `SavedCardPostgresTest`：起動の段階で止まった（テストの失敗ではない）。単独で 11 件成功。
 - 途中の対象を絞った実行で、`OrderReauthorizationPostgresTest` の `requestedAbortCompletionRejectsUnsafeLocalStateWithoutWrites` が 1 回だけ `NewFlowClosureObservation$Expired`（5 秒の期限）で失敗した。負荷による失敗で、全体の回帰と単独では成功（336 件）。この仕組みは C-2 で消す。
+
+## 10. 154-C2 古い取下げ・取消の自動処理を消す（2026-12-02）
+
+### 10.1 調べ直したこと
+
+- 取下げの意図（`abort_request_id`）を書くのは `requestAbort` だけで、一括編集の変更には `NOT_ALLOWED` を返していた。V75・V111・V113 の関数も取下げの意図のある変更を外している。
+- そのため、取下げ（`RequestedAbort*`）、新しい流れの締め（`NewFlowClosure*`）、Feature129-A の不採用の取消は、古い変更だけが対象だった。
+- 一括編集が使う `decideForOrderEdit` → `prepareAbort` → 取消（NEW_ABORT）の道と、Feature129-B の `OrderEditNotAdoptedReconciliationService` は残す。
+
+### 10.2 したこと
+
+- 消したクラス：`NewFlowClosureScheduler`・`NewFlowClosureReconciliationService`・`NewFlowClosureControl`・`NewFlowClosureDigest`・`NewFlowClosureAuditRepository`、`OrderChangeNotAdoptedCancellationScheduler`・`OrderChangeNotAdoptedCancellationService`、`RequestedAbortCompletionControl`・`RequestedAbortDispatchControl`・`RequestedAbortProgression`、PAY.JP の観測（`AbortPreparationObservation`・`RequestedAbortObservation`・`NewFlowClosureObservation`・`OldAuthorizationObservation`）、`NewFlowTerminationEvidence`。
+- `PaymentGateway` から古い取下げ・締めの 6 つのメソッドを消した。Webhook の後の締めの呼び出しも消した。
+- `OrderReauthorizationTransactions`：取下げと締めの部分を消した（1,184 行 → 640 行）。`OrderChangeFinancialRequestStore` から取下げの準備の保存を消した。取下げの意図のある変更には、新しい決済の依頼を作らない守りは残す。
+- テスト：古い仕組みだけを確かめる 15 ファイルを消した。`OrderReauthorizationPostgresTest` は取下げ・締めのテストを消した（116 → 31 メソッド）。`RequestedAbortConstraintsPostgresTest`（V63 の DB の守りだけ）は残す。
+- DB とマイグレーションは変えていない。
+
+### 10.3 決めたこと
+
+- 決定 6：古い `advance()`・`prepare`・`decide` と、それを確かめる `OrderReauthorizationPostgresTest` の残り 31 メソッドは 154-D まで残す。154-D で一括編集のテストとの対応を確かめてから消す。
+- 決定 5 の変更：14:05 の最終決定のテストの一括編集の変更での書き直しは 154-D に回す。一括編集の変更の期限は 14:00 に固定で変えられない（V71、`f125_reauth_assert_current`）ので、DB の時刻をテストで動かす仕組みが要る。
+- 154-D に回すこと：上の 2 つ、使われていない `issueBrowserConfirmation` の削除、テストでトリガーを止めている 2 か所（`OrderEditReauthorizationIntegrationTest.forgeNotAdoptedFinalDecision`、`OrderEditAdmissionFoundationPostgresTest`）の直し。
+
+### 10.4 テストの結果
+
+- 対象を絞った実行（27 クラス、15:18〜16:40）：すべて成功。
+- 全体の回帰テスト（390 クラス、16:41〜21:36）：すべて成功、5,612 件（スキップ 3）。C-1 から減った 10 クラスは消したテスト。

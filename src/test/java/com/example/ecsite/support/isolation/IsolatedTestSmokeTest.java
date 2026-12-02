@@ -36,7 +36,6 @@ class IsolatedTestSmokeTest {
         assertThat(context.getBeansOfType(com.example.ecsite.service.payment.PaymentAuditNotificationScheduler.class)).isEmpty();
         assertThat(context.getBeansOfType(com.example.ecsite.service.payment.PaymentDiscrepancyAuditScheduler.class)).isEmpty();
         assertThat(context.getBeansOfType(com.example.ecsite.service.payment.PaymentReconciliationScheduler.class)).isEmpty();
-        assertThat(context.getBeansOfType(com.example.ecsite.service.orderchange.NewFlowClosureScheduler.class)).isEmpty();
     }
     @Test void realExternalBeansAreBlocked(){
         assertThatThrownBy(()->context.getBean(org.springframework.mail.javamail.JavaMailSender.class).send(new org.springframework.mail.SimpleMailMessage())).isInstanceOf(IllegalStateException.class);

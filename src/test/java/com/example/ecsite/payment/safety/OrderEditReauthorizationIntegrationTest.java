@@ -216,11 +216,6 @@ class OrderEditReauthorizationIntegrationTest {
         UUID op=applications.initializeReauthorization(prepared,MockOrderAuthorizationTransport.observe(prepared.expected()));
         var view=financeTransactions.prepareForOrderEdit(f.order(),op,owner);assertThat(view.createRequest()).isNotNull();
         assertThat(financeTransactions.issueBrowserConfirmation(f.order(),op,null)).isFalse();
-        long version=db.jdbc.queryForObject("select version from order_change_operations where id=?",Long.class,op);
-        var abort=new com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.AbortRequest(f.order(),f.customer(),op,UUID.randomUUID(),version,
-            com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.AbortRequesterType.CUSTOMER,
-            com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.AbortReasonCode.CUSTOMER_REQUEST);
-        assertThat(financeTransactions.requestAbort(abort).result()).isEqualTo(com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.AbortResult.NOT_ALLOWED);
         assertThat(controls.resolve(new OrderEditExecution.Resolution(id,UUID.randomUUID(),owner.attemptId(),owner.token(),owner.controlVersion(),OrderEditExecution.Disposition.UNKNOWN,"TEST_OWNER_RETIRED")).outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
         assertThatThrownBy(()->financeTransactions.prepareForOrderEdit(f.order(),op,owner)).isInstanceOf(RuntimeException.class);
         assertThatThrownBy(()->new OrderChangeRequestSender(requestStore,gateway,manager).send(view.createRequest(),owner)).isInstanceOf(RuntimeException.class);
@@ -451,7 +446,6 @@ class OrderEditReauthorizationIntegrationTest {
     void assertUnwound(OrderEditAdmissionServicePostgresTest.Fixture f){
         assertThat(operationState(operation)).isEqualTo("ABORTED");
         assertThat(newStatus).isEqualTo("canceled");
-        verify(gateway,never()).sendRequestedAbort(any());
         assertThat(db.jdbc.queryForObject("select count(*) from order_change_financial_requests where operation_id=? and request_kind='NEW_ABORT'",Integer.class,operation)).isOne();
         assertThat(db.jdbc.queryForObject("select count(*) from order_change_financial_requests where operation_id=? and request_kind='OLD_CANCEL'",Integer.class,operation)).isZero();
         assertThat(oldCancelled).isFalse();assertOriginalContent(f);
