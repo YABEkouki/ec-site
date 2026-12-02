@@ -3568,7 +3568,7 @@ class OrderServiceTest {
 
         LocalDateTime changeDeadlineAt = orderDeadlineCalculator.calculate(orderedAt);
 
-        return new Order(
+        return com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 totalAmount,
                 orderedAt,

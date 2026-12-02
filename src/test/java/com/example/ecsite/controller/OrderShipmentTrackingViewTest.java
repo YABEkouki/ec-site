@@ -45,7 +45,7 @@ class OrderShipmentTrackingViewTest {
     }
 
     static Order shippedByImport() {
-        var order = new Order(1L, 3000, AT.minusDays(1), AT.minusDays(1).withHour(14));
+        var order = com.example.ecsite.support.TestOrders.accepted(1L, 3000, AT.minusDays(1), AT.minusDays(1).withHour(14));
         ReflectionTestUtils.setField(order, "id", 42L);
         ReflectionTestUtils.setField(order, "status", OrderStatus.SHIPPED);
         ReflectionTestUtils.setField(order, "shippingPreparationStartedAt", AT.minusHours(20));
@@ -111,7 +111,7 @@ class OrderShipmentTrackingViewTest {
         final boolean frozen;
         FrozenView(boolean frozen) { this.frozen = frozen; }
         @GetMapping("/test-frozen") String view(Model model) {
-            var order = new Order(1L, 3000, AT.minusHours(2), AT.plusDays(1).withHour(14).withMinute(0));
+            var order = com.example.ecsite.support.TestOrders.accepted(1L, 3000, AT.minusHours(2), AT.plusDays(1).withHour(14).withMinute(0));
             ReflectionTestUtils.setField(order, "id", 43L);
             order.setShippingAddress("山田 太郎", "100-0001", "東京都", "千代田区", "千代田1-1", "03-0000-0000");
             model.addAttribute("order", order); model.addAttribute("statusHistories", List.of());

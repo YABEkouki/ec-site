@@ -31,7 +31,7 @@ class AdminOrderShippingPreparationViewTest {
     private final AdminPaymentCancellationService cancellations = mock(AdminPaymentCancellationService.class);
     private final com.example.ecsite.service.orderchange.AdminOrderHoldViewService holds =
             mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class);
-    private final Order order = new Order(1L, 100, DEADLINE.withHour(10), DEADLINE);
+    private final Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, DEADLINE.withHour(10), DEADLINE);
     private final com.example.ecsite.service.emergency.EmergencyShippingStore emergency =
             mock(com.example.ecsite.service.emergency.EmergencyShippingStore.class);
     private boolean allowed = true;

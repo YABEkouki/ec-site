@@ -109,7 +109,7 @@ class OrderControllerTest {
 
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -155,7 +155,7 @@ class OrderControllerTest {
     /** Feature135-C2: a cancelled order says when it was cancelled because the card authorization expired. */
     @Test
     void detailTellsTheCustomerAboutAnExpiredAuthorizationCancellation() {
-        Order order = new Order(10L, 2000, LocalDateTime.of(2026, 11, 10, 10, 0), LocalDateTime.of(2026, 11, 10, 14, 0));
+        Order order = com.example.ecsite.support.TestOrders.accepted(10L, 2000, LocalDateTime.of(2026, 11, 10, 10, 0), LocalDateTime.of(2026, 11, 10, 14, 0));
         org.springframework.test.util.ReflectionTestUtils.setField(order, "id", 5L);
         when(loginUser.getId()).thenReturn(10L);
         when(orderService.findOrderByIdAndUserId(5L, 10L)).thenReturn(order);
@@ -178,7 +178,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -462,7 +462,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -511,7 +511,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -716,7 +716,7 @@ class OrderControllerTest {
         Long userId = 10L;
         Long shippingAddressId = 20L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -842,7 +842,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -909,7 +909,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -956,7 +956,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -1022,7 +1022,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 30, 10, 0),
@@ -1086,7 +1086,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 30, 10, 0),

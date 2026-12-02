@@ -55,7 +55,7 @@ class OrderShippingPreparationServiceTest {
     private final OrderShippingPreparationService service = new OrderShippingPreparationService(
             orders, payments, manual, new OrderModificationPolicy(), new OrderWriteContext(entityManager,
             paymentRepository, transactionRepository));
-    private final Order order = new Order(1L, 1000, DEADLINE.minusHours(4), DEADLINE);
+    private final Order order = com.example.ecsite.support.TestOrders.accepted(1L, 1000, DEADLINE.minusHours(4), DEADLINE);
     private final EmergencyShippingStore emergency = mock(EmergencyShippingStore.class);
     private static final String REASON = "顧客都合で至急発送";
 

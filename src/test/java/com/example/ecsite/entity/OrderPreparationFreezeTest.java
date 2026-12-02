@@ -19,7 +19,7 @@ class OrderPreparationFreezeTest {
     }
 
     private static Order prepared() {
-        Order order = new Order(1L, 200, DEADLINE.minusHours(4), DEADLINE);
+        Order order = com.example.ecsite.support.TestOrders.accepted(1L, 200, DEADLINE.minusHours(4), DEADLINE);
         order.addItem(item());
         order.beginShippingPreparation(DEADLINE, 7L, "admin");
         return order;
@@ -27,7 +27,7 @@ class OrderPreparationFreezeTest {
 
     @Test
     void unpreparedOrdersStayMutable() {
-        Order order = new Order(1L, 200, DEADLINE.minusHours(4), DEADLINE);
+        Order order = com.example.ecsite.support.TestOrders.accepted(1L, 200, DEADLINE.minusHours(4), DEADLINE);
         order.addItem(item());
         order.setTotalAmount(300);
         order.incrementContentRevision();

@@ -44,7 +44,7 @@ class OrderHandlingStatusHistoryServiceTest {
     @Test
     void recordSavesHandlingStatusHistory() {
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 10L,
                 1000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),

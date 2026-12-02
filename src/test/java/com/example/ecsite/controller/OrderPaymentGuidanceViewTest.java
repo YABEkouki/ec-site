@@ -34,7 +34,7 @@ class OrderPaymentGuidanceViewTest {
     }
     @ParameterizedTest @ValueSource(strings={"missing","blank","pending","threeDSecure"})
     void actualTemplateShowsSafeStopOrGetResume(String scenario) throws Exception {
-        LocalDateTime now=LocalDateTime.now();Order order=new Order(1L,3000,now,now.plusDays(1));ReflectionTestUtils.setField(order,"id",42L);
+        LocalDateTime now=LocalDateTime.now();Order order=com.example.ecsite.support.TestOrders.accepted(1L,3000,now,now.plusDays(1));ReflectionTestUtils.setField(order,"id",42L);
         Payment payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now);ReflectionTestUtils.setField(payment,"id",52L);
         boolean missing=scenario.equals("missing")||scenario.equals("blank");
         if(!missing)payment.setProviderPaymentId("pf",now);

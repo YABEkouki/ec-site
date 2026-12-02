@@ -21,7 +21,7 @@ class OrderModificationPolicyTest {
     private final OrderModificationPolicy policy = new OrderModificationPolicy();
 
     private Order order() {
-        return new Order(1L, 100, ORDERED_AT, DEADLINE);
+        return com.example.ecsite.support.TestOrders.accepted(1L, 100, ORDERED_AT, DEADLINE);
     }
 
     @ParameterizedTest
@@ -68,14 +68,14 @@ class OrderModificationPolicyTest {
         assertDenied(null, DEADLINE);
         assertDenied(order(), null);
         assertDenied(new Order(), DEADLINE);
-        assertDenied(new Order(1L, 100, ORDERED_AT, null), DEADLINE);
-        assertDenied(new Order(1L, 100, null, DEADLINE), DEADLINE);
+        assertDenied(com.example.ecsite.support.TestOrders.legacy(1L, 100, ORDERED_AT, null), DEADLINE);
+        assertDenied(com.example.ecsite.support.TestOrders.legacy(1L, 100, null, DEADLINE), DEADLINE);
     }
 
     @ParameterizedTest
     @ValueSource(longs = {-1, 0})
     void deadlineMustBeAfterOrderTime(long nanos) {
-        Order order = new Order(1L, 100, ORDERED_AT, ORDERED_AT.plusNanos(nanos));
+        Order order = com.example.ecsite.support.TestOrders.legacy(1L, 100, ORDERED_AT, ORDERED_AT.plusNanos(nanos));
         assertDenied(order, ORDERED_AT.minusNanos(2));
         assertDenied(order, DEADLINE);
     }
@@ -129,7 +129,7 @@ class OrderModificationPolicyTest {
         var calculator = new OrderDeadlineCalculator(LocalTime.of(14, 0));
         LocalDateTime deadline = calculator.calculate(orderedAt);
         assertThat(deadline).isEqualTo(expected).isAfter(orderedAt);
-        Order order = new Order(1L, 100, orderedAt, deadline);
+        Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, orderedAt, deadline);
         assertThat(policy.allowsModification(order, deadline.minusNanos(1))).isTrue();
         assertThat(policy.allowsModification(order, deadline)).isFalse();
         assertThat(policy.allowsPreparationStart(order, deadline.minusNanos(1))).isFalse();
@@ -143,7 +143,7 @@ class OrderModificationPolicyTest {
 
     /** Feature150-B: an accepted order whose deadline is 14:00 of a later business day. */
     private Order accepted(LocalDateTime acceptedAt, LocalDateTime deadline) {
-        Order order = new Order(1L, 100, acceptedAt.minusMinutes(5), deadline);
+        Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, acceptedAt.minusMinutes(5), deadline);
         ReflectionTestUtils.setField(order, "acceptanceMode", com.example.ecsite.entity.OrderAcceptanceMode.AUTHORIZED_ACCEPTANCE);
         ReflectionTestUtils.setField(order, "acceptedAt", acceptedAt);
         return order;
