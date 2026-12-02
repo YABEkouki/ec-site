@@ -54,7 +54,7 @@ class AdminOrderShippingPreparationViewTest {
                 mock(OrderStatusHistoryService.class), mock(OrderNoteService.class),
                 mock(OrderHandlingStatusHistoryService.class), mock(OrderShippingAddressHistoryService.class),
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
-                mock(AdminAccountService.class), payments, captures, cancellations, factory, paymentViewReader, mock(com.example.ecsite.service.orderchange.AdminOldCancelRecoveryViewService.class), holds);
+                mock(AdminAccountService.class), payments, captures, cancellations, factory, paymentViewReader, holds);
         when(emergency.isAllowed(org.mockito.ArgumentMatchers.any())).thenReturn(allowed);
         when(emergency.find(42L)).thenReturn(record);
         controller.setEmergencyShipping(emergency);

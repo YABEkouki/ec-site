@@ -29,7 +29,6 @@ import com.example.ecsite.repository.*;
 class OrderChangeStartDeadlinePostgresTest {
     @Autowired OrderReauthorizationService service;
     @Autowired OrderReauthorizationTransactions results;
-    @Autowired OrderIncreaseService increases;
     @Autowired org.springframework.context.ApplicationContext context;
     @Autowired JdbcTemplate jdbc;
     @Autowired OrderRepository orders;
@@ -121,7 +120,7 @@ class OrderChangeStartDeadlinePostgresTest {
         var closure=closure(op.id());
         assertThat(closure.get("phase")).isEqualTo("BEFORE_CREATE_REQUEST");assertThat(closure.get("operation_state")).isEqualTo("RESERVED");
         assertThat(((java.sql.Timestamp)closure.get("closed_at")).toLocalDateTime()).isAfterOrEqualTo(((java.sql.Timestamp)closure.get("deadline_at")).toLocalDateTime());
-        assertThat(increases.status(f.order(),f.user(),op.id()).deadlineClosed()).isTrue();
+        assertThat(jdbc.queryForObject("select exists(select 1 from order_change_deadline_closures where operation_id=?)",Boolean.class,op.id())).isTrue();
         // Idempotent: a repeated customer, webhook or worker advance never reopens the change.
         assertThat(service.advance(f.order(),op.id()).state()).isEqualTo("ABORTED");
         assertThat(jdbc.queryForObject("select count(*) from order_change_deadline_closures where operation_id=?",Integer.class,op.id())).isEqualTo(1);

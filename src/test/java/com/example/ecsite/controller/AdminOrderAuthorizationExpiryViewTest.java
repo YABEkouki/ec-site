@@ -55,7 +55,6 @@ class AdminOrderAuthorizationExpiryViewTest {
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
                 mock(AdminAccountService.class), mock(PaymentService.class), mock(PaymentCaptureService.class),
                 mock(AdminPaymentCancellationService.class), factory, paymentViewReader,
-                mock(com.example.ecsite.service.orderchange.AdminOldCancelRecoveryViewService.class),
                 mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class));
         ReflectionTestUtils.invokeMethod(controller, "setAuthorizationExpiries", expiries);
         ReflectionTestUtils.invokeMethod(controller, "setExpiredCancellations", expiredCancellations);

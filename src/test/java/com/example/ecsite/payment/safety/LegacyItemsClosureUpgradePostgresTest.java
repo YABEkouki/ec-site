@@ -65,10 +65,8 @@ class LegacyItemsClosureUpgradePostgresTest {
         assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where version='109' and success", Integer.class)).isOne();
         assertThat(saved()).isEqualTo(before);
 
-        String html = mvc.perform(get("/orders/{id}/content-changes", order.order()).with(user(new CustomUserDetails(order.owner(),
-                "items-buyer", "unused", true, List.of(new SimpleGrantedAuthority("ROLE_USER"))))))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-        assertThat(html).contains("閉じる前の商品", "削除商品", "12,000円", "6,000円").doesNotContain("履歴を表示できません");
+        // Feature154-C1: histories made before Feature125 are no longer verified, so they are not shown.
+        assertThat(history(order)).contains(">注文変更履歴を表示できません").doesNotContain("閉じる前の商品", "削除商品");
 
         // Later unrelated updates of a saved movement are not blocked; a further decrease is.
         jdbc.update("update stock_movements set movement_type='ORDER_ITEM_CHANGE' where order_id=?", order.order());
@@ -83,6 +81,14 @@ class LegacyItemsClosureUpgradePostgresTest {
         long added = fixture.writer.helper().product(enrolled, 6000);
         fixture.apply(enrolled, List.of(new Line(null, added, 1)), Route.RETAIN_AUTH);
         assertThat(jdbc.queryForObject("select count(*) from order_content_change_histories where order_id=?", Integer.class, order.order())).isEqualTo(2);
+        // The new change is shown, and the saved decrease is reported as a history that cannot be shown.
+        assertThat(history(order)).contains("一部の注文変更履歴を表示できません").doesNotContain(">注文変更履歴を表示できません", "削除商品");
+    }
+
+    private String history(CustomerOrderChangeSavedHistoryFixture.Legacy order) throws Exception {
+        return mvc.perform(get("/orders/{id}/content-changes", order.order()).with(user(new CustomUserDetails(order.owner(),
+                "items-buyer", "unused", true, List.of(new SimpleGrantedAuthority("ROLE_USER"))))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private Map<String, String> saved() {

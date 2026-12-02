@@ -152,11 +152,6 @@ class OrderEditBrowserServiceTest {
         var p=page("ORDERED",now.plusHours(1),null);when(preview.load(1,2)).thenReturn(new OrderEditPreviewService.PageContext(p.context(),"確認中です"));
         assertThatThrownBy(()->service.startEditing(1)).isInstanceOf(InvalidOrderStatusException.class);verifyNoInteractions(provider,legacy);
     }
-    @Test void legacyResultLinkIsOwnerBoundAndSelectsOnlyLegacyOperations(){
-        owned();var id=UUID.randomUUID();when(jdbc.queryForList(contains("execution_version is null"),eq(UUID.class),eq(1L),eq(2L))).thenReturn(List.of(id));
-        assertThat(service.legacyChangeOperation(1)).isEqualTo(id);verifyNoInteractions(provider,legacy);
-        assertThatThrownBy(()->service.legacyChangeOperation(99)).isInstanceOf(OrderNotFoundException.class);
-    }
     @Test void explicitEnrollmentUsesServerCustomerAndDelegatesExistingLogic(){
         when(legacy.enrollForCustomer(1,2)).thenReturn(new LegacyOrderEvidenceEnrollment.Result(LegacyOrderEvidenceEnrollment.Status.ENROLLED,UUID.randomUUID()));
         assertThat(service.enroll(1).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);verify(preview).load(1,2);verify(legacy).enrollForCustomer(1,2);
