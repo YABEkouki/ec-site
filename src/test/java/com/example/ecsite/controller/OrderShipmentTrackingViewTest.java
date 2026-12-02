@@ -93,7 +93,7 @@ class OrderShipmentTrackingViewTest {
                 mock(AdminAccountService.class), mock(PaymentService.class), mock(PaymentCaptureService.class),
                 mock(AdminPaymentCancellationService.class),
                 new OrderShippingPreparationViewFactory(new OrderModificationPolicy(), java.time.Clock.systemDefaultZone()),
-                paymentViewReader, mock(com.example.ecsite.service.orderchange.AdminOldCancelRecoveryViewService.class),
+                paymentViewReader,
                 mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class));
         var reader = mock(OrderShipmentTrackingReader.class);
         when(reader.find(42L)).thenReturn(Optional.of(TRACKING));

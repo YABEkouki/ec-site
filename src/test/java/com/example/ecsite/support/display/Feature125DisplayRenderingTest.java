@@ -20,7 +20,7 @@ import com.example.ecsite.controller.*;
 import com.example.ecsite.security.*;
 import com.example.ecsite.service.*;
 import com.example.ecsite.service.order.evidence.*;
-import com.example.ecsite.service.orderchange.OrderChangeBrowserService.Card;
+import com.example.ecsite.service.orderchange.OrderChangeCard;
 import com.example.ecsite.service.payment.*;
 import com.example.ecsite.payment.*;
 import com.example.ecsite.web.OrderChangePaymentPrivacyFilter;
@@ -63,7 +63,7 @@ class Feature125DisplayRenderingTest {
         when(payjp.publicKey()).thenReturn("pk_test_display_only_dummy");
         when(authorization.recoverAuthorization(order,PAYMENT)).thenReturn(new PaymentAuthorizationRecovery(PAYMENT,new AuthorizationResult(AuthorizationResultStatus.REQUIRES_PAYMENT_METHOD,null,null,null),"display_only_not_a_provider_secret",PaymentAuthorizationRecoveryAction.RESUME_CHECKOUT));
         when(authorization.checkoutTarget(ORDER,PAYMENT,CUSTOMER)).thenReturn(Optional.of(new PaymentOperationSnapshotService.CheckoutTarget(ORDER,PAYMENT,920001)));
-        when(browser.startCard(ORDER,RECEIPT)).thenReturn(Optional.of(new Card("pk_test_display_only_dummy","display_only_not_a_provider_secret","http://127.0.0.1:1/display-only-return")));
+        when(browser.startCard(ORDER,RECEIPT)).thenReturn(Optional.of(new OrderChangeCard("pk_test_display_only_dummy","display_only_not_a_provider_secret","http://127.0.0.1:1/display-only-return")));
     }
     OrderContentSnapshot snapshot(int multiplier){
         int subtotal=(680*2+480)*multiplier;

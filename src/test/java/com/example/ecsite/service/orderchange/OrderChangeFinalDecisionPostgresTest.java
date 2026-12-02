@@ -31,7 +31,6 @@ class OrderChangeFinalDecisionPostgresTest {
     @Autowired OrderReauthorizationService service;
     @Autowired OrderReauthorizationTransactions results;
     @Autowired OrderChangeFinalDecisionService decisions;
-    @Autowired OrderIncreaseService increases;
     @Autowired org.springframework.context.ApplicationContext context;
     @Autowired JdbcTemplate jdbc;
     @Autowired OrderRepository orders;
@@ -145,7 +144,7 @@ class OrderChangeFinalDecisionPostgresTest {
         verify(gateway,never()).sendOrderChangeRequest(any());
         assertThat(results.finalizeAtDeadline(f.order(),op.id())).isEqualTo(OrderReauthorizationTransactions.FinalDecisionResult.SETTLED);
         assertThat(decisionCount(op.id())).isEqualTo(1);
-        assertThat(increases.status(f.order(),f.user(),op.id()).finalOutcome()).isEqualTo("NOT_ADOPTED");
+        assertThat(jdbc.queryForObject("select outcome from order_change_final_decisions where operation_id=?",String.class,op.id())).isEqualTo("NOT_ADOPTED");
         assertThat(notification("CHANGE_NOT_ADOPTED",op.id())).containsEntry("order_id",f.order()).containsEntry("status","PENDING")
             .containsEntry("disposition","ORIGINAL").containsEntry("reason","NO_REAUTHORIZATION_STARTED");
         assertThat(notificationTypes(f)).containsExactly("CHANGE_NOT_ADOPTED");
@@ -203,7 +202,7 @@ class OrderChangeFinalDecisionPostgresTest {
         assertThat(results.finalizeAtDeadline(f.order(),op.id())).isEqualTo(OrderReauthorizationTransactions.FinalDecisionResult.DECIDED);
         assertThat(decision(op.id())).containsEntry("outcome","LATE_ADOPTION").containsEntry("shipping_disposition","HOLD")
             .containsEntry("reason_code","SWITCH_INCOMPLETE").containsEntry("operation_state","OLD_CANCEL_PENDING");
-        assertThat(increases.status(f.order(),f.user(),op.id()).finalOutcome()).isEqualTo("LATE_ADOPTION");
+        assertThat(jdbc.queryForObject("select outcome from order_change_final_decisions where operation_id=?",String.class,op.id())).isEqualTo("LATE_ADOPTION");
 
         // Reconciliation/webhook/customer progress completes the change after 14:05.
         assertThat(service.advance(f.order(),op.id()).state()).isEqualTo("COMPLETED");

@@ -160,7 +160,6 @@
         <form th:if="${withinModificationPeriod}" th:action="@{/orders/{id}/edit/start(id=${order.id})}" method="post">
             <button type="submit" class="button button-secondary">注文内容を変更する</button>
         </form>
-        <p th:if="${legacyChangeOperationId != null}"><a th:href="@{/orders/{id}/increase/{op}(id=${order.id},op=${legacyChangeOperationId})}" class="button button-secondary">以前の数量変更の受付・結果を確認する</a></p>
 
         <p th:if="${withinModificationPeriod}">
             この注文は

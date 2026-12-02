@@ -55,15 +55,6 @@ public class OrderEditBrowserService {
         }
         return enroll(order);
     }
-    /** Owner-bound display link to a saved Feature124 operation, including recovery after the edit deadline. */
-    public UUID legacyChangeOperation(long order){
-        outside();long customer=customer();requireOwner(order,customer);
-        var ids=jdbc.queryForList("""
-            select id from order_change_operations where order_id=? and customer_id=? and execution_version is null
-            order by case when state in ('COMPLETED','ABORTED') then 1 else 0 end, created_at desc,id desc limit 1
-            """,UUID.class,order,customer);
-        return ids.isEmpty()?null:ids.getFirst();
-    }
     public LegacyOrderEvidenceEnrollment.Result enroll(long order){
         outside();long customer=customer();var page=previews.load(order,customer);
         String reason=OrderEditPreviewService.stateReason(page.context());
@@ -88,7 +79,7 @@ public class OrderEditBrowserService {
         var result=admissions.getObject().submit(new OrderEditAdmissionService.Command(customer,key,request,candidate));
         executeAccepted(order,result);return result;
     }
-    public Optional<com.example.ecsite.service.orderchange.OrderChangeBrowserService.Card> startCard(long order,UUID id){
+    public Optional<com.example.ecsite.service.orderchange.OrderChangeCard> startCard(long order,UUID id){
         outside();var row=receipt(order,id);
         if(!"REAUTHORIZE".equals(row.get("route"))||!submissionAvailable())return Optional.empty();
         try{return cards.getObject().start(order,customer(),id);}catch(BeanCreationException unavailable){return Optional.empty();}

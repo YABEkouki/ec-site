@@ -5,7 +5,7 @@ import java.util.List;
 /** Internal verification outcome. Not a customer response or a financial authorization. */
 public record OrderChangeHistoryVerificationResult(OrderChangeEvidenceBundle.Status acquisitionStatus,
         Displayability displayability,List<HistoryDecision> histories,List<Issue> issues) {
-    public enum Classification { FEATURE125_CONFIRMED, LEGACY_CONFIRMED, UNVERIFIED }
+    public enum Classification { FEATURE125_CONFIRMED, UNVERIFIED }
     public enum Displayability { ALL, PARTIAL, NONE }
     public enum Reason {
         LIMIT_EXCEEDED, ACQUISITION_CONTRACT, DUPLICATE_KEY, OWNERSHIP_MISMATCH,

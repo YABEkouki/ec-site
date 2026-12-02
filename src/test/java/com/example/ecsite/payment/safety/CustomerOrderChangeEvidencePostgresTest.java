@@ -39,7 +39,6 @@ class CustomerOrderChangeEvidencePostgresTest extends OrderEditReauthorizationIn
     @AfterAll static void stopDedicatedDatabase(){if(readerDatabase!=null)readerDatabase.stop();}
 
     @Autowired CustomerOrderChangeHistoryReadService historyReadService;
-    @Autowired com.example.ecsite.service.orderchange.OrderIncreaseService increases;
     @Autowired org.springframework.context.ApplicationContext applicationContext;
 
     void customer(long id){
@@ -153,16 +152,6 @@ class CustomerOrderChangeEvidencePostgresTest extends OrderEditReauthorizationIn
         customer(owner);var read=historyReadService.readForCustomer(old.order());
         assertThat(read.rows(EvidenceSet.OPERATIONS)).isEmpty();assertThat(read.rows(EvidenceSet.ITEM_CHANGES)).hasSize(2);
         assertThat(read.rows(EvidenceSet.ITEM_CHANGES)).filteredOn(r->"REMOVED".equals(r.value("change_type"))).singleElement().satisfies(r->assertThat(r.value("new_quantity")).isNull());
-    }
-    @Test void actualLegacyReauthorizationHasOperationButNoFeature125Admission(){
-        var f=com.example.ecsite.service.orderchange.LegacyOrderChangeEvidenceFixture.complete(applicationContext,gateway);
-        UUID audit=UUID.randomUUID();
-        db.jdbc.update("insert into order_change_closure_attempts(id,operation_id,order_id,new_payment_id,trigger_kind,context_digest,status,started_at,created_at) select ?,id,order_id,new_payment_id,'RECOVERY',decode(repeat('00',32),'hex'),'STARTED',clock_timestamp(),clock_timestamp() from order_change_operations where id=?",audit,f.operationId());
-        customer(f.customerId());clearInvocations(gateway);var result=historyReadService.readForCustomer(f.orderId());
-        assertThat(result.rows(EvidenceSet.LEGACY_CLOSURE_ATTEMPTS)).singleElement().satisfies(r->assertThat(r.value("id")).isEqualTo(audit.toString()));
-        assertThat(result.rows(EvidenceSet.HISTORIES)).hasSize(1);assertThat(result.rows(EvidenceSet.ADMISSIONS)).isEmpty();
-        assertThat(result.rows(EvidenceSet.OPERATIONS)).singleElement().satisfies(r->{assertThat(r.value("execution_version")).isNull();assertThat(r.value("state")).isEqualTo("COMPLETED");});
-        verifyNoInteractions(gateway);
     }
     @Test void requiresNewSuspendsWritableCallerAndRestoresIt(){
         var f=OrderEditAdmissionServicePostgresTest.fixture(false);customer(f.customer());

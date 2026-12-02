@@ -13,7 +13,7 @@ import com.example.ecsite.config.SecurityConfig;
 import com.example.ecsite.security.*;
 import com.example.ecsite.service.*;
 import com.example.ecsite.service.order.evidence.*;
-import com.example.ecsite.service.orderchange.OrderChangeBrowserService.Card;
+import com.example.ecsite.service.orderchange.OrderChangeCard;
 import com.example.ecsite.exception.OrderNotFoundException;
 import com.example.ecsite.web.OrderChangePaymentPrivacyFilter;
 import static org.mockito.Mockito.*;
@@ -23,20 +23,18 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-@WebMvcTest({OrderEditPaymentController.class,OrderChangePaymentController.class})
+@WebMvcTest(OrderEditPaymentController.class)
 @Import({SecurityConfig.class,OrderChangePaymentPrivacyFilter.class})
 class OrderEditPaymentControllerTest {
     @MockitoBean OrderEditFailureClosureService closures;
     @Autowired MockMvc mvc;@MockitoBean OrderEditBrowserService browser;
-    @MockitoBean com.example.ecsite.service.orderchange.OrderChangeBrowserService legacyBrowser;
-    @MockitoBean com.example.ecsite.service.orderchange.OrderIncreaseService increases;
     @MockitoBean AdminUserDetailsService adminUserDetailsService;@MockitoBean CustomUserDetailsService customUserDetailsService;
     @MockitoBean AdminAuthenticationSuccessHandler adminAuthenticationSuccessHandler;@MockitoBean CustomerAuthenticationSuccessHandler customerAuthenticationSuccessHandler;
     @MockitoBean com.example.ecsite.service.savedcard.OrderChangeSavedCardService savedCards;
     UUID receipt=UUID.randomUUID();String url(){return "/orders/1/edit/"+receipt+"/payment";}
     final CustomUserDetails customer=new CustomUserDetails(2L,"buyer","unused",true,List.of(new SimpleGrantedAuthority("ROLE_USER")));
     @Test void explicitPostUsesExistingWidgetAndTrustedContinuation()throws Exception{
-        when(browser.startCard(1,receipt)).thenReturn(Optional.of(new Card("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
+        when(browser.startCard(1,receipt)).thenReturn(Optional.of(new OrderChangeCard("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
         mvc.perform(post(url()).with(user(customer)).with(csrf())).andExpect(status().isOk()).andExpect(view().name("orders/increase-payment"))
             .andExpect(header().string("Referrer-Policy","no-referrer")).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(content().string(containsString("PayjpPayments"))).andExpect(content().string(containsString(url()+"/continue")))
@@ -46,7 +44,7 @@ class OrderEditPaymentControllerTest {
             .andExpect(content().string(containsString("name=\"_csrf\"")));
     }
     @Test void widgetAndReturnUseSiteLayoutAndKeepPrivateHeaders()throws Exception{
-        when(browser.startCard(1,receipt)).thenReturn(Optional.of(new Card("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
+        when(browser.startCard(1,receipt)).thenReturn(Optional.of(new OrderChangeCard("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
         for(var request:List.of(post(url()).with(user(customer)).with(csrf()),get(url()+"/return").with(user(customer)))){
             var response=mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse();
             org.assertj.core.api.Assertions.assertThat(response.getContentAsString()).contains("name=\"viewport\"","site-header","/css/style.css","class=\"flow-main\"");
@@ -70,7 +68,7 @@ class OrderEditPaymentControllerTest {
             .andExpect(redirectedUrl("/orders/1/edit/result?admission="+receipt));
     }
     @Test void sharedWidgetLinksIncludeContextPath()throws Exception{
-        when(browser.startCard(1,receipt)).thenReturn(Optional.of(new Card("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
+        when(browser.startCard(1,receipt)).thenReturn(Optional.of(new OrderChangeCard("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
         mvc.perform(post("/shop"+url()).contextPath("/shop").with(user(customer)).with(csrf()))
             .andExpect(status().isOk()).andExpect(content().string(containsString("action=\"/shop"+url()+"/continue\"")))
             .andExpect(content().string(containsString("href=\"/shop/orders/1/edit/result?admission="+receipt)));
@@ -99,16 +97,6 @@ class OrderEditPaymentControllerTest {
         org.assertj.core.api.Assertions.assertThat(response.getHeader("Content-Security-Policy")).contains("'nonce-"+nonce+"'");
         mvc.perform(get(url()+"/return").with(user(customer))).andExpect(status().isOk());
         verify(browser,times(2)).admission(1,receipt);verify(browser,never()).continueAdmission(anyLong(),any());
-    }
-    @Test void feature124SharedScreensKeepManualContinuation()throws Exception{
-        String legacy="/orders/1/increase/"+receipt+"/payment";
-        when(legacyBrowser.start(1,2,receipt)).thenReturn(Optional.of(new Card("pk_test_dummy","dummy","http://localhost"+legacy+"/return")));
-        mvc.perform(post(legacy).with(user(customer)).with(csrf())).andExpect(status().isOk())
-            .andExpect(model().attributeDoesNotExist("feature125AutoContinue"))
-            .andExpect(content().string(not(containsString("HTMLFormElement.prototype.submit.call(form)"))));
-        mvc.perform(get(legacy+"/return").with(user(customer))).andExpect(status().isOk())
-            .andExpect(content().string(not(containsString("window.orderEditPaymentContinue"))));
-        verifyNoInteractions(browser);
     }
     @Test void repeatedContinuationUsesSameSavedAdmission()throws Exception{
         for(int i=0;i<2;i++)mvc.perform(post(url()+"/continue").with(user(customer)).with(csrf()))
@@ -179,13 +167,13 @@ class OrderEditPaymentControllerTest {
     }
     @Test void withoutSavedCardsTheCardEntryStartsAsBefore()throws Exception{
         authenticationAvailable();when(savedCards.options(2L)).thenReturn(List.of());
-        when(browser.startCard(1,receipt)).thenReturn(Optional.of(new Card("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
+        when(browser.startCard(1,receipt)).thenReturn(Optional.of(new OrderChangeCard("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
         mvc.perform(post(url()).with(user(customer)).with(csrf())).andExpect(view().name("orders/increase-payment"));
         mvc.perform(post(url()+"/manual").with(user(customer)).with(csrf())).andExpect(view().name("orders/increase-payment"));
         verify(browser,times(2)).startCard(1,receipt);
     }
     @Test void savedCardThreeDSecureUsesHandleNextActionAndTheExistingContinuation()throws Exception{
-        var card=new Card("pk_test_dummy","action_secret","http://localhost:8080"+url()+"/return");
+        var card=new OrderChangeCard("pk_test_dummy","action_secret","http://localhost:8080"+url()+"/return");
         when(savedCards.pay(2L,1L,receipt,"pm_saved")).thenReturn(new com.example.ecsite.service.savedcard.OrderChangeSavedCardService.Result(
             com.example.ecsite.service.savedcard.OrderChangeSavedCardService.Outcome.REQUIRES_ACTION,card));
         var response=mvc.perform(post(url()+"/saved-card").param("paymentMethodId","pm_saved").param("cardNumber","4242424242424242")

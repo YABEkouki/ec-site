@@ -19,8 +19,7 @@ public class OrderChangePaymentPrivacyFilter extends OncePerRequestFilter {
         String path=request.getRequestURI().substring(request.getContextPath().length());
         boolean edit=path.matches("/orders/[^/]+/edit/[^/]+/payment(?:/return|/continue|/manual|/saved-card|/authenticate)?");
         boolean editContinue=path.matches("/orders/[^/]+/edit/continue");
-        if(!edit&&!editContinue&&!path.matches("/orders/[^/]+/increase/[^/]+/payment(?:/return|/continue)?")
-                && !path.matches("/checkout/payment(?:/return|/continue|/wait)?")){
+        if(!edit&&!editContinue&&!path.matches("/checkout/payment(?:/return|/continue|/wait)?")){
             chain.doFilter(request,response);return;
         }
         boolean returned=path.endsWith("/return")||path.equals("/checkout/payment/wait");

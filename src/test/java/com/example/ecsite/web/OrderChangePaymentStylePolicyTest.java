@@ -9,14 +9,14 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
 
 class OrderChangePaymentStylePolicyTest {
-    @ParameterizedTest @ValueSource(strings={"/orders/1/edit/receipt/payment","/orders/1/increase/operation/payment","/checkout/payment"})
+    @ParameterizedTest @ValueSource(strings={"/orders/1/edit/receipt/payment","/checkout/payment"})
     void widgetAllowsOnlySameOriginCssInAdditionToExistingInlineStyle(String path)throws Exception{
         var result=filter(path);
         assertThat(result.getHeader("Content-Security-Policy")).contains("style-src 'self' 'unsafe-inline';");
         assertThat(withoutStyleAndNonce(result)).isEqualTo("default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'nonce-X' https://js.pay.jp; frame-src https://js.pay.jp; connect-src 'self' https://js.pay.jp https://api.pay.jp;");
         privateHeaders(result);
     }
-    @ParameterizedTest @ValueSource(strings={"/orders/1/edit/receipt/payment/return","/orders/1/increase/operation/payment/return","/checkout/payment/return","/checkout/payment/wait"})
+    @ParameterizedTest @ValueSource(strings={"/orders/1/edit/receipt/payment/return","/checkout/payment/return","/checkout/payment/wait"})
     void returnAllowsSameOriginCssWithoutAllowingInlineStylesOrProviderScripts(String path)throws Exception{
         var result=filter(path);
         assertThat(result.getHeader("Content-Security-Policy")).contains("style-src 'self';");
@@ -24,7 +24,7 @@ class OrderChangePaymentStylePolicyTest {
         privateHeaders(result);
     }
     @Test void unrelatedPagesDoNotAcquirePaymentCsp()throws Exception{
-        for(String path:List.of("/orders/1/edit","/orders/1/edit/result","/checkout/complete","/css/style.css"))
+        for(String path:List.of("/orders/1/edit","/orders/1/edit/result","/orders/1/increase/operation/payment","/orders/1/increase/operation/payment/return","/checkout/complete","/css/style.css"))
             assertThat(filter(path).getHeader("Content-Security-Policy")).isNull();
     }
     private MockHttpServletResponse filter(String path)throws Exception{
