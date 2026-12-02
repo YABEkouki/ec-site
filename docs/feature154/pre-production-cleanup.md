@@ -187,3 +187,68 @@
 
 - 直したクラスと出荷のテスト（123 件）：すべて成功。
 - 全体の回帰テスト（2026-12-01 23:23〜12-02 02:37、約 3 時間 13 分、29 回に分けて実行）：413 クラス、6,614 件。失敗 0、エラー 0、スキップ 3（もとからのもの）。
+
+## 8. 154-C 古い増額を消す：詳しい調査と進め方（2026-12-02）
+
+### 8.1 前提
+
+- 古い増額は、`order_change_operations.execution_version` が空の変更。V108 のトリガーが、新しい変更・在庫の確保・新しい与信の開始を断る。作り直した開発 DB には 0 件。本番の DB も空から始まるので、0 件のまま。
+- 一括編集（Feature125）の変更は `execution_version=1`。V69 の制約 `ck_f125_operation_shape` で、形は 2 つだけ。
+  - `RETAIN_AUTH`：新しい決済を持てない（`new_payment_id` は空）。V74 の関数が 1 つのトランザクションで作って完了させる。
+  - `REAUTHORIZE`：必ず一括編集の持ち物（`f125_reauth_is_owned`）。古い増額の命令（取下げ・取消の依頼）は `rejectOwnedLegacy` が断る。
+- そのため、取下げ・取消の依頼（`abort_requested_at`）と、その後の自動処理に入れる変更は、古い増額だけ。一括編集は、自分の経路（`OrderEditExecutionService`、Feature129-B、Feature143、Feature144、Feature153）を使う。
+
+### 8.2 消すもの
+
+**C-1 お客様と管理者の入口、古い変更の履歴（T1・T6）**
+
+| 種類 | 消すもの | 補足 |
+|---|---|---|
+| お客様 | `OrderIncreaseController`（`/orders/{id}/increase`、閉じた入口・状態・取下げ）、`OrderChangePaymentController`（`/increase/{op}/payment`）、`OrderChangeWithdrawalService`、`OrderIncreaseService`、`orders/increase.html` | URL は 404 になる（4 章の 2 で了承済み） |
+| お客様 | 注文詳細の古い変更へのリンク（`OrderEditBrowserService.legacyChangeOperation`、`detail.html`） | |
+| お客様 | `OrderChangeBrowserService` の古い増額の処理 | 中の `Card`（カードの画面に渡す値）は、一括編集と保存カードが使う。別のファイルに移して残す |
+| お客様 | `OrderChangePaymentPrivacyFilter` の `/increase/.../payment` の扱い | 一括編集の決済の URL の扱いは残す |
+| 管理者 | 古い取消の回復（`AdminOldCancelRecoveryController`、`AdminOldCancelRecoveryViewService`、`OldCancelRecovery*`、画面、注文詳細の欄） | 対象は `execution_version` が空の変更だけ |
+| 自動 | `PaymentReconciliationScheduler` の、古い確保の期限切れの解放 | 照合そのものは残す |
+| 保存 | `OrderChangeStore` の古い増額だけのメソッド（`legacyOperation`、`expiredReserved`、`reservations`、`released`、`aborted`） | 共有のメソッドは残す |
+| 履歴 | `LegacyOrderChangeVerifier`、`LegacyReauthorizationVerifier`、`LegacyOrderChangeEvidence` と、履歴の検証の古い増額の分岐 | 古い形の変更が万一あれば、「確認できない」側に倒す（表示しない・止める） |
+
+- 残すもの：`orders/increase-payment*.html`（一括編集の決済の画面が使う。名前はリファクタで直す）、`OrderReauthorizationService` の一括編集の処理（`advanceForOrderEdit`、`reconcile`）、14:05 の最終決定（`OrderChangeFinalDecisionService`。一括編集の変更にも効く）。
+
+**C-2 古い増額だけが入る自動処理と取消の仕組み**
+
+| 消すもの | 補足 |
+|---|---|
+| 不採用の変更の自動取消（Feature129-A、`OrderChangeNotAdoptedCancellation*`） | 対象は一括編集の持ち物でない変更。8.1 のとおり、古い増額だけ |
+| 取下げ・取消の依頼の進行（`RequestedAbort*`、`requestAbort`・`withdrawalFacts` など） | |
+| 新しい与信の閉じ（`NewFlowClosure*`、Webhook の該当する分岐） | 対象は取消の依頼がある変更だけ |
+| `PaymentGateway`・`PayJpPaymentGateway` の、上の処理だけが使う PAY.JP の呼び出しと、観測のクラス（`AbortPreparationObservation`、`RequestedAbortObservation`、`NewFlowClosureObservation`） | |
+| `OrderReauthorizationTransactions`（1,383 行）の、古い増額だけの処理 | 一括編集が使うメソッド（`issueOrderEdit*`、`prepareOrderEditBrowser`、最終決定など）は残す |
+
+- 消すかどうかは、1 つずつ「一括編集から呼ばれていない」「DB の制約で一括編集の変更が入れない」ことを確かめてから決める。
+
+**DB**
+
+- マイグレーションは変えない。表・関数・V108 の守りは残す（本番の DB は空から始まり、V108 が古い増額の行を作らせない）。
+- 154-C では新しいマイグレーションを作らない。古い表や列を消すと、マイグレーションと守りのトリガーの書き直しが大きくなり、得るものが少ない。
+
+### 8.3 テスト
+
+- 古い増額だけを確かめるテスト（約 35 ファイル）を消す。例：`OrderIncrease*`、`LegacyIncreaseClosed*`、`LegacyIncreaseClosureUpgrade*`、`OldCancelRecovery*`、`AdminOldCancelRecovery*`、`RequestedAbort*`、`NewFlowClosure*`、`Legacy*Verifier*`、`LegacyOrderIncreaseFixture` と関係する fixture。
+- 一括編集と混ざっているテストは、古い増額の部分だけを消す。例：`OrderReauthorizationPostgresTest`（3,216 行、147 件）、`OrderEditPaymentControllerTest`、`CustomerOrderChangeEvidencePostgresTest`、`OrderEditAdmissionGuardPostgresTest`、管理者の画面のテスト（モックの差し替えだけ）。
+- **`OrderChangeFinalDecisionPostgresTest`（14:05 の最終決定、7 件）**：最終決定は一括編集にも効くが、このテストは古い増額の変更で確かめている。一括編集の変更で同じことを確かめているテストがあるかを見る。足りなければ、一括編集の変更で書き直す（消すだけにはしない）。
+- 消したテストが確かめていたことのうち、一括編集にも関わるものは、一括編集のテストで確かめられていることを確認する。
+
+### 8.4 決めてほしいこと
+
+1. 154-C を C-1（入口・履歴）と C-2（自動処理・取消の仕組み）に分けて進めてよいか。おすすめ：**分ける**（C-1 は画面とつながりが単純で、C-2 は 1,383 行の共有のクラスに手を入れる）。
+2. 管理者の古い取消の回復の画面も消してよいか。おすすめ：**消す**（対象は古い増額だけで、本番には 0 件）。
+3. 古い形の変更が万一あったときの履歴の表示：古い増額の検証を消し、「確認できない」側に倒す。おすすめ：**それでよい**。
+4. DB：154-C では新しいマイグレーションを作らず、表・関数・V108 の守りは残す。おすすめ：**残す**。
+5. 最終決定のテスト：一括編集の変更で確かめていないことがあれば、一括編集の変更で書き直す。おすすめ：**書き直す**。
+
+### 8.5 確認と見積もり
+
+- C-1：1 日。全体の回帰テスト。ブラウザで、注文詳細・一括編集（決済まで）・管理者の注文詳細を確かめる。`/orders/{id}/increase` は 404。
+- C-2：1〜2 日。全体の回帰テスト。ブラウザで、一括編集の決済（3D セキュア失敗の取下げを含む）と、運用の状態の画面を確かめる。
+- アプリの起動では、照合と監査の PAY.JP への問い合わせ（GET）が起きる。
