@@ -63,6 +63,45 @@ class OrderEditBrowserServiceTest {
         when(admissionService.recover(2,1,(UUID)row.get("submission_key"))).thenReturn(new OrderEditAdmissionService.Result(OrderEditAdmissionService.Outcome.ACCEPTED,id,"ACCEPTED","RECOVERY_PENDING","saved"));
         service.continueAdmission(1,id);verify(executionService).reconcile(id);verify(executionService,never()).execute(any());verifyNoInteractions(preview,cards);
     }
+    /** Feature155: a change in manual review is labelled by its reason and offers no continue that cannot move it. */
+    @Test void manualReviewOffersNoContinue(){
+        var id=UUID.randomUUID();var row=new HashMap<String,Object>(receipt(id,"RECOVERY_PENDING"));row.put("route","REAUTHORIZE");
+        when(jdbc.queryForList(anyString(),eq(1L),eq(2L),eq(id))).thenReturn(List.of(row));when(jdbc.queryForObject(anyString(),eq(Boolean.class))).thenReturn(true);
+        assertThat(service.result(1,id)).extracting(OrderEditBrowserService.BrowserResult::label,OrderEditBrowserService.BrowserResult::canContinue)
+            .containsExactly("確認待ち",true);
+        row.put("under_review",true);row.put("review_reason","OLD_AUTH_NOT_READY");
+        assertThat(service.result(1,id)).extracting(OrderEditBrowserService.BrowserResult::label,OrderEditBrowserService.BrowserResult::canContinue)
+            .containsExactly(OrderEditBrowserService.SHOP_REVIEW,false);
+        row.put("review_reason","UNSETTLED_AUTH_AFTER_GRACE");
+        var result=service.result(1,id);
+        assertThat(result.label()).isEqualTo(OrderEditBrowserService.AUTHORIZATION_UNFINISHED);
+        assertThat(result.canContinue()).isFalse();assertThat(result.autoContinueAllowed()).isFalse();assertThat(result.canAuthenticate()).isFalse();
+        // A closed receipt keeps its terminal label whatever its operation says.
+        row.put("closed_at",now);row.put("execution_state","CLOSED_UNAPPLIED");
+        assertThat(service.result(1,id).label()).isEqualTo("未適用終了");
+        verifyNoInteractions(admissions,executions,preview,cards);
+    }
+    /** Feature155: the automatic closure time is shown only while it is on and still ahead. */
+    @Test void automaticClosureTimeIsTheWindowTheWaitAndOneInterval(){
+        var id=UUID.randomUUID();var row=new HashMap<String,Object>(receipt(id,"RECOVERY_PENDING"));
+        row.put("under_review",true);row.put("review_reason","UNSETTLED_AUTH_AFTER_GRACE");
+        var until=java.time.Instant.now().minus(Duration.ofMinutes(5)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        row.put("automatic_until",java.sql.Timestamp.from(until));
+        when(jdbc.queryForList(anyString(),eq(1L),eq(2L),eq(id))).thenReturn(List.of(row));
+        var on=new com.example.ecsite.config.OrderChangeClosureProperties(true,Duration.ofMinutes(60),Duration.ofMinutes(5),Duration.ofHours(6),20);
+        assertThat(service.automaticClosureBy(1,id)).isNull(); // not wired: the shop closes it
+        service.setClosure(new com.example.ecsite.config.OrderChangeClosureProperties(false,Duration.ofMinutes(60),Duration.ofMinutes(5),Duration.ofHours(6),20));
+        assertThat(service.automaticClosureBy(1,id)).isNull();
+        service.setClosure(on);
+        assertThat(service.automaticClosureBy(1,id)).isEqualTo(LocalDateTime.ofInstant(until.plus(Duration.ofMinutes(65)),ZoneId.of("Asia/Tokyo")));
+        row.put("automatic_until",java.sql.Timestamp.from(until.minus(Duration.ofMinutes(61))));
+        assertThat(service.automaticClosureBy(1,id)).isNull(); // passed without a closure
+        row.put("automatic_until",java.sql.Timestamp.from(until));row.put("review_reason","OLD_AUTH_NOT_READY");
+        assertThat(service.automaticClosureBy(1,id)).isNull();
+        row.put("review_reason","UNSETTLED_AUTH_AFTER_GRACE");row.put("closed_at",now);
+        assertThat(service.automaticClosureBy(1,id)).isNull();
+        verifyNoInteractions(admissions,executions,preview,cards);
+    }
     @Test void cardStartRequiresOwnedReauthorizationAndRuntime(){
         var id=UUID.randomUUID();var row=new HashMap<>(receipt(id,"RECOVERY_PENDING"));row.put("route","RETAIN_AUTH");
         when(jdbc.queryForList(anyString(),eq(1L),eq(2L),eq(id))).thenReturn(List.of(row));

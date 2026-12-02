@@ -9,6 +9,12 @@
 <p class="flow-message-info" th:if="${failureClosurePending != true and result.label == '受付済み'}">受付が成立しました。注文変更はまだ完了していません。</p>
 <p class="flow-message-info" th:if="${result.label == '処理中'}">注文変更の結果を確認しています。完了はまだ確認できていません。</p>
 <p class="flow-message-info" th:if="${failureClosurePending != true and result.label == 'カード認証待ち'}">カード認証が必要です。認証後もサーバーで金融結果を確認するまで、注文変更は完了していません。</p>
+<th:block th:if="${result.label == 'カード認証が完了しませんでした'}">
+<p class="flow-message-warning" id="result-authorization-unfinished">カードの認証が時間内に完了しなかったため、この変更は適用されません。元の注文の内容と金額はそのままです。</p>
+<p th:if="${automaticClosureBy != null}" id="result-automatic-closure" th:text="|この変更は、${#temporals.format(automaticClosureBy, 'M月d日 H時mm分')}ごろまでに自動で取りやめます。|"></p>
+<p th:if="${automaticClosureBy == null}" id="result-shop-closure">当店で取りやめの手続きをします。</p>
+</th:block>
+<p class="flow-message-warning" id="result-shop-review" th:if="${result.label == '当店で確認中'}">当店で確認しています。元の注文の内容と金額はそのままです。</p>
 <p class="flow-message-warning" th:if="${result.label == '確認待ち'}">結果を確認中です。注文変更の完了は確定していません。新しい編集要求を作成せず、注文詳細をご確認ください。</p>
 <p class="flow-message-warning" th:if="${result.label == '未適用終了'}">この受付による注文変更は反映されていません。元の注文内容と金額は、この変更によって変更されていません。</p>
 <p class="message-success" role="status" th:if="${successMessage != null and result.label == '未適用終了'}" th:text="${successMessage}"></p>

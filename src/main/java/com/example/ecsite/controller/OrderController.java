@@ -164,6 +164,9 @@ public class OrderController {
         model.addAttribute("closedAsUnpaid", unpaidClosures != null
                 && order.getStatus() == com.example.ecsite.entity.OrderStatus.CANCELLED && unpaidClosures.closed(id));
         model.addAttribute("shipmentTracking", shipmentTracking(order));
+        if (orderEdits != null)
+            orderEdits.openAdmission(order.getId(), loginUser.getId())
+                    .ifPresent(open -> model.addAttribute("openEditAdmission", open));
         model.addAttribute("cancelledForExpiredAuthorization", authorizationExpiries != null
                 && order.getStatus() == com.example.ecsite.entity.OrderStatus.CANCELLED
                 && authorizationExpiries.cancelledForExpiredAuthorization(order.getId()));
@@ -172,6 +175,14 @@ public class OrderController {
     }
 
     private com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore authorizationExpiries;
+
+    private com.example.ecsite.service.order.evidence.OrderEditBrowserService orderEdits;
+
+    /** Feature155: links an unfinished order edit to its result page. Hand-built unit fixtures and MVC slices go without it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOrderEdits(com.example.ecsite.service.order.evidence.OrderEditBrowserService orderEdits) {
+        this.orderEdits = orderEdits;
+    }
 
     /** Feature135-C2. Spring always injects it; hand-built unit fixtures predate it. */
     @org.springframework.beans.factory.annotation.Autowired
