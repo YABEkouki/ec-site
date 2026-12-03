@@ -327,4 +327,87 @@ class OrderEditAfterWindowPostgresTest {
               and pg_get_constraintdef(oid) like '%get_attempt_count%'
             """,Integer.class)).isOne();
     }
+
+    // ---- Feature156-C: a sent cancel stopped by refused evidence is confirmed by an administrator ----
+
+    com.example.ecsite.service.changeclosure.AbortCancelConfirmationService confirmations(){
+        return new com.example.ecsite.service.changeclosure.AbortCancelConfirmationService(jdbc,gateway,()->finance,
+            new org.springframework.jdbc.datasource.DataSourceTransactionManager(it.db.source));
+    }
+    boolean confirmable(UUID op){return jdbc.queryForObject("select f156_abort_confirmable(?)",Boolean.class,op);}
+    String review(UUID op){return jdbc.queryForObject("select state||':'||coalesce(financial_review_reason,'') from order_change_operations where id=?",String.class,op);}
+    String forgedProof(UUID op,String received){
+        return """
+            select f156_confirm_abort(o.id,jsonb_build_object('flow',p.provider_payment_id,'status','canceled','amount',p.amount,
+              'amountReceived',%s,'amountCapturable',0,'currency','jpy','captureMethod','manual','livemode',false,
+              'canceledAt','2020-01-01T00:00:00Z','order',o.order_id::text,'operation',o.id::text),1,'forger',null)
+            from order_change_operations o join payments p on p.id=o.new_payment_id where o.id='%s'
+            """.formatted(received,op);
+    }
+
+    @Test void aCancelStoppedByRefusedEvidenceIsConfirmedByAnAdministratorAndClosesAt1405(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);UUID id=authorizationIncomplete(f);UUID op=it.operation;
+        pastWindow(id);it.newStatus="requires_capture";
+        assertThat(finance.reconcile(f.order(),op).state()).isEqualTo("AUTHORIZED");
+        // PAY.JP cancels the flow, but its read lacks amount_received: the application refuses the evidence.
+        it.canceledReceivedMissing=true;
+        reconcileUntil(id,10,()->"MANUAL_REVIEW".equals(it.operationState(op)));
+        assertThat(review(op)).isEqualTo("MANUAL_REVIEW:CANCEL_FLOW_EVIDENCE_MISMATCH");
+        assertThat(jdbc.queryForObject("""
+            select d.state from order_change_financial_requests q join order_change_request_dispatches d on d.request_id=q.id
+            where q.operation_id=? and q.request_kind='NEW_ABORT'""",String.class,op)).isEqualTo("STARTED");
+        assertThat(paymentStatus(newPayment(op))).isEqualTo("AUTHORIZED");
+        assertThat(admission(id)).startsWith("RECOVERY_PENDING:");
+        assertThat(confirmable(op)).isTrue();
+        var service=confirmations();
+        assertThat(service.confirmableOperation(f.order())).contains(op);
+        assertQuietPass(); // nothing continues on its own
+
+        // The database refuses leaving the review without the proof, and a proof that does not show the cancel.
+        assertThatThrownBy(()->jdbc.update("update order_change_operations set state='ABORT_UNKNOWN',financial_review_reason=null,version=version+1 where id=?",op))
+            .hasMessageContaining("administrator confirmation");
+        assertThatThrownBy(()->jdbc.queryForObject(forgedProof(op,"5"),Boolean.class)).hasMessageContaining("canceled Payment Flow");
+        assertThatThrownBy(()->jdbc.queryForObject(forgedProof(op,"0").replace("'status','canceled'","'status','requires_capture'"),Boolean.class))
+            .hasMessageContaining("canceled Payment Flow");
+        assertThat(review(op)).isEqualTo("MANUAL_REVIEW:CANCEL_FLOW_EVIDENCE_MISMATCH");
+
+        // PAY.JP not (yet) canceled, or unreadable: nothing is written.
+        it.newStatus="requires_capture";
+        assertThat(service.confirm(f.order(),1,"admin",null)).isEqualTo(com.example.ecsite.service.changeclosure.AbortCancelConfirmationService.Outcome.NOT_CANCELED);
+        it.newStatus="canceled"; // still without amount_received
+        assertThat(service.confirm(f.order(),1,"admin",null)).isEqualTo(com.example.ecsite.service.changeclosure.AbortCancelConfirmationService.Outcome.NOT_CANCELED);
+        assertThat(jdbc.queryForObject("select count(*) from order_change_abort_confirmations where operation_id=?",Integer.class,op)).isZero();
+        assertThat(review(op)).isEqualTo("MANUAL_REVIEW:CANCEL_FLOW_EVIDENCE_MISMATCH");
+
+        // PAY.JP reads canceled with amount_received=null: confirmed, then finished by the existing GET-only path.
+        it.canceledReceivedMissing=false;clearInvocations(gateway);
+        assertThat(service.confirm(f.order(),1,"admin","checked at PAY.JP")).isEqualTo(com.example.ecsite.service.changeclosure.AbortCancelConfirmationService.Outcome.CONFIRMED);
+        verify(gateway,never()).sendOrderChangeRequest(any());
+        assertThat(review(op)).isEqualTo("ABORTED:");
+        assertThat(requests(op,"NEW_ABORT")).isOne();assertThat(requests(op,"OLD_CANCEL")).isZero();
+        assertThat(paymentStatus(newPayment(op))).isEqualTo("CANCELLED");
+        assertThat(paymentStatus(f.payment())).isEqualTo("AUTHORIZED");assertThat(it.oldCancelled).isFalse();
+        assertThat(jdbc.queryForList("select reservation_state from order_edit_inventory_plans where admission_id=? and reserve_quantity>0",String.class,id)).isNotEmpty().containsOnly("RELEASED");
+        assertThat(service.forOrder(f.order())).singleElement().satisfies(c->{
+            assertThat(c.operationId()).isEqualTo(op);assertThat(c.requestedBy()).isEqualTo("admin");assertThat(c.note()).isEqualTo("checked at PAY.JP");
+            assertThat(c.operationState()).isEqualTo("ABORTED");});
+        // Replays: nothing more is offered or recorded; the proof is append-only.
+        assertThat(service.confirmableOperation(f.order())).isEmpty();
+        assertThatThrownBy(()->service.confirm(f.order(),1,"admin",null)).isInstanceOf(com.example.ecsite.service.changeclosure.ChangeFlowClosureException.class);
+        assertThat(jdbc.queryForObject(forgedProof(op,"null"),Boolean.class)).isFalse();
+        assertThatThrownBy(()->jdbc.update("update order_change_abort_confirmations set internal_note='x' where operation_id=?",op)).hasMessageContaining("append only");
+        assertThatThrownBy(()->jdbc.update("delete from order_change_abort_confirmations where operation_id=?",op)).hasMessageContaining("append only");
+        it.assertOriginalContent(f);
+
+        // Then as any change unwound before 14:05: parked, decided UNWOUND_BEFORE_DECISION, closed, one customer mail.
+        reconcileUntil(id,4,()->admission(id).startsWith("REVIEW_REQUIRED"));
+        assertThat(admission(id)).isEqualTo("REVIEW_REQUIRED:REAUTHORIZATION_ABORTED");
+        atDeadlinePlus(f,330);
+        assertThat(decisions.finalizeDue(1000)).isPositive();
+        assertThat(decision(op)).containsEntry("outcome","NOT_ADOPTED").containsEntry("reason_code","UNWOUND_BEFORE_DECISION");
+        assertQuietPass();
+        assertClosedNotAdopted(f,id);
+        assertThat(notificationTypes(f)).containsExactly("CHANGE_NOT_ADOPTED");
+        verify(gateway,never()).sendOrderChangeRequest(any());
+    }
 }

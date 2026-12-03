@@ -58,6 +58,8 @@ class OrderEditReauthorizationIntegrationTest {
     int newFlowObservationFailures;
     /** Feature156: on a database shared by several tests, other tests' leftover orders are unreadable at PAY.JP. */
     boolean foreignFlowsUnreadable;
+    /** Feature156-C: a canceled flow read without its amount_received field (evidence the application refuses). */
+    boolean canceledReceivedMissing;
     final AtomicBoolean oldCancelled=new AtomicBoolean();
     String oldFlow,newFlow;
     UUID operation;
@@ -77,7 +79,7 @@ class OrderEditReauthorizationIntegrationTest {
         OrderPaymentEvidenceFoundationPostgresTest.db=db;OrderPaymentEvidenceFoundationPostgresTest.jdbc=db.jdbc;
         OrderEditApplicationPlanPostgresTest.db=db;
         new OrderEditAdmissionFoundationPostgresTest().runtime(info);
-        reset(gateway);newStatus="requires_capture";oldCancelMode="success";abortMode="success";newFlowObservationFailures=0;foreignFlowsUnreadable=false;oldCancelled.set(false);operation=null;
+        reset(gateway);newStatus="requires_capture";oldCancelMode="success";abortMode="success";newFlowObservationFailures=0;foreignFlowsUnreadable=false;canceledReceivedMissing=false;oldCancelled.set(false);operation=null;
     }
     @AfterEach void stopRuntime(){
         if(db!=null)db.jdbc.update("update order_edit_runtime_control set state='STOPPED',generation_id=null,version=version+1 where id=1");
@@ -140,9 +142,10 @@ class OrderEditReauthorizationIntegrationTest {
         var fields=new LinkedHashMap<String,Object>();fields.put("id",flow);fields.put("status",status);fields.put("amount",amount);
         fields.put("currency","jpy");fields.put("capture_method","manual");fields.put("livemode",false);fields.put("metadata",metadata);
         // PAY.JP returns amount_received=null for a canceled authorization (Feature156, test mode); 0 elsewhere here.
-        fields.put("amount_received",status.equals("canceled")?null:0);Integer capturable=null;
+        if(!(status.equals("canceled")&&canceledReceivedMissing))fields.put("amount_received",status.equals("canceled")?null:0);Integer capturable=null;
         if(status.equals("requires_capture"))capturable=amount;else if(status.equals("canceled"))capturable=0;
         fields.put("amount_capturable",capturable);
+        if(status.equals("canceled"))fields.put("canceled_at","2026-01-01T00:00:00Z"); // PAY.JP sets it on every canceled flow
         var mapper=tools.jackson.databind.json.JsonMapper.builder().build();var raw=mapper.readTree(mapper.writeValueAsString(fields));
         return mapper.treeToValue(raw,PayJpPaymentFlowObservation.class).withOldCancellationEvidence(OldAuthorizationCancellationEvidence.fromJson(raw,CONNECTION));
     }
