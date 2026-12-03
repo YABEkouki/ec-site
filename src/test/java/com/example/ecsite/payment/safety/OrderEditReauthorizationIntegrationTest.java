@@ -139,7 +139,8 @@ class OrderEditReauthorizationIntegrationTest {
     PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata){
         var fields=new LinkedHashMap<String,Object>();fields.put("id",flow);fields.put("status",status);fields.put("amount",amount);
         fields.put("currency","jpy");fields.put("capture_method","manual");fields.put("livemode",false);fields.put("metadata",metadata);
-        fields.put("amount_received",0);Integer capturable=null;
+        // PAY.JP returns amount_received=null for a canceled authorization (Feature156, test mode); 0 elsewhere here.
+        fields.put("amount_received",status.equals("canceled")?null:0);Integer capturable=null;
         if(status.equals("requires_capture"))capturable=amount;else if(status.equals("canceled"))capturable=0;
         fields.put("amount_capturable",capturable);
         var mapper=tools.jackson.databind.json.JsonMapper.builder().build();var raw=mapper.readTree(mapper.writeValueAsString(fields));

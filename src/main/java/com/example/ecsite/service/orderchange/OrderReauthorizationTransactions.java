@@ -581,9 +581,11 @@ public class OrderReauthorizationTransactions {
             &&value!=null&&Objects.equals(payment.getProviderPaymentId(),value.id())&&value.status()!=null&&value.amount()!=null&&value.amount()==payment.getAmount()
             &&"jpy".equals(value.currency())&&"manual".equals(value.captureMethod())&&value.livemode()!=null&&value.livemode()==identity.mode().equals("LIVE")
             // Established authorization requires full capturable evidence and a present null/zero received field.
-            // Only unconfirmed new Flows may omit received; canceled evidence remains unchanged.
+            // Only unconfirmed new Flows may omit received. A canceled Flow needs a present null/zero received field:
+            // PAY.JP returns amount_received=null for a canceled authorization (Feature156; seen in test mode).
             &&("requires_capture".equals(value.status()) ? value.hasUncapturedAuthorization(payment.getAmount())
                 : value.amountReceived()!=null ? value.amountReceived()==0L
+                : "canceled".equals(value.status()) ? value.amountReceivedPresent()
                     : requireMetadata&&List.of("requires_payment_method","requires_confirmation","requires_action","processing").contains(value.status()))
             &&(!"canceled".equals(value.status())||(value.amountCapturable()!=null&&value.amountCapturable()==0L))
             &&(!requireMetadata||(value.metadata()!=null&&Long.toString(data.order().getId()).equals(value.metadata().get("order_id"))

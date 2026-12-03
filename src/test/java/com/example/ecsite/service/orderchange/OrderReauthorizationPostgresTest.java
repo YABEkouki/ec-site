@@ -75,7 +75,8 @@ class OrderReauthorizationPostgresTest {
     final AtomicReference<String> newState=new AtomicReference<>("requires_capture");
     final AtomicBoolean oldCancelled=new AtomicBoolean();
     String newFlow;
-    PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata){return jsonObservation(flow,status,amount,metadata,"0");}
+    // PAY.JP returns amount_received=null for a canceled authorization (Feature156, seen in test mode).
+    PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata){return jsonObservation(flow,status,amount,metadata,status.equals("canceled")?"NULL":"0");}
     void mockFlow(Fixture f,OrderChangeStore.Operation op){
         reset(gateway);newState.set("requires_capture");oldCancelled.set(false);newFlow="pfw_new_"+op.id();
         transport=call->{
@@ -455,6 +456,29 @@ class OrderReauthorizationPostgresTest {
         newState.set("requires_capture");doReturn(op.graceUntil()).when(orders).findCurrentTimeInTokyo();
         assertThat(service.advance(f.order(),op.id()).state()).isEqualTo("ABORTED");assertThat(oldCancelled).isFalse();
         assertThat(jdbc.queryForObject("select active_payment_id from orders where id=?",Long.class,f.order())).isEqualTo(f.oldPayment());
+        assertThat(jdbc.queryForObject("select stock from products where id=?",Integer.class,f.product())).isEqualTo(20);
+    }
+    // Feature156: PAY.JP reads a canceled authorization with amount_received=null. Null and 0 are the same
+    // evidence; a missing field is not evidence.
+    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(strings={"NULL","0","MISSING"})
+    void abortedAuthorizationAcceptsANullOrZeroReceivedAmountOnly(String received){
+        var f=fixture();var op=accept(f,3);mockFlow(f,op);
+        doAnswer(call->{var saved=((OrderChangeRequestSender.Dispatch)call.getArgument(0)).request();
+            if(saved.httpRequest().kind().equals("NEW_ABORT"))throw new PaymentGatewayException(PaymentGatewayErrorCategory.TRANSPORT_RESULT_UNKNOWN,null,null,true);
+            return transport.answer(call);
+        }).when(gateway).sendOrderChangeRequest(any());
+        doReturn(op.graceUntil().minusMinutes(11)).when(orders).findCurrentTimeInTokyo();
+        resultTransactions.prepare(f.order(),op.id());
+        doReturn(op.graceUntil().plusSeconds(1)).when(orders).findCurrentTimeInTokyo();
+        assertThat(service.advance(f.order(),op.id()).state()).isEqualTo("ABORT_UNKNOWN");
+        var metadata=Map.<String,Object>of("order_id",Long.toString(f.order()),"order_change_operation_id",op.id().toString());
+        var state=resultTransactions.cancellation(f.order(),op.id(),true,jsonObservation(newFlow,"canceled",op.afterAmount(),metadata,received)).state();
+        if(received.equals("MISSING")){
+            assertThat(state).isEqualTo("MANUAL_REVIEW");
+            assertThat(jdbc.queryForObject("select financial_review_reason from order_change_operations where id=?",String.class,op.id())).isEqualTo("CANCEL_FLOW_EVIDENCE_MISMATCH");
+            return;
+        }
+        assertThat(state).isEqualTo("ABORTED");assertThat(oldCancelled).isFalse();
         assertThat(jdbc.queryForObject("select stock from products where id=?",Integer.class,f.product())).isEqualTo(20);
     }
     @Test void freeShippingCanReduceTotalDespiteQuantityIncrease(){
