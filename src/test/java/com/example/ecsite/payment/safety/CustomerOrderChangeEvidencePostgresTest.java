@@ -38,6 +38,14 @@ class CustomerOrderChangeEvidencePostgresTest extends OrderEditReauthorizationIn
     }
     @AfterAll static void stopDedicatedDatabase(){if(readerDatabase!=null)readerDatabase.stop();}
 
+    // Feature156: the not-adopted reconciliation picks candidates with f156_after_window_claimable (V120).
+    // This class stops the schema at V107 for its legacy fixtures, so these inherited scheduler tests
+    // cannot run here; OrderEditReauthorizationIntegrationTest runs them against the latest schema.
+    static final String NEEDS_V120="Needs V120; covered by OrderEditReauthorizationIntegrationTest at the latest schema";
+    @Override @Test @org.junit.jupiter.api.Disabled(NEEDS_V120) void reconciliationLeavesOrdinaryInFlightAdmissionsAlone(){}
+    @Override @Test @org.junit.jupiter.api.Disabled(NEEDS_V120) void notAdoptedOwnedCancellationClosesTheAdmissionAndReleasesTheShippingGate(){}
+    @Override @Test @org.junit.jupiter.api.Disabled(NEEDS_V120) void notAdoptedClosureRefusesUnfinishedWorkStaleVersionsDetachedProofAndStoppedRuntime(){}
+
     @Autowired CustomerOrderChangeHistoryReadService historyReadService;
     @Autowired org.springframework.context.ApplicationContext applicationContext;
 

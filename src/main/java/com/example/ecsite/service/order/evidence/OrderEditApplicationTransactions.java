@@ -89,6 +89,8 @@ public final class OrderEditApplicationTransactions {
             validateCatalog(plan);return new Prepared(owner,expectedReauthorized(owner.admissionId(),operation),operation);
         });
     }
+    /** Feature156 (V120): a settle attempt held UNKNOWN whose new-authorization cancel has since been observed. */
+    public void parkAbortedReauthorization(UUID admission,long version){outside();tx.executeWithoutResult(s->jdbc.queryForObject("select f156_reauth_park_aborted(?,?)",Object.class,admission,version));}
     public void resumeReauthorization(UUID admission,long version){outside();tx.executeWithoutResult(s->jdbc.queryForObject("select f125_reauth_resume(?,?,?)",Object.class,admission,UUID.randomUUID(),version));}
     private Applied applyReauthorized(Prepared prepared,OrderAuthorizationObservation observation){
         return tx.execute(s->{

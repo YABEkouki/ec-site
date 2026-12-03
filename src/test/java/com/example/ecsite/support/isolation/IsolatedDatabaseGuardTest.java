@@ -11,6 +11,13 @@ class IsolatedDatabaseGuardTest {
         "jdbc:postgresql://localhost:55432/ecsite_test","jdbc:postgresql://localhost:5432/isolated_abc",
         "jdbc:postgresql://localhost:55432/isolated_abc?password=x","jdbc:h2:mem:test"})
     void rejectsMissingOrUnsafeAddress(String url){assertThatThrownBy(()->IsolatedDatabaseGuard.address(url)).isInstanceOf(IllegalStateException.class);}
+    @Test void onlyPostgres17AndItsMovableClockVariantCountAsTestContainers() {
+        assertThat(IsolatedDatabaseGuard.testPostgresImage("postgres:17")).isTrue();
+        assertThat(IsolatedDatabaseGuard.testPostgresImage("docker.io/library/postgres:17.6")).isTrue();
+        assertThat(IsolatedDatabaseGuard.testPostgresImage("ecsite-test/postgres-faketime:17")).isTrue();
+        for(String other:new String[]{null,"postgres:16","postgres:latest","ecsite-test/postgres-faketime:16","ecsite-test/postgres-faketime:17x","mysql:8"})
+            assertThat(IsolatedDatabaseGuard.testPostgresImage(other)).as("%s",other).isFalse();
+    }
     @Test void sharedDatabaseAddressIsExplicitAndDoesNotNeedDocker() {
         var address=IsolatedDatabaseGuard.address("jdbc:postgresql://127.0.0.1:5432/ecsite_test");
         assertThat(address.host()).isEqualTo("127.0.0.1");

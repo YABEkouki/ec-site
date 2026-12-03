@@ -70,10 +70,17 @@ public class OrderEditNotAdoptedReconciliationService {
         return jdbc.query("""
             select a.id from order_edit_admissions a
             join order_change_operations o on o.order_id=a.order_id and o.submission_key=a.submission_key
-            join order_change_final_decisions d on d.operation_id=o.id
-            where a.route='REAUTHORIZE' and o.execution_version=1 and o.execution_route='REAUTHORIZE'
-              and d.outcome='NOT_ADOPTED' and o.state not in ('ABORTED','COMPLETED','MANUAL_REVIEW')
-            order by d.final_at,a.order_id limit ?
+            join order_edit_execution_controls c on c.admission_id=a.id
+            left join order_change_final_decisions d on d.operation_id=o.id
+            where a.route='REAUTHORIZE' and a.closed_at is null and o.execution_version=1 and o.execution_route='REAUTHORIZE'
+              -- Only the running generation can be processed (the database refuses the others).
+              and exists(select 1 from order_edit_runtime_control rc where rc.id=1 and rc.generation_id=a.db_generation_id)
+              and ((d.outcome='NOT_ADOPTED' and o.state not in ('ABORTED','COMPLETED','MANUAL_REVIEW'))
+                -- Feature156 (V120): after the automatic window, settle or move forward while the database allows a claim,
+                or (c.automatic_until<=clock_timestamp() and f156_after_window_claimable(a.id))
+                -- or park a settle attempt whose lost cancel result has since been observed.
+                or (o.state='ABORTED' and o.switch_decided_at is null and a.execution_state='RECOVERY_PENDING'))
+            order by c.automatic_until,a.order_id limit ?
             """,(r,n)->r.getObject(1,UUID.class),limit);
     }
     private record Unwound(UUID admission,long version) {}
