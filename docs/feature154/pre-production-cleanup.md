@@ -299,3 +299,104 @@
 
 - 対象を絞った実行（27 クラス、15:18〜16:40）：すべて成功。
 - 全体の回帰テスト（390 クラス、16:41〜21:36）：すべて成功、5,612 件（スキップ 3）。C-1 から減った 10 クラスは消したテスト。
+
+## 11. 154-D 残りの古い仕組みを消す：調査と進め方（2026-12-03）
+
+ブランチ：`feature/154-d-investigation`（`fa4c1e7` から。Feature155 を含む）。
+
+### 11.1 前提
+
+- 開発 DB には、LEGACY の注文も、決済があるのに有効な決済が空の注文もない（注文 3 件すべて `AUTHORIZED_ACCEPTANCE`）。DB の列の既定値はまだ `'LEGACY'`。
+- 古い `OrderReauthorizationService.advance()`・`OrderReauthorizationTransactions.prepare()`・`decide()`・`issueBrowserConfirmation()` は、アプリのどこからも呼ばれていない（呼ぶのはテストだけ）。一括編集は `advanceForOrderEdit`・`prepareForOrderEdit`・`decideForOrderEdit` を使う。
+- `advance()` の中の `commitObserved` は古い変更の道（`owner==null`）。`synchronize`・`reconcile` も `COMMIT_PENDING` のときに呼ぶので、一括編集の変更が `COMMIT_PENDING` にならないことを実装のときに確かめてから消す。
+- `finalizeAtDeadline` の「元に戻せる」判定は `!owned` を条件にしているので、一括編集の変更では成り立たない（古い変更だけの分岐）。`expired()` の `grace_until` の分岐と、`prepareLocked` の `LEGACY_REQUEST_REVIEW` も同じ。
+
+### 11.2 `OrderReauthorizationPostgresTest` の対応（版 107 固定、古い増額のデータ）
+
+テストは 23 個（`@Test` 21、パラメータ付き 2）。前回の全体の回帰テストでは 109 件として数えられた。`switchesOnce…` の上に、メソッドのない `@ParameterizedTest`・`@CsvSource`（25 行）が残っていて、同じテストが何度も動いている（C-2 の消し残し。このクラスごと消えるので、ここでは直さない）。
+
+| テスト | 一括編集のテストでの対応 | 扱い |
+|---|---|---|
+| `switchesOnceWithoutSecondStockDecrement…` | `OrderEditReauthorizationIntegrationTest.mixedDeletionAndNewItemComplete…ReplayWithoutPosts`、`OrderEditApplicationPostgresTest.twoExecutionsNeverApplyTwice`、`OrderEditShipmentIntegrationTest.repeatedRetainedChanges…` | 消す |
+| `actionWaitAndCanceledNewFlowNeverCancelOriginalOrder` | `failedOrUnsettledNewAuthorizationNeverCancelsOldAuthorization` | 消す |
+| `unknownCreateNeverAllocatesAnotherPaymentOrKey` | `unknownCreateResponseKeepsHoldAndDoesNotRetryPost` | 消す |
+| `createTimeoutAnd409NeverRepostAfterRestart` | 上と `committedOldCancelRequestBeforeSendCanResumeWithNewOwner…` | 消す |
+| `cancelTimeoutPreservesDecision…` | `failedOrUnknownOldCancelKeepsHoldAndNeverReposts` | 消す |
+| `webhookDuplicateAndReverseEvents…` | `duplicateAndReverseFinancialObservationsAfterCompletion…` | 消す |
+| `freeShippingCanReduceTotal…` | `OrderEditApplicationPostgresTest.mixedTaxAndFreeShipping…` | 消す |
+| `ordinaryCancellationUsesNewPaymentAfterSwitch` | `OrderEditShipmentIntegrationTest.ordinaryCancellationAfterCompletedEdit…` | 消す |
+| `newActivePaymentShipsWithV54FixedTarget…` | `reauthorizedOrderCapturesItsFullNewTotal`、`pendingCaptureRequeriesWithoutASecondPost` | 消す |
+| `concurrentStaleCreateCannotOverwrite…` | `concurrentExecutionCannotClaimOrSendTwice` | 消す |
+| `reauthorizationRecordsTheProviderExpiry…`（Feature135） | `OrderChangeFlowClosurePostgresTest` が新しい決済の期限を読む。記録まで確かめているかは実装で確認 | 確認して、足りなければ足す |
+| `abortUnknownOnlyObservesAndNeverPostsAgain`、`graceExpiryAbortsOnlyConfirmedNewAuthorization` | 一括編集も、期限切れのあとに成立した新しい与信を取り消す（NEW_ABORT）。`OrderEditReauthorizationIntegrationTest` に NEW_ABORT がある。不明のときに送り直さないことまで確かめているかは実装で確認 | 確認して、足りなければ足す |
+| `abortIntentSchemaStartsNullable…` | 取下げの意図（古い変更だけ） | 消す |
+| `switchRollbackRemainsCommitPending…` | `COMMIT_PENDING` は古い道。一括編集は `applicationFailureAfterConfirmedFinanceRollsBack…` | 消す |
+| `feature125CheckpointEnrollsCompletedFeature124Generation…` | 古い増額の履歴 | 消す |
+| `canceledMissingReceivedAfterUnknownCancel…`、`oldCancellationObservedShapesConverge…` | 元の与信の取消の観測の形（受取が空・0・不明、取り消せる額）。一括編集にない | **一括編集で書く** |
+| `manualReviewCannotBeAutomaticallyReopenedByGetEvidence` | 一括編集にない | **一括編集で書く** |
+| `lostNewAuthorizationAfterOldCancelHoldsOrderForReview` | 一括編集にない | **一括編集で書く** |
+| `mismatchedNewFlowMetadataNeverReachesOldCancel` | カードの画面の印（`staleOrWrongMetadata…`）だけ。元の与信の取消の前の確認はない | **一括編集で書く** |
+| `holdListMarksManualReviewAndLateAdoption…` | 一括編集の保留一覧は `holdListShowsHeldOwnedAdmission…` だけ。手動確認と遅延成立の区分はない。14:05 を過ぎる必要がある | **一括編集で書く（11.3 の時刻の仕組みを使う）** |
+| `holdListAdmissionRuleMatchesTheShippingGate…` | 古いデータを使わない（SQL とアプリの判定を比べるだけ） | 最新の版のクラスへ移す |
+
+### 11.3 DB の時刻をテストで動かす仕組み
+
+- 一括編集の変更の期限は 14:00 に固定で（V71）、根拠が付くと変えられない。14:05 の最終決定（V83 `f128_final_decision_guard`）・切替の締め切り（14:04）・送信の締め切りは、DB の `clock_timestamp()` で確かめる。テストの注文の期限は 2 日先なので、本物の道では 14:05 を過ぎられない。今は、トリガーを止めて最終決定を作っている（`forgeNotAdoptedFinalDecision`）。
+- 案 A（おすすめ）：**テスト専用の Postgres のイメージに libfaketime を入れる**。`postgres:17` に Debian の `libfaketime` を入れ、サーバーの時刻をファイルで動かす。アプリと DB の関数は変えない。トリガーも止めない。
+  - 試した結果（12/03）：使い捨てのコンテナで、動いている Postgres の `clock_timestamp()`・`now()` が、ファイルを `+2d` に書き換えると 2 日進み、`+0d` に戻すと戻った。
+  - サーバー全体の時刻が動くので、このイメージは専用のコンテナを使うテストだけで使う（共有の DB では使わない）。
+  - イメージは最初の 1 回だけ Debian のパッケージをダウンロードして作る（そのあとはキャッシュ）。公式の起動スクリプトのまま読み込ませると起動しなかったので、初期化のあとにサーバーだけに読み込ませる形にする。
+  - アプリの時刻は、ほとんど DB の時刻（`findCurrentTimeInTokyo`）を使う。Java の `Clock` を使うところは、テストで合わせる。
+- 案 B：アプリの DB の関数に、時刻を返す関数を 1 つ用意して差し替える。`clock_timestamp()` は 44 のマイグレーションで 226 か所あり、本番の守りに手を入れることになるので、おすすめしない。
+
+### 11.4 古い増額のデータを使うほかのテスト
+
+| クラス | 内容 | 扱い |
+|---|---|---|
+| `OrderChangeFinalDecisionPostgresTest`（版 107、3 テスト） | 14:05 の最終決定（不採用で遅れて成立した与信を取り消す、遅延成立は先にしか進まない、未解決は保留） | **一括編集で書き直す**（11.3 を使う。決定 5） |
+| `OrderChangeStartDeadlinePostgresTest`（版 107、7 テスト） | 期限を過ぎた送信を止める DB と アプリの守り（`createDeadlinePassed` は一括編集でも使う） | 共通の守りの分を**一括編集で書き直す**。`issueBrowserConfirmation` の 2 テストは消す |
+| `WarehouseExportLegacyChangePostgresTest`（版 107、1 テスト） | 未解決の変更がある注文を倉庫に出さない | 一括編集の対応を確かめ、なければ書き直す |
+| `LegacyItemDecreaseNotificationPostgresTest`（版 108、1 テスト） | 古い商品変更の減少の通知（T2） | 消す |
+| `LegacyIncreaseClosedPostgresTest` | 古い入口が 404 で、DB が古い行を拒むこと | 残す（版を固定していない） |
+| `LegacyOrderIncreaseFixture` | 古い増額のデータを作る | 使う人がいなくなったら消す |
+
+### 11.5 テストでトリガーを止めている 2 か所
+
+1. `OrderEditReauthorizationIntegrationTest.forgeNotAdoptedFinalDecision`：11.3 の仕組みで時刻を 14:05 過ぎに進め、本物の `finalizeAtDeadline` で最終決定を作る。
+2. `OrderEditAdmissionFoundationPostgresTest.missingAutomaticEventCannotCommit…`：受付の出来事を保存するトリガーを止め、出来事がないと確定できない（遅延の確認がある）ことを確かめている。
+   - 案 A（おすすめ）：トリガーを止める部分をやめる。代わりに、遅延の確認のトリガーが「DEFERRABLE INITIALLY DEFERRED」で付いていることを、DB のカタログで確かめる。保留（`f125_admission_hold`）の部分は残す。
+   - 案 B：トリガーを止めずに同じ失敗を起こす方法を探す（出来事の表は追記だけで消せないので、難しい見込み）。
+
+### 11.6 そのほか（もとの 154-D）
+
+- **T2 古い商品変更**：`OrderController` の閉じた `/orders/{id}/items`（GET と 3 つの POST。注文詳細に移すだけ）を消す（決定 2 で消すと決めた。404 になる）。`LegacyItemsClosedPostgresTest` は 404 を確かめる形に直す。
+- **T3 LEGACY の受付の形**
+  - アプリ：`Order` の既定値と `isAccepted()` の LEGACY、`OrderModificationPolicy`（注文日時から期限）、`OrderAcceptanceService`（LEGACY を除く）、`WarehouseExportBatchStore`（`acceptance_mode='LEGACY' or …`）、`OrderAcceptanceMode.LEGACY`。
+  - DB：V120 で列の既定値をなくし、LEGACY を拒む（決定 3）。V81・V86 の関数の中の LEGACY の扱いは、マイグレーションなので残る（害はない）。
+  - テスト：`new Order(` で注文を作るテストが **58 ファイル**残り、どれも LEGACY になる（154-B では、V81 が期限を過ぎた受付済みの注文を拒むので縮めた）。11.3 の仕組みがあれば、期限を過ぎた注文も本番の形で作れるので、`TestOrders` で受付済みの形に置き換える。LEGACY を直接使うテスト 3 ファイル（`OrderModificationPolicyTest` など）は、LEGACY の分岐と一緒に直す。
+- **T4 有効な決済が空**：アプリに 3 か所（`ShippingStopService`、`PaymentPurposeResolver`、`ActivePaymentService`）。1 つずつ、空になりうるか（取消・決済前の注文など）を確かめ、古いデータのためだけのものを消す。DB の制約は足さない（チェックアウトで決済を作ってから有効な決済を付けるため）。
+
+### 11.7 提案：進め方
+
+| 順 | 機能 | 内容 | DB | 確認 |
+|---|---|---|---|---|
+| 1 | 154-D1 | 11.3 の時刻の仕組み。14:05 の最終決定と送信の締め切りのテストを一括編集で書き直す。トリガーを止める 2 か所を直す | 変えない | 対象のテスト、全体の回帰テスト |
+| 2 | 154-D2 | 古い `advance`・`prepare`・`decide`・`issueBrowserConfirmation`・`commitObserved` と古い分岐を消す。11.2 の足りないテストを一括編集で書き、`OrderReauthorizationPostgresTest`・`LegacyOrderIncreaseFixture` などを消す | 変えない | 対象のテスト、全体の回帰テスト、ブラウザ（一括編集の決済） |
+| 3 | 154-D3 | `/items` を消す、LEGACY を消す（V120）、有効な決済が空の分岐を消す。テストの注文を本番の形に | V120 | 全体の回帰テスト、ブラウザ（注文・変更・出荷） |
+
+- D1 を先にする。D2 と D3 で書くテストが、時刻の仕組みを使うため。
+- ブランチは、それぞれ 154 の線（`feature/154-c-legacy-increase`）から作り、そこへ入れる。
+
+### 11.8 決めてほしいこと
+
+1. 進め方（D1 → D2 → D3）でよいか。
+2. DB の時刻の仕組み：案 A（テスト専用の Postgres のイメージに libfaketime。最初の 1 回だけ Debian のパッケージをダウンロード）でよいか。
+3. 受付の出来事のトリガーを止めているテスト：案 A（止める部分をやめ、カタログで確かめる）でよいか。
+4. LEGACY：V120 で列の既定値をなくすだけでなく、**LEGACY を拒む制約も足し、`OrderAcceptanceMode.LEGACY` をなくす**でよいか（開発 DB に LEGACY はない。テストの 58 ファイルを本番の形に置き換える）。もう 1 つの案は、既定値をなくすだけにして、LEGACY は残す案。
+
+### 11.9 見積もり
+
+- D1：1 日（イメージ、テストの書き直し）。
+- D2：1〜1.5 日（足りないテスト 5〜6 個、消すこと）。
+- D3：1.5〜2 日（58 ファイルの置き換え、V120、分岐の削除）。
+- それぞれに全体の回帰テスト（3〜5 時間）。
