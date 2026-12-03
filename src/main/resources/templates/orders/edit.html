@@ -17,6 +17,7 @@
     </section>
     <p>変更期限（日本時間）：<strong th:text="${#temporals.format(page.deadline, 'yyyy/MM/dd HH:mm')}"></strong></p>
     <p th:unless="${page.editable}" th:text="${page.unavailableReason}" class="message-error" role="alert"></p>
+    <p th:if="${openEditAdmission != null}" id="open-order-edit"><a th:href="@{/orders/{id}/edit/result(id=${orderId},admission=${openEditAdmission})}">注文変更の結果を確認する</a></p>
     <section th:if="${page.editable and editForm != null}">
     <p>数量を0にすると削除できます。入れ替える場合は、元の商品を0にして別の商品を追加してください。</p>
     <p>既存明細は注文時単価を維持します。追加する商品の価格・税区分は確認時に再計算します。</p>

@@ -128,6 +128,8 @@ public class OrderEditController {
         response.setHeader("Content-Security-Policy","default-src 'self'; script-src 'nonce-"+nonce+"'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
         if(admission!=null){
             var result=service.result(id,admission);model.addAttribute("result",result);
+            if(result!=null&&OrderEditBrowserService.AUTHORIZATION_UNFINISHED.equals(result.label()))
+                model.addAttribute("automaticClosureBy",service.automaticClosureBy(id,admission));
             // Display-only suppression, never evidence of a financial or business outcome.
             // A subsequently proven terminal result takes precedence over this URL hint.
             model.addAttribute("failureClosurePending",closurePending&&result!=null
@@ -164,7 +166,11 @@ public class OrderEditController {
         flash.addFlashAttribute("errorMessage",message);return "redirect:/orders/"+order+"/edit";
     }
     private String edit(OrderEditPreviewService.PageContext page,OrderEditForm form,BindingResult binding,String keyword,int number,Model model){
-        model.addAttribute("page",page);model.addAttribute("editForm",form);model.addAttribute("keyword",keyword==null?"":keyword);model.addAttribute("searchPage",number);
+        model.addAttribute("page",page);model.addAttribute("editForm",form);
+        // Feature155: an unfinished edit blocks this one; link to its result page.
+        if(!page.editable()&&model.getAttribute("orderId") instanceof Long order&&org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication()!=null
+            &&org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getPrincipal() instanceof CustomUserDetails user&&user.getId()!=null)
+            service.openAdmission(order,user.getId()).ifPresent(open->model.addAttribute("openEditAdmission",open));model.addAttribute("keyword",keyword==null?"":keyword);model.addAttribute("searchPage",number);
         var saved=new HashMap<Long,OrderContentSnapshot.Item>();page.before().items().forEach(i->saved.put(i.orderItemId(),i));
         var rows=new ArrayList<Row>();
         if(form.getLines()!=null)for(var line:form.getLines()){
