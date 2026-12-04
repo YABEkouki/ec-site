@@ -230,16 +230,26 @@ public class OrderReauthorizationTransactions {
     public static final int SWITCH_CUTOFF_MINUTES=4,FINAL_DECISION_MINUTES=5;
     public enum FinalDecisionResult { DECIDED, ALREADY_DECIDED, NOT_DUE, SETTLED }
     public record FinalDecisionCandidate(long orderId,UUID operationId){}
+    /** Feature156 (V120): an owned change cancelled after its automatic window but before 14:05 is ABORTED while its
+     * admission still waits for the Feature130-B closure, which needs a NOT_ADOPTED decision. Same rule as V120's guard. */
+    private static final String UNWOUND_BEFORE_DECISION="""
+        o.switch_decided_at is null and o.application_xid is null and exists(select 1 from order_edit_admissions a
+          where a.order_id=o.order_id and a.submission_key=o.submission_key and a.route='REAUTHORIZE' and a.admission_state='ACCEPTED'
+            and a.closed_at is null and a.execution_state='REVIEW_REQUIRED' and a.reason_code='REAUTHORIZATION_ABORTED'
+            and f125_reauth_is_owned(o.order_id,o.id))""";
+    private boolean unwoundBeforeDecision(long orderId,UUID operationId){
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from order_change_operations o where o.id=? and o.order_id=? and o.state='ABORTED' and "+UNWOUND_BEFORE_DECISION+")",Boolean.class,operationId,orderId));
+    }
     /** Unresolved operations whose final decision time (deadline+5min, DB clock) has passed. Lookup only. */
     public List<FinalDecisionCandidate> finalDecisionCandidates(int limit){
         if(limit<1||limit>1000)throw new IllegalArgumentException("Invalid final decision batch size");
         return jdbc.query("""
             select o.order_id,o.id from order_change_operations o
-            where o.state not in ('COMPLETED','ABORTED')
+            where (o.state not in ('COMPLETED','ABORTED') or (o.state='ABORTED' and %s))
               and o.deadline_at+interval '5 minutes'<=timezone('Asia/Tokyo',clock_timestamp())
               and not exists(select 1 from order_change_final_decisions d where d.operation_id=o.id)
             order by o.deadline_at,o.order_id limit ?
-            """,(r,n)->new FinalDecisionCandidate(r.getLong(1),r.getObject(2,UUID.class)),limit);
+            """.formatted(UNWOUND_BEFORE_DECISION),(r,n)->new FinalDecisionCandidate(r.getLong(1),r.getObject(2,UUID.class)),limit);
     }
     /** Irreversible 14:05 decision under the usual Order -> operation -> Payments(id asc) locks with DB time.
      * Idempotent: an operation is decided at most once, and settled operations need no decision.
@@ -247,7 +257,8 @@ public class OrderReauthorizationTransactions {
     public FinalDecisionResult finalizeAtDeadline(long orderId,UUID operationId){
         var data=lock(orderId,operationId);var op=data.operation();var id=(UUID)op.get("id");
         String state=(String)op.get("state");
-        if(List.of("COMPLETED","ABORTED").contains(state))return FinalDecisionResult.SETTLED;
+        boolean unwound="ABORTED".equals(state)&&unwoundBeforeDecision(orderId,id);
+        if(List.of("COMPLETED","ABORTED").contains(state)&&!unwound)return FinalDecisionResult.SETTLED;
         if(finalDecided(id))return FinalDecisionResult.ALREADY_DECIDED;
         var deadline=data.order().getChangeDeadlineAt();
         if(deadline==null||now().isBefore(deadline.plusMinutes(FINAL_DECISION_MINUTES)))return FinalDecisionResult.NOT_DUE;
@@ -255,7 +266,7 @@ public class OrderReauthorizationTransactions {
         boolean releasable=!switched&&"RESERVED".equals(state)&&!abortRequested(data)&&op.get("new_payment_id")==null
             &&!owned(data)&&!changes.financialStarted(id);
         String outcome=switched?"LATE_ADOPTION":"NOT_ADOPTED",disposition=releasable?"ORIGINAL":"HOLD";
-        String reason=switched?"SWITCH_INCOMPLETE":releasable?"NO_REAUTHORIZATION_STARTED":switch(state){
+        String reason=switched?"SWITCH_INCOMPLETE":unwound?"UNWOUND_BEFORE_DECISION":releasable?"NO_REAUTHORIZATION_STARTED":switch(state){
             case "RESERVED"->"RESERVATION_UNRELEASED";
             case "AUTHORIZING","REQUIRES_ACTION"->"AUTHORIZATION_INCOMPLETE";
             case "AUTHORIZED"->"SWITCH_NOT_DECIDED";
@@ -570,9 +581,11 @@ public class OrderReauthorizationTransactions {
             &&value!=null&&Objects.equals(payment.getProviderPaymentId(),value.id())&&value.status()!=null&&value.amount()!=null&&value.amount()==payment.getAmount()
             &&"jpy".equals(value.currency())&&"manual".equals(value.captureMethod())&&value.livemode()!=null&&value.livemode()==identity.mode().equals("LIVE")
             // Established authorization requires full capturable evidence and a present null/zero received field.
-            // Only unconfirmed new Flows may omit received; canceled evidence remains unchanged.
+            // Only unconfirmed new Flows may omit received. A canceled Flow needs a present null/zero received field:
+            // PAY.JP returns amount_received=null for a canceled authorization (Feature156; seen in test mode).
             &&("requires_capture".equals(value.status()) ? value.hasUncapturedAuthorization(payment.getAmount())
                 : value.amountReceived()!=null ? value.amountReceived()==0L
+                : "canceled".equals(value.status()) ? value.amountReceivedPresent()
                     : requireMetadata&&List.of("requires_payment_method","requires_confirmation","requires_action","processing").contains(value.status()))
             &&(!"canceled".equals(value.status())||(value.amountCapturable()!=null&&value.amountCapturable()==0L))
             &&(!requireMetadata||(value.metadata()!=null&&Long.toString(data.order().getId()).equals(value.metadata().get("order_id"))

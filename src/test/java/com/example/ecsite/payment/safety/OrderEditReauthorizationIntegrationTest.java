@@ -52,6 +52,14 @@ class OrderEditReauthorizationIntegrationTest {
     @MockitoBean PaymentGateway gateway;
     PaymentSafetyExpandPostgresTest db;
     String newStatus,oldCancelMode;
+    /** Feature156: "lost" = PAY.JP cancels the new authorization but the response and the next read of it are lost. */
+    String abortMode;
+    /** Feature156: the number of following reads of the new authorization that fail (Integer.MAX_VALUE: all). */
+    int newFlowObservationFailures;
+    /** Feature156: on a database shared by several tests, other tests' leftover orders are unreadable at PAY.JP. */
+    boolean foreignFlowsUnreadable;
+    /** Feature156-C: a canceled flow read without its amount_received field (evidence the application refuses). */
+    boolean canceledReceivedMissing;
     final AtomicBoolean oldCancelled=new AtomicBoolean();
     String oldFlow,newFlow;
     UUID operation;
@@ -71,7 +79,7 @@ class OrderEditReauthorizationIntegrationTest {
         OrderPaymentEvidenceFoundationPostgresTest.db=db;OrderPaymentEvidenceFoundationPostgresTest.jdbc=db.jdbc;
         OrderEditApplicationPlanPostgresTest.db=db;
         new OrderEditAdmissionFoundationPostgresTest().runtime(info);
-        reset(gateway);newStatus="requires_capture";oldCancelMode="success";oldCancelled.set(false);operation=null;
+        reset(gateway);newStatus="requires_capture";oldCancelMode="success";abortMode="success";newFlowObservationFailures=0;foreignFlowsUnreadable=false;canceledReceivedMissing=false;oldCancelled.set(false);operation=null;
     }
     @AfterEach void stopRuntime(){
         if(db!=null)db.jdbc.update("update order_edit_runtime_control set state='STOPPED',generation_id=null,version=version+1 where id=1");
@@ -102,12 +110,17 @@ class OrderEditReauthorizationIntegrationTest {
         when(gateway.sendOrderChangeRequest(any())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             var saved=((OrderChangeRequestSender.Dispatch)call.getArgument(0)).request();var request=saved.httpRequest();
+            if(foreignFlowsUnreadable&&request.orderId()!=f.order())throw new PaymentGatewayException("foreign order in a shared test database");
             assertThat(db.jdbc.queryForObject("select request_body from order_change_financial_requests where id=?",byte[].class,saved.id())).isEqualTo(request.body());
             int positivePlans=db.jdbc.queryForObject("select count(*) from order_edit_inventory_plans p join order_edit_admissions a on a.id=p.admission_id join order_change_operations o on o.order_id=a.order_id and o.submission_key=a.submission_key where o.id=? and p.reserve_quantity>0",Integer.class,request.operationId());
             assertThat(db.jdbc.queryForObject("select count(*) from order_edit_inventory_plans where operation_id=? and reserve_quantity>0 and reservation_state='HELD'",Integer.class,request.operationId())).isEqualTo(positivePlans);
             operation=request.operationId();newFlow="pfw_f125_"+operation;
             if("CREATE".equals(request.kind())){afterAmount=request.amount();return observation(newFlow,"requires_payment_method",afterAmount,Map.of());}
-            if("NEW_ABORT".equals(request.kind())){newStatus="canceled";return observation(newFlow,"canceled",afterAmount,Map.of());}
+            if("NEW_ABORT".equals(request.kind())){
+                newStatus="canceled";
+                if("lost".equals(abortMode)){newFlowObservationFailures=1;throw new PaymentGatewayException("lost abort response");}
+                return observation(newFlow,"canceled",afterAmount,Map.of());
+            }
             assertThat(request.kind()).isEqualTo("OLD_CANCEL");assertThat(request.amount()).isEqualTo(6000);
             if("unknown".equals(oldCancelMode))throw new PaymentGatewayException("lost cancel response");
             if("failed".equals(oldCancelMode))throw new PaymentGatewayException(PaymentGatewayErrorCategory.OTHER_HTTP_ERROR,400,"rejected",false);
@@ -116,16 +129,23 @@ class OrderEditReauthorizationIntegrationTest {
         when(gateway.observeOrderChangeFlow(anyString())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();String flow=call.getArgument(0);
             if(flow.equals(oldFlow))return observation(flow,oldCancelled.get()?"canceled":"requires_capture",6000,Map.of());
+            if(foreignFlowsUnreadable&&!flow.equals(newFlow))throw new PaymentGatewayException("foreign flow in a shared test database");
             assertThat(flow).isEqualTo(newFlow);
+            if(newFlowObservationFailures>0){
+                if(newFlowObservationFailures!=Integer.MAX_VALUE)newFlowObservationFailures--;
+                throw new PaymentGatewayException("new flow unreadable");
+            }
             return observation(flow,newStatus,afterAmount,Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",operation.toString()));
         });
     }
     PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata){
         var fields=new LinkedHashMap<String,Object>();fields.put("id",flow);fields.put("status",status);fields.put("amount",amount);
         fields.put("currency","jpy");fields.put("capture_method","manual");fields.put("livemode",false);fields.put("metadata",metadata);
-        fields.put("amount_received",0);Integer capturable=null;
+        // PAY.JP returns amount_received=null for a canceled authorization (Feature156, test mode); 0 elsewhere here.
+        if(!(status.equals("canceled")&&canceledReceivedMissing))fields.put("amount_received",status.equals("canceled")?null:0);Integer capturable=null;
         if(status.equals("requires_capture"))capturable=amount;else if(status.equals("canceled"))capturable=0;
         fields.put("amount_capturable",capturable);
+        if(status.equals("canceled"))fields.put("canceled_at","2026-01-01T00:00:00Z"); // PAY.JP sets it on every canceled flow
         var mapper=tools.jackson.databind.json.JsonMapper.builder().build();var raw=mapper.readTree(mapper.writeValueAsString(fields));
         return mapper.treeToValue(raw,PayJpPaymentFlowObservation.class).withOldCancellationEvidence(OldAuthorizationCancellationEvidence.fromJson(raw,CONNECTION));
     }

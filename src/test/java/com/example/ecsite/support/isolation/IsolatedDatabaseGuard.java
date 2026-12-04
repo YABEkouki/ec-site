@@ -59,6 +59,11 @@ public final class IsolatedDatabaseGuard {
             if(!result.next() || !target.database().equals(result.getString(1)) || !expected.user().equals(result.getString(2))) throw rejected();
         }
     }
+    /** PostgreSQL 17 from Docker Hub, or the same image with a movable clock (Feature154-D1, ShiftableClockPostgres). */
+    static boolean testPostgresImage(String image) {
+        return image!=null && (image.matches("(?:docker.io/library/)?postgres:17(?:\\..*)?")
+            || image.equals(com.example.ecsite.support.ShiftableClockPostgres.IMAGE));
+    }
     public static void verify(Environment env) {
         String stage="CONFIGURATION";
         try {
@@ -73,7 +78,7 @@ public final class IsolatedDatabaseGuard {
                 var docker=DockerClientFactory.instance().client();
                 String matched=null;
                 for(var c:docker.listContainersCmd().exec()) {
-                    if(!"true".equals(c.getLabels().get("org.testcontainers")) || !c.getImage().matches("(?:docker.io/library/)?postgres:17(?:\\..*)?")) continue;
+                    if(!"true".equals(c.getLabels().get("org.testcontainers")) || !testPostgresImage(c.getImage())) continue;
                     boolean port=Arrays.stream(c.getPorts()).anyMatch(p->Integer.valueOf(5432).equals(p.getPrivatePort()) && Integer.valueOf(target.port()).equals(p.getPublicPort()));
                     if(port) { if(matched!=null) throw rejected(); matched=c.getId(); }
                 }

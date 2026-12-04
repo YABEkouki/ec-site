@@ -55,6 +55,7 @@
                 <td>
                     <span th:text="${item.category.guidance}">説明</span>
                     <p th:if="${item.note() != null}" class="action-required-danger" th:text="${item.note()}"></p>
+                    <p th:if="${item.afterWindowProgress() != null}" th:text="${item.afterWindowProgress()}"></p>
                 </td>
             </tr>
         </tbody>

@@ -62,7 +62,12 @@ public class CustomerOrderNotificationRenderer {
             }
             case "CHANGE_NOT_ADOPTED" -> {
                 subject = "ご注文内容の変更は成立しませんでした";
-                if ("HOLD".equals(payload.path("shippingDisposition").asString())) {
+                if ("UNWOUND_BEFORE_DECISION".equals(payload.path("reasonCode").asString())) {
+                    // Feature156: the new authorization was already cancelled before the 14:05 decision.
+                    lead(text, "ご依頼いただいた注文内容の変更は、受付期限までに決済手続きが完了しなかったため成立しませんでした。",
+                            "変更後の金額でのお支払い手続きは取り消しましたので、変更後の金額でご請求することはありません。",
+                            "ご注文は変更前の内容で発送準備を進めます。");
+                } else if ("HOLD".equals(payload.path("shippingDisposition").asString())) {
                     lead(text, "ご依頼いただいた注文内容の変更は、受付期限までに決済手続きが完了しなかったため成立しませんでした。",
                             "現在、決済の状況を確認しております。確認が終わるまで、発送の準備をお待ちいただく場合があります。",
                             "状況が変わりましたら、改めてお知らせいたします。");
