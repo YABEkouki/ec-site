@@ -436,7 +436,7 @@
 | `OrderReauthorizationTransactions` | `prepare()`・`decide()`（一括編集でない入口）、`issueBrowserConfirmation`、`complete()`／`completeInternal`（古い変更の適用。履歴・在庫の確定・決済の切替）、`prepareLocked` の `LEGACY_REQUEST_REVIEW`、`expired()` の `grace_until` の分岐、`finalizeAtDeadline` の「元に戻せる」（`!owned`）の分岐、`lock()` の一括編集でない場合の受付の確認 |
 | 呼び出し側のテスト | `issueBrowserConfirmation` が一括編集で偽を返すことを確かめる 2 か所（`OrderEditReauthorizationIntegrationTest`・`OrderEditCardPostgresTest`）は、メソッドと一緒に消す |
 
-- `browser_confirmation_issued_at` の列と、それを読む一括編集の 2 か所は残す（列は DB にあり、常に空。D3 以降で扱う）。
+- `browser_confirmation_issued_at` の列は残す。一括編集のカードの画面を一度だけ開く印として、`issueOrderEditBrowser` が書き、2 か所が読む（12/04 のブラウザ確認で、注文 7 に値が入ることを確かめた。13.2 を書いたときの「常に空」は誤り）。
 - 一括編集でない変更が万一あった場合は、`requireOwner` などで例外になり、何も書かずに止まる。
 
 ### 13.3 消すテスト
@@ -516,4 +516,8 @@ G1〜G4・G6・G7 は `OrderEditReauthorizationIntegrationTest`、G5・G9・G10 
 - 対象の 2 クラス：12/12、33/33 成功。
 - 全体の回帰（388 クラス、5,536 件、約 2.1 時間）：387 クラス成功、1 クラス失敗。
   - 失敗：`OrderEditAdmissionServicePostgresTest` の場合分け「reauthorize」。テスト用の呼び出しから消した入口を、まだ指していた。アプリの問題ではない。外して 2 クラスだけ流し直し、28/28、14/14 で成功した。
-- ブラウザ確認：13.5 のとおり（このあと行う）。
+- ブラウザ確認（12/04 22:05、注文 7）：一括編集で数量を 1 から 3 に増やし（1,330 円から 2,890 円）、3D セキュアは成功。
+  - 変更は受付から約 14 秒で `COMPLETED`。手動確認の理由は空。受付の状態は `COMPLETED`/`APPLICATION_COMPLETED`。
+  - 有効な決済は 15 から 16 に切り替わった。新しい与信は `SUCCEEDED` 2,890 円。元の与信の取消（取引 21）は `SUCCEEDED`、決済 15 は `CANCELLED`。
+  - 新しい与信の PAY.JP の期限（12/11 22:05）を記録した。注文受付と商品の変更のメールは送信済み。
+  - アプリのログにエラーはない。古い完了の処理（`commitObserved`）がなくなったので、完了したあとの余分な PAY.JP の照会もない。
