@@ -417,3 +417,107 @@
 - 同じ DB でほかのテストが残した変更も、時刻を進めると照合の対象になる。それらの決済は読めない扱いにした（156 のテストと同じ）。
 - テスト：変更した 4 クラスがすべて PASS（12/04）。アプリのコードと DB の変更はない。
 - 次は D2（古い再与信の処理を消し、足りないテストを F125 で書く）。
+
+## 13. 154-D2 古い再与信の処理を消す：調査と進め方（2026-12-04）
+
+ブランチ：`feature/154-d2-legacy-reauth`（`27a0c21` から。D1 と Feature156 を含む）。
+
+### 13.1 古い道が使われないことの確認
+
+- 注文変更の行を作るのは、V74（一括編集の金額据え置き。同じトランザクションで適用まで終わる）と V75（一括編集の再与信。必ず一括編集の受付に結び付く）だけ。アプリから行を作る道はない（C-1 で消した）。
+- そのため、一括編集の受付に結び付かない再与信（`f125_reauth_is_owned` が偽）は新しく作られない。開発 DB にもない（12/01 に作り直した）。本番はまだ始まっていない。
+- 一括編集の変更も `COMMIT_PENDING` にはなる。ただし完了は `OrderEditApplicationTransactions` が行い、`complete()` は一括編集の変更では何もしないで戻る。`synchronize`・`reconcile` の `commitObserved` は、一括編集では PAY.JP を 1 回余分に読むだけになっている。
+
+### 13.2 アプリから消すもの（DB は変えない）
+
+| 場所 | 消すもの |
+|---|---|
+| `OrderReauthorizationService` | `advance()`（一括編集でない入口）、`owner==null` の分岐、`commitObserved`（`synchronize`・`reconcile` は今の状態をそのまま返す） |
+| `OrderReauthorizationTransactions` | `prepare()`・`decide()`（一括編集でない入口）、`issueBrowserConfirmation`、`complete()`／`completeInternal`（古い変更の適用。履歴・在庫の確定・決済の切替）、`prepareLocked` の `LEGACY_REQUEST_REVIEW`、`expired()` の `grace_until` の分岐、`finalizeAtDeadline` の「元に戻せる」（`!owned`）の分岐、`lock()` の一括編集でない場合の受付の確認 |
+| 呼び出し側のテスト | `issueBrowserConfirmation` が一括編集で偽を返すことを確かめる 2 か所（`OrderEditReauthorizationIntegrationTest`・`OrderEditCardPostgresTest`）は、メソッドと一緒に消す |
+
+- `browser_confirmation_issued_at` の列は残す。一括編集のカードの画面を一度だけ開く印として、`issueOrderEditBrowser` が書き、2 か所が読む（12/04 のブラウザ確認で、注文 7 に値が入ることを確かめた。13.2 を書いたときの「常に空」は誤り）。
+- 一括編集でない変更が万一あった場合は、`requireOwner` などで例外になり、何も書かずに止まる。
+
+### 13.3 消すテスト
+
+| クラス | テスト数 | 一括編集での対応 |
+|---|---|---|
+| `OrderReauthorizationPostgresTest`（版 107） | 21 | 11.2 の表。足りない分は 13.4 で書く |
+| `OrderChangeFinalDecisionPostgresTest`（版 107） | 7 | D1 の `OrderEditDeadlinePostgresTest`（6 件）。「据え置きのまま 14:05 に元に戻す」の 1 件は、一括編集では起きない（13.1） |
+| `OrderChangeStartDeadlinePostgresTest`（版 107） | 7 | 13.4 の G9 で書き直す。`issueBrowserConfirmation` の 2 件は消すだけ |
+| `WarehouseExportLegacyChangePostgresTest`（版 107） | 1 | 13.4 の G10 で書き直す |
+
+- `LegacyOrderIncreaseFixture` は `LegacyIncreaseClosedPostgresTest`（古い行を DB が拒むことの確認、残す）が使うので残す。
+- **D1 でやり残したこと**：11.7 では、送信の締め切りのテスト（`OrderChangeStartDeadlinePostgresTest`）の書き直しと `OrderChangeFinalDecisionPostgresTest` を消すことを D1 に入れていたが、D1 では行わなかった。D2 で行う。
+
+### 13.4 一括編集で書くテスト
+
+| # | 内容 | 置き場所 |
+|---|---|---|
+| G1 | 元の与信の取消の観測の形：受取額が空・0 なら取消済み、項目がない・取り消せる額が残るなら手動確認 | `OrderEditReauthorizationIntegrationTest` |
+| G2 | 手動確認になった変更は、PAY.JP の GET の結果では自動で再開しない | 同上 |
+| G3 | 元の与信の取消のあとで、新しい与信が見つからない・成立していない → 手動確認（`DECIDED_NEW_AUTH_UNAVAILABLE`） | 同上 |
+| G4 | 新しい与信の印（注文・変更の ID）が違う → 元の与信の取消を決めない | 同上 |
+| G5 | 保留一覧の区分：手動確認と遅延成立（14:05 を過ぎる） | `OrderEditDeadlinePostgresTest` |
+| G6 | 保留一覧の受付の規則と、出荷の門の規則が一致する（古いデータを使わないので移すだけ） | 最新の版のクラスへ |
+| G7 | 新しい与信の PAY.JP の期限を記録する（Feature135） | 既存のテストを確かめ、なければ足す |
+| G8 | 取消の結果が不明（`ABORT_UNKNOWN`）なら GET だけで、送り直さない | 既存（156 の `aLostCancelResult…`）を確かめ、なければ足す |
+| G9 | 送信の締め切り：変更期限を過ぎたら新しい与信を送らない（`CREATE_DEADLINE_PASSED`、締め切りの記録、DB の遅延の確認） | `OrderEditDeadlinePostgresTest`（受付を期限の 10 分前に作るため、時刻を先に進める） |
+| G10 | 一括編集が終わっていない注文を、倉庫への出力で保留する（`ORDER_CHANGE_UNRESOLVED`）。終わったら次の出力で出る | `OrderEditDeadlinePostgresTest` または倉庫のテスト |
+
+### 13.5 確認
+
+- 対象のテストと、全体の回帰テスト（約 3 時間）。
+- ブラウザ：一括編集の再与信（3D セキュアあり、期限内に成功）が完了し、PAY.JP の照会が余分に増えないこと。アプリの再起動と PAY.JP テスト環境への送信がある。
+
+### 13.6 決めてほしいこと
+
+1. 13.2 の範囲で消してよいか。
+2. 13.4 の G1〜G10 を書いてから、13.3 のテストを消す順でよいか。
+3. 見積もり：1.5〜2 日（テストを書くのが 1〜1.5 日、消すのと回帰が 0.5 日）。
+
+### 13.7 結果（2026-12-04）
+
+決めたこと：13.6 の 1・2 はおすすめどおり（13.2 の範囲で消す。G1〜G10 を先に書く）。
+
+**書いたテスト**（`e9fd8f9`）
+
+| # | テスト |
+|---|---|
+| G1 | `oldCancellationObservedShapesConvergeWithoutReposting`（受取額 0/空 × 取り消せる額 0/全額）、`canceledOldAuthorizationWithoutAReceivedAmountIsReviewedAndNeverReposted` |
+| G2 | `manualReviewIsNotReopenedByLaterProviderEvidence` |
+| G3 | `lostNewAuthorizationAfterTheOldCancelHoldsTheOrderForReview`（完了しない・元の決済は取消済み・合計は変えない・保留して出荷を止める） |
+| G4 | `mismatchedNewFlowMetadataNeverReachesTheOldCancel` |
+| G5 | `holdListMarksManualReviewAndLateAdoptionAndStalledItems` |
+| G6 | `holdListAdmissionRuleMatchesTheShippingGateForEveryStateShape` |
+| G7 | `reauthorizationRecordsTheProviderExpiryOfTheNewPayment` |
+| G8 | 既存の 156 の `aLostCancelResultIsObservedLaterAndParkedForTheClosure` で足りている（GET だけで送り直さない） |
+| G9 | `aPreparedCreateIsNeverSentAfterTheDeadline`、`aStartCommittedAtOrAfterTheDeadlineIsRejected`、`anAdmissionAcceptedJustBeforeTheDeadlineIsNotStartedAfterIt`、`deadlineClosuresRequireAPassedDeadline` |
+| G10 | `theWarehouseExportHoldsAnOrderWhoseEditIsUnfinished` |
+
+G1〜G4・G6・G7 は `OrderEditReauthorizationIntegrationTest`、G5・G9・G10 は `OrderEditDeadlinePostgresTest`。
+
+**消したもの**
+
+- 13.2 の表のとおり。`OrderReauthorizationTransactions` は 652 行から 522 行になった。
+- 13.3 の 4 クラス（36 件）を消した。
+
+**13.2 から変えたところ**
+
+- 13.2 に書いた分岐のほかにも、一括編集でない場合だけ通る分岐が `validateBase`・`requireHeld`・`release`・`matchesOldCancellation` にあった。これも消した。金額の候補の計算（`candidateAmount`）も、使う場所がなくなったので消した。
+- `createDeadlinePassed` は、締め切りを記録したあと必ず手動確認にする。`finalizeAtDeadline` は必ず保留にする（「元に戻せる」の分岐がなくなったため）。
+- `lock()` は、一括編集でない変更なら `IllegalStateException` で止まる（何も書かない）。
+- 古い再与信の入口（`prepare()`）を呼んでいたテストの場合分け「reauthorize」は、`OrderEditAdmissionGuardPostgresTest` と `OrderEditAdmissionServicePostgresTest` から外した。一括編集の再与信は受付の中で動くので、受付の門の確認はほかの 4 つの操作で足りる。
+- 使わなくなったコンストラクタの引数（履歴・商品・方針・計算・在庫）を外した。
+
+**テスト**
+
+- 対象の 2 クラス：12/12、33/33 成功。
+- 全体の回帰（388 クラス、5,536 件、約 2.1 時間）：387 クラス成功、1 クラス失敗。
+  - 失敗：`OrderEditAdmissionServicePostgresTest` の場合分け「reauthorize」。テスト用の呼び出しから消した入口を、まだ指していた。アプリの問題ではない。外して 2 クラスだけ流し直し、28/28、14/14 で成功した。
+- ブラウザ確認（12/04 22:05、注文 7）：一括編集で数量を 1 から 3 に増やし（1,330 円から 2,890 円）、3D セキュアは成功。
+  - 変更は受付から約 14 秒で `COMPLETED`。手動確認の理由は空。受付の状態は `COMPLETED`/`APPLICATION_COMPLETED`。
+  - 有効な決済は 15 から 16 に切り替わった。新しい与信は `SUCCEEDED` 2,890 円。元の与信の取消（取引 21）は `SUCCEEDED`、決済 15 は `CANCELLED`。
+  - 新しい与信の PAY.JP の期限（12/11 22:05）を記録した。注文受付と商品の変更のメールは送信済み。
+  - アプリのログにエラーはない。古い完了の処理（`commitObserved`）がなくなったので、完了したあとの余分な PAY.JP の照会もない。

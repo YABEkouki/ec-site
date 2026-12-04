@@ -44,10 +44,11 @@ class OrderEditAdmissionGuardPostgresTest {
         assertThatThrownBy(()->tx(()->{guard().requireNoOrderChange(order(f.order()));return null;}))
             .isInstanceOf(InvalidOrderStatusException.class);
     }
-    @ParameterizedTest @ValueSource(strings={"shipping","cancel","address","reauthorize","capture"})
+    // Feature154-D2: the legacy reauthorization entry ("reauthorize") is removed; an owned one runs inside its admission.
+    @ParameterizedTest @ValueSource(strings={"shipping","cancel","address","capture"})
     void realServiceEntryRejectsAdmissionBeforeItsMutation(String operation) {
         var f=fixture(false);UUID id=record(f);
-        if(Set.of("cancel","reauthorize","capture").contains(operation)) verify(id);
+        if(Set.of("cancel","capture").contains(operation)) verify(id);
         if(operation.equals("address"))tx(()->{jdbc.queryForObject("select f125_admission_hold(?,'TEST_UNPROVEN')",Object.class,id);return null;});
         if(operation.equals("capture"))tx(()->{
             jdbc.queryForObject("select f125_admission_lock(?)",Object.class,id);
@@ -83,8 +84,6 @@ class OrderEditAdmissionGuardPostgresTest {
                 shipping.start(f.order(),"test",o.getContentRevision());}
             case "cancel"->create(PaymentService.class,dependencies).startCancellation(o,null);
             case "address"->create(OrderService.class,dependencies).changeShippingAddressForUser(f.order(),f.customer(),"test",null);
-            case "reauthorize"->{dependencies.put(org.springframework.jdbc.core.JdbcTemplate.class,jdbc);
-                create(com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.class,dependencies).prepare(f.order(),UUID.randomUUID());}
             case "capture"->create(CaptureShipmentOperations.class,dependencies).start(f.order(),1L,"test-admin",null);
             default->throw new IllegalArgumentException(operation);
         }

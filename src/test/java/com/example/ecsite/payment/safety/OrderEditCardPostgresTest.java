@@ -113,8 +113,8 @@ class OrderEditCardPostgresTest {
         }
         actor();assertThat(browser.result(f.order(),receipt).autoStartCardAllowed()).isFalse();
     }
-    @Test void firstCardIssueIsOwnedOneTimeAndLegacyEntryStillRejects(){
-        assertThat(transactions.issueBrowserConfirmation(f.order(),operation,observation(flow,"requires_payment_method",amount,Map.of()))).isFalse();
+    // Feature154-D2: the legacy browser confirmation entry is removed, so only the owned one-time issue remains.
+    @Test void firstCardIssueIsOwnedAndOneTime(){
         var card=cards.start(f.order(),f.customer(),receipt);assertThat(card).isPresent();assertThat(card.get().toString()).doesNotContain("secret_for_widget_only");
         assertThat(card.get().returnUrl()).endsWith("/orders/"+f.order()+"/edit/"+receipt+"/payment/return");
         assertThat(cards.start(f.order(),f.customer(),receipt)).isEmpty();verify(gateway,times(1)).retrieveAuthorization(flow);
