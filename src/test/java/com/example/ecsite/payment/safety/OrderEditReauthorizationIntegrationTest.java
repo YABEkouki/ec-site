@@ -261,7 +261,6 @@ class OrderEditReauthorizationIntegrationTest {
         var applications=new OrderEditApplicationTransactions(db.source,CONNECTION);var prepared=applications.prepare(owner);
         UUID op=applications.initializeReauthorization(prepared,MockOrderAuthorizationTransport.observe(prepared.expected()));
         var view=financeTransactions.prepareForOrderEdit(f.order(),op,owner);assertThat(view.createRequest()).isNotNull();
-        assertThat(financeTransactions.issueBrowserConfirmation(f.order(),op,null)).isFalse();
         assertThat(controls.resolve(new OrderEditExecution.Resolution(id,UUID.randomUUID(),owner.attemptId(),owner.token(),owner.controlVersion(),OrderEditExecution.Disposition.UNKNOWN,"TEST_OWNER_RETIRED")).outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
         assertThatThrownBy(()->financeTransactions.prepareForOrderEdit(f.order(),op,owner)).isInstanceOf(RuntimeException.class);
         assertThatThrownBy(()->new OrderChangeRequestSender(requestStore,gateway,manager).send(view.createRequest(),owner)).isInstanceOf(RuntimeException.class);

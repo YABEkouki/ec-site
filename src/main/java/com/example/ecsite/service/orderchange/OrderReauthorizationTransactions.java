@@ -32,16 +32,11 @@ public class OrderReauthorizationTransactions {
     private final OrderRepository orders;
     private final PaymentRepository payments;
     private final PaymentTransactionRepository transactions;
-    private final OrderContentChangeHistoryRepository histories;
-    private final ProductRepository products;
     private final OrderChangeStore changes;
     private final OrderChangeFinancialRequestStore requests;
     private final JdbcTemplate jdbc;
     private final EntityManager em;
     private final OrderWriteContext context;
-    private final OrderModificationPolicy policy;
-    private final OrderAmountCalculator calculator;
-    private final InventoryService inventory;
     private final CaptureConnectionProperties connection;
     private final PayJpProperties provider;
     private com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore expiries;
@@ -52,13 +47,11 @@ public class OrderReauthorizationTransactions {
         if(expiries!=null&&observed!=null&&observed.expiredAt()!=null)expiries.recordProvider(next.getId(),observed.expiredAt().toInstant());
     }
     public OrderReauthorizationTransactions(OrderRepository orders,PaymentRepository payments,PaymentTransactionRepository transactions,
-            OrderContentChangeHistoryRepository histories,ProductRepository products,OrderChangeStore changes,
-            OrderChangeFinancialRequestStore requests,JdbcTemplate jdbc,EntityManager em,OrderWriteContext context,
-            OrderModificationPolicy policy,OrderAmountCalculator calculator,InventoryService inventory,
+            OrderChangeStore changes,OrderChangeFinancialRequestStore requests,JdbcTemplate jdbc,EntityManager em,OrderWriteContext context,
             CaptureConnectionProperties connection,PayJpProperties provider){
-        this.orders=orders;this.payments=payments;this.transactions=transactions;this.histories=histories;this.products=products;
-        this.changes=changes;this.requests=requests;this.jdbc=jdbc;this.em=em;this.context=context;this.policy=policy;
-        this.calculator=calculator;this.inventory=inventory;this.connection=connection;this.provider=provider;
+        this.orders=orders;this.payments=payments;this.transactions=transactions;
+        this.changes=changes;this.requests=requests;this.jdbc=jdbc;this.em=em;this.context=context;
+        this.connection=connection;this.provider=provider;
     }
     /** Exact saved target for the existing one-time browser confirmation marker; contains no SDK secret. */
     public record BrowserTarget(UUID admission,UUID operation,long order,long customer,long payment,long authorization,
@@ -122,36 +115,14 @@ public class OrderReauthorizationTransactions {
     }
     private static boolean freshBrowserObservation(long started){long elapsed=System.nanoTime()-started;return elapsed>=0&&elapsed<5_000_000_000L;}
     /** One durable first-confirm screen. Not a provider POST permit and never contains a secret. */
-    public boolean issueBrowserConfirmation(long orderId,UUID operationId,PayJpPaymentFlowObservation observed){
-        if(bridge().isOwned(orderId,operationId))return false;
-        var data=lock(orderId,operationId);var op=data.operation();
-        if(!"AUTHORIZING".equals(op.get("state")) || op.get("switch_decided_at")!=null
-                || abortRequested(data) || op.get("new_payment_id")==null || op.get("browser_confirmation_issued_at")!=null || expired(data)
-                || pastChangeDeadline(data))return false;
-        var next=payment(data,number(op,"new_payment_id"));
-        var auth=transaction(data,PaymentTransactionPurpose.ORDER_CHANGE_AUTHORIZATION);
-        if(!matchesFlow(data,next,observed,true) || !"requires_payment_method".equals(observed.status())
-                || auth.getStatus()!=PaymentTransactionStatus.PENDING || !validAuthorization(data,auth,next))return false;
-        return jdbc.update("""
-            update order_change_operations set browser_confirmation_issued_at=?,version=version+1,updated_at=?
-            where id=? and version=? and browser_confirmation_issued_at is null
-              and state='AUTHORIZING' and switch_decided_at is null
-              and grace_until>timezone('Asia/Tokyo',clock_timestamp())
-            """,now(),now(),operationId,op.get("version"))==1;
-    }
-    public View prepare(long orderId,UUID operationId){
-        if(bridge().isOwned(orderId,operationId))throw new IllegalStateException("Order edit ownership required");
-        return prepareLocked(orderId,operationId);
-    }
     public View prepareForOrderEdit(long orderId,UUID operationId,com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner){
         bridge().canonicalLock(orderId,operationId);
         bridge().requireOwner(orderId,operationId,owner);
         return prepareLocked(orderId,operationId);
     }
     private View prepareLocked(long orderId,UUID operationId){
-        var data=lock(orderId,operationId,true);var op=data.operation();
+        var data=lock(orderId,operationId);var op=data.operation();
         if(progressBlocked(data)||!"RESERVED".equals(op.get("state")))return view(data);
-        if(op.get("new_payment_id")!=null)return review(data,"LEGACY_REQUEST_REVIEW");
         validateBase(data);requireHeld(data);
         if(expired(data)){release(data);return view(data);}
         // Feature128: no new reauthorization may start at or after the change deadline (not grace_until).
@@ -171,8 +142,7 @@ public class OrderReauthorizationTransactions {
     public View describe(long orderId,UUID operationId){return view(lock(orderId,operationId));}
     /** A READY owned cancellation needs a fresh worker owner, not result application from an uncanceled old Flow. */
     public boolean hasUnstartedOrderEditOldCancellation(long orderId,UUID operationId){
-        var data=lock(orderId,operationId);
-        if(!owned(data))return false;
+        lock(orderId,operationId);
         return Boolean.TRUE.equals(jdbc.queryForObject("""
             select exists(select 1 from order_change_financial_requests r
                 join order_change_request_dispatches d on d.request_id=r.id
@@ -209,8 +179,8 @@ public class OrderReauthorizationTransactions {
         return view(data);
     }
     /** CREATE was prepared before the deadline but its single dispatch permit was never consumed; V82 makes that
-     * permanent. The change is closed as not adopted with no provider call. Owned order edits keep their own
-     * failure-closure flow, so they stop for review with the same durable closure evidence. */
+     * permanent. Nothing is sent; the order edit stops for review with the durable closure evidence and keeps its own
+     * failure-closure flow. */
     public View createDeadlinePassed(long orderId,UUID operationId){
         var data=lock(orderId,operationId);var op=data.operation();var view=view(data);
         if(progressBlocked(data)||op.get("switch_decided_at")!=null||view.newFlow()!=null||view.createRequest()==null
@@ -219,12 +189,7 @@ public class OrderReauthorizationTransactions {
         if(!List.of("READY").equals(jdbc.queryForList("select state from order_change_request_dispatches where request_id=?",String.class,view.createRequest())))
             return review(data,"CREATE_DISPATCH_BLOCKED");
         recordDeadlineClosure(data,"CREATE_NOT_STARTED");
-        if(owned(data))return review(data,"CREATE_DEADLINE_PASSED");
-        var next=payment(data,number(op,"new_payment_id"));var auth=transaction(data,PaymentTransactionPurpose.ORDER_CHANGE_AUTHORIZATION);
-        if(next.getStatus()!=PaymentStatus.PENDING||next.getProviderPaymentId()!=null||auth.getStatus()!=PaymentTransactionStatus.PENDING
-                ||!validAuthorization(data,auth,next))return review(data,"CREATE_DEADLINE_STATE_CONFLICT");
-        auth.markFailed(null,"NOT_SENT_AFTER_DEADLINE","Order change deadline passed before the authorization request started",now());
-        next.markFailed(now());release(data);return view(data);
+        return review(data,"CREATE_DEADLINE_PASSED");
     }
     /** Feature128 A-2 constants; V83 fixes the same values in the database guards. */
     public static final int SWITCH_CUTOFF_MINUTES=4,FINAL_DECISION_MINUTES=5;
@@ -263,10 +228,9 @@ public class OrderReauthorizationTransactions {
         var deadline=data.order().getChangeDeadlineAt();
         if(deadline==null||now().isBefore(deadline.plusMinutes(FINAL_DECISION_MINUTES)))return FinalDecisionResult.NOT_DUE;
         boolean switched=op.get("switch_decided_at")!=null;
-        boolean releasable=!switched&&"RESERVED".equals(state)&&!abortRequested(data)&&op.get("new_payment_id")==null
-            &&!owned(data)&&!changes.financialStarted(id);
-        String outcome=switched?"LATE_ADOPTION":"NOT_ADOPTED",disposition=releasable?"ORIGINAL":"HOLD";
-        String reason=switched?"SWITCH_INCOMPLETE":unwound?"UNWOUND_BEFORE_DECISION":releasable?"NO_REAUTHORIZATION_STARTED":switch(state){
+        // An order edit never returns to the original content at 14:05: its shipping stays held until it is closed.
+        String outcome=switched?"LATE_ADOPTION":"NOT_ADOPTED",disposition="HOLD";
+        String reason=switched?"SWITCH_INCOMPLETE":unwound?"UNWOUND_BEFORE_DECISION":switch(state){
             case "RESERVED"->"RESERVATION_UNRELEASED";
             case "AUTHORIZING","REQUIRES_ACTION"->"AUTHORIZATION_INCOMPLETE";
             case "AUTHORIZED"->"SWITCH_NOT_DECIDED";
@@ -277,7 +241,6 @@ public class OrderReauthorizationTransactions {
               operation_state,operation_version,switch_decided_at,decided_at)
             values(?,?,?,?,?,?,?,?,?,?,timezone('Asia/Tokyo',clock_timestamp()))
             """,id,orderId,outcome,disposition,reason,deadline,deadline.plusMinutes(FINAL_DECISION_MINUTES),state,op.get("version"),op.get("switch_decided_at"));
-        if(releasable){recordDeadlineClosure(data,"BEFORE_CREATE_REQUEST");release(data);}
         return FinalDecisionResult.DECIDED;
     }
     public View failed(long orderId,UUID operationId,boolean create,PaymentGatewayErrorCategory category){
@@ -357,10 +320,6 @@ public class OrderReauthorizationTransactions {
         }else return review(data,"UNCONFIRMED_AUTH_STATE");
         return view(data);
     }
-    public View decide(long orderId,UUID operationId,PayJpPaymentFlowObservation newObservation,PayJpPaymentFlowObservation oldObservation){
-        if(bridge().isOwned(orderId,operationId))throw new IllegalStateException("Order edit ownership required");
-        return decideLocked(orderId,operationId,newObservation,oldObservation);
-    }
     public View decideForOrderEdit(long orderId,UUID operationId,PayJpPaymentFlowObservation newObservation,PayJpPaymentFlowObservation oldObservation,com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner){
         bridge().canonicalLock(orderId,operationId);
         bridge().requireOwner(orderId,operationId,owner);
@@ -402,7 +361,7 @@ public class OrderReauthorizationTransactions {
         var op=data.operation();var target=payment(data,number(op,abort?"new_payment_id":"old_payment_id"));
         if(abort&&op.get("switch_decided_at")!=null)return review(data,"ABORT_AFTER_DECISION");
         if(!abort&&op.get("switch_decided_at")==null)return review(data,"CANCEL_WITHOUT_DECISION");
-        if(!abort&&owned(data)&&Boolean.TRUE.equals(jdbc.queryForObject("""
+        if(!abort&&Boolean.TRUE.equals(jdbc.queryForObject("""
             select exists(select 1 from order_change_financial_requests r
                 join order_change_request_dispatches d on d.request_id=r.id
                 where r.operation_id=? and r.order_id=? and r.request_kind='OLD_CANCEL' and d.state='READY')
@@ -426,52 +385,12 @@ public class OrderReauthorizationTransactions {
         if(abort)release(data);else state(data,"COMMIT_PENDING",null);
         return view(data);
     }
-    public View complete(long orderId,UUID operationId,PayJpPaymentFlowObservation observed){
-        return completeInternal(orderId,operationId,observed,false);
-    }
-    private View completeInternal(long orderId,UUID operationId,PayJpPaymentFlowObservation observed,boolean explicitRecovery){
-        var data=lock(orderId,operationId);if(progressBlocked(data))return view(data);var op=data.operation();
-        if(!"COMMIT_PENDING".equals(op.get("state"))||op.get("switch_decided_at")==null)throw new IllegalStateException("Old cancellation has not been confirmed");
-        if(bridge().isOwned(orderId,operationId))return view(data);
-        // Dedicated recovery must finish together with its audit, never through an automatic result route.
-        if(!explicitRecovery&&Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from order_change_recovery_audits where operation_id=? and applied_version is not null)",Boolean.class,operationId)))return view(data);
-        validateBase(data);requireHeld(data);requireNoPending(data,null);
-        var next=payment(data,number(op,"new_payment_id"));var old=payment(data,number(op,"old_payment_id"));
-        if(old.getStatus()!=PaymentStatus.CANCELLED||transaction(data,PaymentTransactionPurpose.ORDER_CHANGE_OLD_AUTH_CANCEL).getStatus()!=PaymentTransactionStatus.SUCCEEDED
-                ||!Objects.equals(transaction(data,PaymentTransactionPurpose.ORDER_CHANGE_OLD_AUTH_CANCEL).getProviderTransactionId(),old.getProviderPaymentId())
-                ||next.getStatus()!=PaymentStatus.AUTHORIZED||!validAuthorization(data,transaction(data,PaymentTransactionPurpose.ORDER_CHANGE_AUTHORIZATION),next)
-                ||transaction(data,PaymentTransactionPurpose.ORDER_CHANGE_AUTHORIZATION).getStatus()!=PaymentTransactionStatus.SUCCEEDED
-                ||!matchesFlow(data,next,observed,true)||!authorized(observed,next.getAmount()))return review(data,"COMMIT_AUTHORIZATION_UNAVAILABLE");
-        var order=data.order();var before=OrderAmountSnapshot.from(order);var beforeShipping=OrderChargeSnapshot.from(order.getCharges().getFirst());
-        var amount=candidateAmount(data);
-        var history=new OrderContentChangeHistory(order,OrderContentChangeSource.CUSTOMER,"数量増加・再与信",OrderContentChangeHistoryActorType.USER,
-            order.getUserId(),jdbc.queryForObject("select username from users where id=?",String.class,order.getUserId()),before.itemSubtotal(),amount.itemSubtotal(),
-            before.chargeTotal(),amount.chargeTotal(),before.taxAmount(),amount.taxAmount(),before.totalAmount(),amount.totalAmount(),now());
-        for(var item:order.getItems()){
-            var change=data.items().stream().filter(r->number(r,"order_item_id")==item.getId()).findFirst();
-            if(change.isEmpty())continue;
-            int oldQuantity=item.getQuantity(),oldSubtotal=item.getSubtotal();item.setQuantity(integer(change.get(),"after_quantity"));
-            history.addItem(OrderContentChangeItem.updated(item.getId(),item.getProductId(),item.getProductName(),item.getPrice(),oldQuantity,item.getQuantity(),oldSubtotal,item.getSubtotal(),
-                item.getTaxCategoryId(),item.getTaxCategoryCode(),item.getTaxCategoryName(),item.getTaxRate()));
-        }
-        var shipping=order.getCharges().getFirst();shipping.updateAmount(amount.charges().getFirst().amount());
-        if(beforeShipping.amount()!=shipping.getAmount())history.addCharge(OrderContentChangeCharge.updated(shipping.getId(),shipping.getChargeType(),beforeShipping.name(),shipping.getName(),
-            beforeShipping.amount(),shipping.getAmount(),beforeShipping.taxCategoryId(),shipping.getTaxCategoryId(),beforeShipping.taxCategoryCode(),shipping.getTaxCategoryCode(),
-            beforeShipping.taxCategoryName(),shipping.getTaxCategoryName(),beforeShipping.taxRate(),shipping.getTaxRate(),beforeShipping.displayOrder(),shipping.getDisplayOrder()));
-        order.applyAmount(amount);order.incrementContentRevision();order.switchActivePaymentAfterOrderChange(old.getId(),next);
-        var saved=histories.saveAndFlush(history);
-        int consumed=jdbc.update("update inventory_reservations set state='CONSUMED',consumed_at=? where operation_id=? and state='HELD'",now(),operationId);
-        if(consumed!=data.items().size())throw new IllegalStateException("Reservation consumption conflict");
-        jdbc.update("update order_change_operations set content_change_history_id=? where id=?",saved.getId(),operationId);
-        state(data,"COMPLETED",null);return view(data);
-    }
-    private Locked lock(long orderId,UUID operationId){return lock(orderId,operationId,false);}
-    private Locked lock(long orderId,UUID operationId,boolean starting){
+    /** Feature154-D2: every reauthorization belongs to an order edit (Feature125); the legacy route is gone. */
+    private Locked lock(long orderId,UUID operationId){
         context.requireCleanWritableReadCommitted();
-        boolean orderEdit=bridge().isOwned(orderId,operationId);
-        if(orderEdit)bridge().canonicalLock(orderId,operationId);
+        if(!bridge().isOwned(orderId,operationId))throw new IllegalStateException("Not an order edit reauthorization");
+        bridge().canonicalLock(orderId,operationId);
         var order=orders.findByIdForUpdate(orderId).orElseThrow();context.refreshWritableOrder(order);
-        if(starting&&!orderEdit)new com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard(jdbc).requireClear(orderId);
         changes.operation(orderId,operationId).orElseThrow();
         var operation=jdbc.queryForMap("select * from order_change_operations where id=? and order_id=?",operationId,orderId);
         var all=payments.findByOrderIdForUpdate(orderId);all.forEach(em::refresh);
@@ -479,61 +398,13 @@ public class OrderReauthorizationTransactions {
         var items=jdbc.queryForList("select * from order_change_items where operation_id=? order by order_item_id",operationId);
         return new Locked(order,operation,all,history,items);
     }
-    private void validateBase(Locked data){
-        if(owned(data)){bridge().validateBase(data.order().getId(),(UUID)data.operation().get("id"));return;}
-        var order=data.order();var op=data.operation();
-        if(order.getStatus()!=OrderStatus.ORDERED||order.getContentRevision()!=integer(op,"base_content_revision")||order.getTotalAmount()!=integer(op,"before_amount")
-                ||!Objects.equals(order.getActivePaymentId(),number(op,"old_payment_id"))||order.getShipmentCapturePaymentId()!=null
-                ||order.getShippingPreparationStartedAt()!=null||order.getShippingPreparationStartedByAccountId()!=null||order.getShippingPreparationStartedByUsername()!=null
-                ||order.getUserId()!=number(op,"customer_id")||order.getChangeDeadlineAt()==null
-                ||!order.getChangeDeadlineAt().equals(op.get("deadline_at") instanceof java.sql.Timestamp t?t.toLocalDateTime():op.get("deadline_at")))
-            throw new IllegalStateException("Original order changed");
-        if(op.get("base_order_fingerprint")!=null&&!op.get("base_order_fingerprint").equals(baseFingerprint(order)))throw new IllegalStateException("Original order fingerprint mismatch");
-        if(data.items().isEmpty())throw new IllegalStateException("Candidate items missing");
-        for(var row:data.items()){
-            var item=order.getItems().stream().filter(i->i.getId()==number(row,"order_item_id")).findFirst().orElseThrow();
-            if(item.getProductId()!=number(row,"product_id")||item.getQuantity()!=integer(row,"before_quantity")||item.getPrice()!=integer(row,"unit_price")
-                    ||item.getSubtotal()!=integer(row,"before_subtotal")||item.getTaxCategoryId()!=number(row,"tax_category_id")
-                    ||!item.getTaxCategoryCode().equals(row.get("tax_category_code"))||!item.getTaxCategoryName().equals(row.get("tax_category_name"))
-                    ||item.getTaxRate().compareTo((java.math.BigDecimal)row.get("tax_rate"))!=0)throw new IllegalStateException("Candidate original item changed");
-        }
-        candidateAmount(data);
-    }
-    private OrderAmount candidateAmount(Locked data){
-        if(owned(data))return bridge().candidateAmount(data.order().getId(),(UUID)data.operation().get("id"));
-        var pricing=new OrderPricingContext();
-        for(var item:data.order().getItems()){
-            int quantity=data.items().stream().filter(r->number(r,"order_item_id")==item.getId()).findFirst().map(r->integer(r,"after_quantity")).orElse(item.getQuantity());
-            Math.multiplyExact(item.getPrice(),quantity);
-            pricing.addItem(item.getPrice(),quantity,item.getTaxCategoryId(),item.getTaxCategoryCode(),item.getTaxCategoryName(),item.getTaxRate());
-        }
-        if(data.order().getCharges().size()!=1||data.order().getCharges().getFirst().getChargeType()!=OrderChargeType.SHIPPING)throw new IllegalStateException("Unsupported charges");
-        var amount=calculator.calculate(pricing,ChargeTaxSnapshot.from(data.order().getCharges().getFirst()));var op=data.operation();var shipping=amount.charges().getFirst();
-        if(amount.totalAmount()!=integer(op,"after_amount")||amount.itemSubtotal()!=integer(op,"item_subtotal")||amount.chargeTotal()!=integer(op,"charge_total")
-                ||amount.taxAmount()!=integer(op,"tax_amount")||shipping.amount()!=integer(op,"shipping_amount")||!shipping.name().equals(op.get("shipping_name"))
-                ||shipping.taxCategoryId()!=number(op,"shipping_tax_category_id")||!shipping.taxCategoryCode().equals(op.get("shipping_tax_category_code"))
-                ||!shipping.taxCategoryName().equals(op.get("shipping_tax_category_name"))||shipping.taxRate().compareTo((java.math.BigDecimal)op.get("shipping_tax_rate"))!=0
-                ||shipping.displayOrder()!=integer(op,"shipping_display_order"))throw new IllegalStateException("Frozen candidate amount changed");
-        return amount;
-    }
-    private void requireHeld(Locked data){
-        if(owned(data)){bridge().requireHeld(data.order().getId(),(UUID)data.operation().get("id"));return;}
-        var reservations=changes.reservations((UUID)data.operation().get("id"));
-        if(reservations.size()!=data.items().size()||reservations.stream().anyMatch(r->!"HELD".equals(r.state())||data.items().stream().noneMatch(
-                i->number(i,"order_item_id")==r.itemId()&&number(i,"product_id")==r.productId()&&integer(i,"increase_quantity")==r.quantity())))
-            throw new IllegalStateException("Held reservation proof missing");
-    }
+    private void validateBase(Locked data){bridge().validateBase(data.order().getId(),(UUID)data.operation().get("id"));}
+    private void requireHeld(Locked data){bridge().requireHeld(data.order().getId(),(UUID)data.operation().get("id"));}
     private void release(Locked data){
         if(abortRequested(data)||data.operation().get("switch_decided_at")!=null)throw new IllegalStateException("Operation cannot release reservations");
-        if(owned(data)){
-            // JDBC release proof must see the definitive financial result written by JPA.
-            em.flush();
-            bridge().release(data.order().getId(),(UUID)data.operation().get("id"));state(data,"ABORTED",null);return;
-        }
-        requireHeld(data);var id=(UUID)data.operation().get("id");var held=changes.reservations(id);
-        for(long product:held.stream().map(OrderChangeStore.Reservation::productId).distinct().sorted().toList())em.refresh(products.findByIdForUpdateIncludingInactive(product).orElseThrow());
-        for(var reservation:held){long movement=inventory.releaseForOrderChange(reservation.productId(),reservation.quantity(),data.order().getId(),id,reservation.itemId());changes.released(id,reservation.itemId(),movement,now());}
-        state(data,"ABORTED",null);
+        // JDBC release proof must see the definitive financial result written by JPA.
+        em.flush();
+        bridge().release(data.order().getId(),(UUID)data.operation().get("id"));state(data,"ABORTED",null);
     }
     private boolean validAuthorization(Locked data,PaymentTransaction auth,Payment next){
         return auth.getPayment().getId().equals(next.getId())&&auth.getAmount()==integer(data.operation(),"after_amount")
@@ -555,7 +426,7 @@ public class OrderReauthorizationTransactions {
         validateBase(data);
         if(old.getId()!=number(op,"old_payment_id")||!Objects.equals(old.getOrder().getId(),data.order().getId())
                 ||old.getProvider()!=PaymentProvider.PAYJP||old.getPaymentMethod()!=PaymentMethod.CARD
-                ||old.getAmount()!=integer(op,owned(data)?"old_authorized_amount":"before_amount")||observed.oldCancellationEvidence()==null
+                ||old.getAmount()!=integer(op,"old_authorized_amount")||observed.oldCancellationEvidence()==null
                 ||!observed.oldCancellationEvidence().matches(old.getProviderPaymentId(),old.getAmount(),identity))return false;
         var cancel=transaction(data,PaymentTransactionPurpose.ORDER_CHANGE_OLD_AUTH_CANCEL);
         var requestId=view(data).oldCancelRequest();if(requestId==null)return false;
@@ -609,8 +480,7 @@ public class OrderReauthorizationTransactions {
     }
     private boolean terminal(Locked data){return List.of("COMPLETED","ABORTED","MANUAL_REVIEW").contains(data.operation().get("state"));}
     private com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge bridge(){return new com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge(jdbc);}
-    private boolean owned(Locked data){return bridge().isOwned(data.order().getId(),(UUID)data.operation().get("id"));}
-    private boolean expired(Locked data){if(owned(data))return bridge().expired(data.order().getId(),(UUID)data.operation().get("id"));var grace=(java.sql.Timestamp)data.operation().get("grace_until");return policy.canExpireChange(grace.toLocalDateTime(),null,now());}
+    private boolean expired(Locked data){return bridge().expired(data.order().getId(),(UUID)data.operation().get("id"));}
     private LocalDateTime now(){return orders.findCurrentTimeInTokyo();}
     private boolean finalDecided(UUID operationId){
         return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from order_change_final_decisions where operation_id=?)",Boolean.class,operationId));

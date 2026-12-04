@@ -476,3 +476,44 @@
 1. 13.2 の範囲で消してよいか。
 2. 13.4 の G1〜G10 を書いてから、13.3 のテストを消す順でよいか。
 3. 見積もり：1.5〜2 日（テストを書くのが 1〜1.5 日、消すのと回帰が 0.5 日）。
+
+### 13.7 結果（2026-12-04）
+
+決めたこと：13.6 の 1・2 はおすすめどおり（13.2 の範囲で消す。G1〜G10 を先に書く）。
+
+**書いたテスト**（`e9fd8f9`）
+
+| # | テスト |
+|---|---|
+| G1 | `oldCancellationObservedShapesConvergeWithoutReposting`（受取額 0/空 × 取り消せる額 0/全額）、`canceledOldAuthorizationWithoutAReceivedAmountIsReviewedAndNeverReposted` |
+| G2 | `manualReviewIsNotReopenedByLaterProviderEvidence` |
+| G3 | `lostNewAuthorizationAfterTheOldCancelHoldsTheOrderForReview`（完了しない・元の決済は取消済み・合計は変えない・保留して出荷を止める） |
+| G4 | `mismatchedNewFlowMetadataNeverReachesTheOldCancel` |
+| G5 | `holdListMarksManualReviewAndLateAdoptionAndStalledItems` |
+| G6 | `holdListAdmissionRuleMatchesTheShippingGateForEveryStateShape` |
+| G7 | `reauthorizationRecordsTheProviderExpiryOfTheNewPayment` |
+| G8 | 既存の 156 の `aLostCancelResultIsObservedLaterAndParkedForTheClosure` で足りている（GET だけで送り直さない） |
+| G9 | `aPreparedCreateIsNeverSentAfterTheDeadline`、`aStartCommittedAtOrAfterTheDeadlineIsRejected`、`anAdmissionAcceptedJustBeforeTheDeadlineIsNotStartedAfterIt`、`deadlineClosuresRequireAPassedDeadline` |
+| G10 | `theWarehouseExportHoldsAnOrderWhoseEditIsUnfinished` |
+
+G1〜G4・G6・G7 は `OrderEditReauthorizationIntegrationTest`、G5・G9・G10 は `OrderEditDeadlinePostgresTest`。
+
+**消したもの**
+
+- 13.2 の表のとおり。`OrderReauthorizationTransactions` は 652 行から 522 行になった。
+- 13.3 の 4 クラス（36 件）を消した。
+
+**13.2 から変えたところ**
+
+- 13.2 に書いた分岐のほかにも、一括編集でない場合だけ通る分岐が `validateBase`・`requireHeld`・`release`・`matchesOldCancellation` にあった。これも消した。金額の候補の計算（`candidateAmount`）も、使う場所がなくなったので消した。
+- `createDeadlinePassed` は、締め切りを記録したあと必ず手動確認にする。`finalizeAtDeadline` は必ず保留にする（「元に戻せる」の分岐がなくなったため）。
+- `lock()` は、一括編集でない変更なら `IllegalStateException` で止まる（何も書かない）。
+- 古い再与信の入口（`prepare()`）を呼んでいたテストの場合分け「reauthorize」は、`OrderEditAdmissionGuardPostgresTest` と `OrderEditAdmissionServicePostgresTest` から外した。一括編集の再与信は受付の中で動くので、受付の門の確認はほかの 4 つの操作で足りる。
+- 使わなくなったコンストラクタの引数（履歴・商品・方針・計算・在庫）を外した。
+
+**テスト**
+
+- 対象の 2 クラス：12/12、33/33 成功。
+- 全体の回帰（388 クラス、5,536 件、約 2.1 時間）：387 クラス成功、1 クラス失敗。
+  - 失敗：`OrderEditAdmissionServicePostgresTest` の場合分け「reauthorize」。テスト用の呼び出しから消した入口を、まだ指していた。アプリの問題ではない。外して 2 クラスだけ流し直し、28/28、14/14 で成功した。
+- ブラウザ確認：13.5 のとおり（このあと行う）。
