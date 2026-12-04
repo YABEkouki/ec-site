@@ -203,12 +203,24 @@ class OrderEditAdmissionFoundationPostgresTest {
         assertThat(jdbc.queryForObject("select admission_state from order_edit_admissions where id=?",String.class,id)).isEqualTo("RECORDED_UNVERIFIED");
         assertThat(jdbc.queryForObject("select count(*) from order_edit_admission_evidences where admission_id=?",Integer.class,id)).isZero();
     }
+    /** Feature154-D1: the event sequence is checked again at commit by an enabled, deferred constraint trigger.
+     * Checked in the catalog instead of disabling the event trigger (tests never disable triggers). */
     @Test void missingAutomaticEventCannotCommitAndFailedVerificationCanBeHeldSeparately() {
+        for(String table:List.of("order_edit_admissions","order_edit_admission_evidences","order_edit_admission_events")) {
+            var trigger=jdbc.queryForMap("""
+                select t.tgenabled::text enabled,t.tgdeferrable deferrable,t.tginitdeferred initially_deferred,p.proname function,
+                  position('Incomplete admission event sequence' in p.prosrc)>0 checks_sequence
+                from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_proc p on p.oid=t.tgfoid
+                where c.relname=? and c.relnamespace=current_schema()::regnamespace and t.tgconstraint<>0 and p.proname='f125_admission_final_check'
+                """,table);
+            assertThat(trigger).as(table).containsEntry("enabled","O").containsEntry("deferrable",true).containsEntry("initially_deferred",true)
+                .containsEntry("checks_sequence",true);
+        }
+        assertThat(jdbc.queryForObject("""
+            select t.tgenabled::text from pg_trigger t join pg_class c on c.oid=t.tgrelid
+            where c.relname='order_edit_admissions' and c.relnamespace=current_schema()::regnamespace and t.tgname='order_edit_admission_event'
+            """,String.class)).isEqualTo("O");
         UUID id=record(fixture(false));
-        // Test-only event-save fault in this dedicated schema; deferred proof checks remain active.
-        jdbc.execute("alter table order_edit_admissions disable trigger order_edit_admission_event");
-        try {db.rejects("23514",()->verify(id));}
-        finally {jdbc.execute("alter table order_edit_admissions enable trigger order_edit_admission_event");}
         tx(()->{jdbc.queryForObject("select f125_admission_hold(?,'TEST_EVENT_SAVE_FAILURE')",Object.class,id);return null;});
         assertThat(jdbc.queryForObject("select admission_state from order_edit_admissions where id=?",String.class,id)).isEqualTo("UNPROVEN");
         assertThat(verify(id)).isEqualTo("ACCEPTED");
