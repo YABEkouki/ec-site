@@ -60,6 +60,14 @@ class OrderEditReauthorizationIntegrationTest {
     boolean foreignFlowsUnreadable;
     /** Feature156-C: a canceled flow read without its amount_received field (evidence the application refuses). */
     boolean canceledReceivedMissing;
+    /** Feature154-D2: the canceled original authorization read as "received,capturable" (NULL, 0, FULL or MISSING). */
+    String oldCanceledShape;
+    /** Feature154-D2: metadata returned for the new authorization instead of this change's order and operation. */
+    Map<String,Object> newFlowMetadata;
+    /** Feature154-D2: PAY.JP's expiry of the new authorization (expired_at), when set. */
+    String newFlowExpiredAt;
+    /** Feature154-D2: the new authorization is canceled at PAY.JP once the original authorization cancel succeeds. */
+    boolean newFlowLostAfterOldCancel;
     final AtomicBoolean oldCancelled=new AtomicBoolean();
     String oldFlow,newFlow;
     UUID operation;
@@ -79,7 +87,7 @@ class OrderEditReauthorizationIntegrationTest {
         OrderPaymentEvidenceFoundationPostgresTest.db=db;OrderPaymentEvidenceFoundationPostgresTest.jdbc=db.jdbc;
         OrderEditApplicationPlanPostgresTest.db=db;
         new OrderEditAdmissionFoundationPostgresTest().runtime(info);
-        reset(gateway);newStatus="requires_capture";oldCancelMode="success";abortMode="success";newFlowObservationFailures=0;foreignFlowsUnreadable=false;canceledReceivedMissing=false;oldCancelled.set(false);operation=null;
+        reset(gateway);newStatus="requires_capture";oldCancelMode="success";abortMode="success";newFlowObservationFailures=0;foreignFlowsUnreadable=false;canceledReceivedMissing=false;oldCanceledShape=null;newFlowMetadata=null;newFlowExpiredAt=null;newFlowLostAfterOldCancel=false;oldCancelled.set(false);operation=null;
     }
     @AfterEach void stopRuntime(){
         if(db!=null)db.jdbc.update("update order_edit_runtime_control set state='STOPPED',generation_id=null,version=version+1 where id=1");
@@ -123,22 +131,39 @@ class OrderEditReauthorizationIntegrationTest {
             }
             assertThat(request.kind()).isEqualTo("OLD_CANCEL");assertThat(request.amount()).isEqualTo(6000);
             if("unknown".equals(oldCancelMode))throw new PaymentGatewayException("lost cancel response");
+            // PAY.JP cancels the original authorization, but the response is lost.
+            if("lost".equals(oldCancelMode)){oldCancelled.set(true);throw new PaymentGatewayException(PaymentGatewayErrorCategory.TRANSPORT_RESULT_UNKNOWN,null,null,true);}
+            if(newFlowLostAfterOldCancel)newStatus="canceled";
             if("failed".equals(oldCancelMode))throw new PaymentGatewayException(PaymentGatewayErrorCategory.OTHER_HTTP_ERROR,400,"rejected",false);
             oldCancelled.set(true);return observation(oldFlow,"canceled",6000,Map.of());
         });
         when(gateway.observeOrderChangeFlow(anyString())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();String flow=call.getArgument(0);
-            if(flow.equals(oldFlow))return observation(flow,oldCancelled.get()?"canceled":"requires_capture",6000,Map.of());
+            if(flow.equals(oldFlow)){
+                if(oldCancelled.get()&&oldCanceledShape!=null){
+                    String[] shape=oldCanceledShape.split(",");var fields=new LinkedHashMap<String,Object>();
+                    fields.put("amount_received",shape[0].equals("NULL")?null:shape[0].equals("MISSING")?MISSING:Integer.valueOf(shape[0]));
+                    fields.put("amount_capturable",shape[1].equals("FULL")?6000:Integer.valueOf(shape[1]));
+                    return observation(flow,"canceled",6000,Map.of(),fields);
+                }
+                return observation(flow,oldCancelled.get()?"canceled":"requires_capture",6000,Map.of());
+            }
             if(foreignFlowsUnreadable&&!flow.equals(newFlow))throw new PaymentGatewayException("foreign flow in a shared test database");
             assertThat(flow).isEqualTo(newFlow);
             if(newFlowObservationFailures>0){
                 if(newFlowObservationFailures!=Integer.MAX_VALUE)newFlowObservationFailures--;
                 throw new PaymentGatewayException("new flow unreadable");
             }
-            return observation(flow,newStatus,afterAmount,Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",operation.toString()));
+            var metadata=newFlowMetadata!=null?newFlowMetadata:Map.<String,Object>of("order_id",Long.toString(f.order()),"order_change_operation_id",operation.toString());
+            var fields=new LinkedHashMap<String,Object>();if(newFlowExpiredAt!=null)fields.put("expired_at",newFlowExpiredAt);
+            return observation(flow,newStatus,afterAmount,metadata,fields);
         });
     }
-    PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata){
+    /** A field value that removes the field from the observed JSON. */
+    static final Object MISSING=new Object();
+    PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata){return observation(flow,status,amount,metadata,Map.of());}
+    /** {@code overrides} replace the generated fields ({@link #MISSING} removes one). */
+    PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata,Map<String,Object> overrides){
         var fields=new LinkedHashMap<String,Object>();fields.put("id",flow);fields.put("status",status);fields.put("amount",amount);
         fields.put("currency","jpy");fields.put("capture_method","manual");fields.put("livemode",false);fields.put("metadata",metadata);
         // PAY.JP returns amount_received=null for a canceled authorization (Feature156, test mode); 0 elsewhere here.
@@ -146,6 +171,7 @@ class OrderEditReauthorizationIntegrationTest {
         if(status.equals("requires_capture"))capturable=amount;else if(status.equals("canceled"))capturable=0;
         fields.put("amount_capturable",capturable);
         if(status.equals("canceled"))fields.put("canceled_at","2026-01-01T00:00:00Z"); // PAY.JP sets it on every canceled flow
+        overrides.forEach((name,value)->{if(value==MISSING)fields.remove(name);else fields.put(name,value);});
         var mapper=tools.jackson.databind.json.JsonMapper.builder().build();var raw=mapper.readTree(mapper.writeValueAsString(fields));
         return mapper.treeToValue(raw,PayJpPaymentFlowObservation.class).withOldCancellationEvidence(OldAuthorizationCancellationEvidence.fromJson(raw,CONNECTION));
     }
@@ -431,6 +457,116 @@ class OrderEditReauthorizationIntegrationTest {
     }
 
     String operationState(UUID op){return db.jdbc.queryForObject("select state from order_change_operations where id=?",String.class,op);}
+
+    // ---- Feature154-D2: owned-change coverage of the removed legacy reauthorization tests ----
+
+    /** G1: a canceled original authorization is accepted with a null or 0 received amount, whatever is still shown as
+     * capturable; the change completes after a lost cancel response with exactly one cancel POST. */
+    @ParameterizedTest @org.junit.jupiter.params.provider.CsvSource({"0,0","NULL,FULL","NULL,0","0,FULL"})
+    void oldCancellationObservedShapesConvergeWithoutReposting(String received,String capturable){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        oldCancelMode="lost";oldCanceledShape=received+","+capturable;
+        var execution=service();execution.execute(id);
+        for(int i=0;i<5&&!"COMPLETED".equals(operationState(operation));i++){waitForRetryWindow(id);execution.reconcile(id);}
+        assertThat(operationState(operation)).isEqualTo("COMPLETED");
+        assertThat(db.jdbc.queryForObject("select status from payments where id=?",String.class,f.payment())).isEqualTo("CANCELLED");
+        assertThat(db.jdbc.queryForObject("select active_payment_id from orders where id=?",Long.class,f.order())).isNotEqualTo(f.payment());
+        assertThat(db.jdbc.queryForObject("select total_amount from orders where id=?",Integer.class,f.order())).isEqualTo(afterAmount);
+        assertThat(db.jdbc.queryForList("select reservation_state from order_edit_inventory_plans where admission_id=? and reserve_quantity>0",String.class,id)).containsOnly("CONSUMED");
+        verify(gateway,times(2)).sendOrderChangeRequest(any()); // CREATE and one OLD_CANCEL
+    }
+    /** G1: without the received-amount field the cancel is not proven: the switch stays decided, nothing is applied
+     * and nothing is sent again. */
+    @Test void canceledOldAuthorizationWithoutAReceivedAmountIsReviewedAndNeverReposted(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        oldCancelMode="lost";oldCanceledShape="MISSING,0";
+        var execution=service();execution.execute(id);
+        for(int i=0;i<3;i++){waitForRetryWindow(id);execution.reconcile(id);}
+        assertThat(operationState(operation)).isEqualTo("MANUAL_REVIEW");
+        assertThat(db.jdbc.queryForObject("select switch_decided_at is not null from order_change_operations where id=?",Boolean.class,operation)).isTrue();
+        assertThat(db.jdbc.queryForObject("select status from payments where id=?",String.class,f.payment())).isEqualTo("AUTHORIZED");
+        assertOriginalContent(f);assertHeld(id);
+        verify(gateway,times(2)).sendOrderChangeRequest(any());
+    }
+    /** G2: an owned change in manual review is not reopened by a later GET, whatever PAY.JP reports. */
+    @Test void manualReviewIsNotReopenedByLaterProviderEvidence(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        newFlowMetadata=Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",UUID.randomUUID().toString());
+        service().execute(id);assertThat(operationState(operation)).isEqualTo("MANUAL_REVIEW");
+        newFlowMetadata=null;clearInvocations(gateway);
+        assertThat(finance.reconcile(f.order(),operation).state()).isEqualTo("MANUAL_REVIEW");
+        var proper=observation(newFlow,"requires_capture",afterAmount,Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",operation.toString()));
+        assertThat(financeTransactions.authorization(f.order(),operation,proper).state()).isEqualTo("MANUAL_REVIEW");
+        verifyNoInteractions(gateway);assertOriginalContent(f);assertHeld(id);
+    }
+    /** G3: the new authorization is gone after the original one was canceled: the order is never switched to it, and
+     * the change stays held (stock and shipping) for an administrator. */
+    @Test void lostNewAuthorizationAfterTheOldCancelHoldsTheOrderForReview(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        newFlowLostAfterOldCancel=true;
+        // The read of the new authorization that precedes the switch also sees it canceled.
+        doAnswer(call->{
+            OrderAuthorizationObservation.Expected expected=call.getArgument(0);
+            if(!expected.flowId().equals(newFlow)||!"canceled".equals(newStatus))return MockOrderAuthorizationTransport.observe(expected);
+            return MockOrderAuthorizationTransport.observeRaw(expected,"""
+                {"id":"%s","status":"canceled","amount":%d,"currency":"jpy","capture_method":"manual","livemode":false,
+                 "amount_received":null,"amount_capturable":0,"metadata":{"order_id":"%s","order_change_operation_id":"%s"}}
+                """.formatted(newFlow,afterAmount,f.order(),operation),java.time.Clock.systemUTC(),System::nanoTime);
+        }).when(gateway).observeOrderAuthorization(any());
+        var execution=service();assertThat(execution.execute(id).status()).isNotEqualTo(OrderEditExecutionService.Status.COMPLETED);
+        for(int i=0;i<3;i++){waitForRetryWindow(id);assertThat(execution.reconcile(id).status()).isNotEqualTo(OrderEditExecutionService.Status.COMPLETED);}
+        assertThat(operationState(operation)).isNotEqualTo("COMPLETED");
+        assertThat(db.jdbc.queryForObject("select status from payments where id=?",String.class,f.payment())).isEqualTo("CANCELLED");
+        assertThat(db.jdbc.queryForObject("select total_amount from orders where id=?",Integer.class,f.order())).isEqualTo(6000);
+        assertThat(db.jdbc.queryForObject("select count(*) from order_content_change_histories where order_id=?",Integer.class,f.order())).isZero();
+        assertHeld(id);assertThat(admissionBlocks(id)).isTrue();
+        verify(gateway,times(2)).sendOrderChangeRequest(any());
+    }
+    /** G4: a new authorization carrying another change's metadata never leads to the original authorization cancel. */
+    @Test void mismatchedNewFlowMetadataNeverReachesTheOldCancel(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        newFlowMetadata=Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",UUID.randomUUID().toString());
+        var execution=service();execution.execute(id);execution.reconcile(id);
+        assertThat(operationState(operation)).isEqualTo("MANUAL_REVIEW");assertThat(oldCancelled).isFalse();
+        assertThat(db.jdbc.queryForObject("select count(*) from order_change_financial_requests where operation_id=? and request_kind='OLD_CANCEL'",Integer.class,operation)).isZero();
+        assertOriginalContent(f);assertHeld(id);verify(gateway,times(1)).sendOrderChangeRequest(any());
+    }
+    /** G6: the hold list's SQL rule for an admission matches the shipping gate's rule for every state shape. */
+    @Test void holdListAdmissionRuleMatchesTheShippingGateForEveryStateShape() throws Exception {
+        var blocks=OrderEditAdmissionGuard.class.getDeclaredMethod("blocks",String.class,String.class,boolean.class,boolean.class);
+        blocks.setAccessible(true);
+        var admissions=new ArrayList<String>(List.of("RECORDED_UNVERIFIED","UNPROVEN","ACCEPTED","REJECTED_LATE","UNKNOWN"));admissions.add(null);
+        var executions=new ArrayList<String>(List.of("NOT_READY","QUEUED","OBSERVING","APPLYING","COMPLETED","FAILED_UNAPPLIED",
+            "CLOSED_UNAPPLIED","REVIEW_REQUIRED","RECOVERY_PENDING","UNKNOWN"));executions.add(null);
+        int compared=0;
+        for(String admission:admissions)for(String execution:executions)for(boolean closed:List.of(true,false))for(boolean applied:List.of(true,false)){
+            boolean sql=db.jdbc.queryForObject("select "+com.example.ecsite.service.orderchange.AdminOrderHoldViewService.ADMISSION_BLOCKS
+                +" from (select ?::text admission_state,?::text execution_state,"
+                +"case when ? then clock_timestamp() end closed_at,case when ? then gen_random_uuid() end applied_operation_id) a",
+                Boolean.class,admission,execution,closed,applied);
+            assertThat(sql).as("%s/%s closed=%s applied=%s",admission,execution,closed,applied)
+                .isEqualTo((boolean)blocks.invoke(null,admission,execution,closed,applied));
+            compared++;
+        }
+        assertThat(compared).isEqualTo(6*11*4);
+    }
+    /** G7: the new authorization's expiry reported by PAY.JP is recorded for it (Feature135). */
+    @Test void reauthorizationRecordsTheProviderExpiryOfTheNewPayment(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        newFlowExpiredAt=java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusDays(7).truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString();
+        assertThat(service().execute(id).status()).isEqualTo(OrderEditExecutionService.Status.COMPLETED);
+        long next=db.jdbc.queryForObject("select new_payment_id from order_change_operations where id=?",Long.class,operation);
+        var row=db.jdbc.queryForMap("select source,expires_at from payment_authorization_expiries where payment_id=?",next);
+        assertThat(row).containsEntry("source","PROVIDER");
+        assertThat(((java.sql.Timestamp)row.get("expires_at")).toLocalDateTime()).isEqualTo(
+            java.time.OffsetDateTime.parse(newFlowExpiredAt).atZoneSameInstant(java.time.ZoneId.of("Asia/Tokyo")).toLocalDateTime());
+    }
 
     // Feature154-D1: the 14:05 not-adopted tests moved to OrderEditDeadlinePostgresTest (moved database clock);
     // the helpers below are shared with it.

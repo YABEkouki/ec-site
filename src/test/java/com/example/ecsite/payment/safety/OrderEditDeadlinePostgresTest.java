@@ -56,12 +56,15 @@ class OrderEditDeadlinePostgresTest {
     @Autowired OrderChangeFinancialRequestStore requestStore;
     @Autowired org.springframework.transaction.PlatformTransactionManager manager;
     @Autowired OrderChangeFinalDecisionService decisions;
+    @Autowired com.example.ecsite.service.warehouse.WarehouseExportService warehouse;
+    @Autowired com.example.ecsite.service.warehouse.WarehouseExportBatchStore batches;
     @MockitoBean PaymentGateway gateway;
     /** The owned-edit fixtures, transport and assertions of the shared-database integration test, on this database. */
     OrderEditReauthorizationIntegrationTest it;
     JdbcTemplate jdbc;
 
-    @BeforeEach void fixtures(TestInfo info){
+    TestInfo info;
+    @BeforeEach void fixtures(TestInfo info){this.info=info;
         it=new OrderEditReauthorizationIntegrationTest();
         it.environment=environment;it.applicationJdbc=applicationJdbc;it.finance=finance;it.financeTransactions=financeTransactions;
         it.requestStore=requestStore;it.manager=manager;it.gateway=gateway;
@@ -257,6 +260,131 @@ class OrderEditDeadlinePostgresTest {
             .containsEntry("reason_code","PAYMENT_STATE_UNRESOLVED").containsEntry("operation_state","MANUAL_REVIEW");
         assertThat(it.operationState(op)).isEqualTo("MANUAL_REVIEW");
         it.assertOriginalContent(f);
+    }
+
+    // ---- Feature154-D2: hold list (G5) ----
+
+    AdminOrderHoldViewService.Item operationItem(AdminOrderHoldViewService holds,OrderEditAdmissionServicePostgresTest.Fixture f,UUID op){
+        return holds.listForOrder(f.order()).stream().filter(i->i.referenceId().equals(op)).findFirst().orElseThrow();
+    }
+    @Test void holdListMarksManualReviewAndLateAdoptionAndStalledItems(){
+        var holds=new AdminOrderHoldViewService(jdbc,Duration.ofMinutes(30));
+        var manual=OrderEditAdmissionServicePostgresTest.fixture(false);authorizationIncomplete(manual);UUID manualOp=it.operation;
+        var foreign=it.observation(it.newFlow,"requires_capture",it.afterAmount,Map.of());
+        assertThat(financeTransactions.authorization(manual.order(),manualOp,foreign).state()).isEqualTo("MANUAL_REVIEW");
+        assertThat(operationItem(holds,manual,manualOp)).as("manual review is listed even before the final decision").satisfies(item->{
+            assertThat(item.category()).isEqualTo(AdminOrderHoldViewService.Category.CHANGE_MANUAL_REVIEW);
+            assertThat(item.manual()).isTrue();assertThat(item.outcome()).isNull();
+        });
+        atDeadlinePlus(manual,330);
+        assertThat(financeTransactions.finalizeAtDeadline(manual.order(),manualOp)).isEqualTo(OrderReauthorizationTransactions.FinalDecisionResult.DECIDED);
+        assertThat(operationItem(holds,manual,manualOp)).satisfies(item->{
+            assertThat(item.category()).isEqualTo(AdminOrderHoldViewService.Category.CHANGE_MANUAL_REVIEW);
+            assertThat(item.outcome()).isEqualTo("NOT_ADOPTED");assertThat(item.decisionReason()).isEqualTo("PAYMENT_STATE_UNRESOLVED");
+        });
+        it.stopRuntime();it.fixtureDatabase(info);
+
+        var late=OrderEditAdmissionServicePostgresTest.fixture(false);switchDecidedCancelUnknown(late);UUID lateOp=it.operation;
+        // One hour after the final decision: beyond the 30 minute stall threshold.
+        atDeadlinePlus(late,330);
+        assertThat(financeTransactions.finalizeAtDeadline(late.order(),lateOp)).isEqualTo(OrderReauthorizationTransactions.FinalDecisionResult.DECIDED);
+        atDeadlinePlus(late,330+3600);
+        assertThat(operationItem(holds,late,lateOp)).satisfies(item->{
+            assertThat(item.category()).isEqualTo(AdminOrderHoldViewService.Category.LATE_ADOPTION_PENDING);
+            assertThat(item.outcome()).isEqualTo("LATE_ADOPTION");assertThat(item.state()).isEqualTo("OLD_CANCEL_UNKNOWN");
+            assertThat(item.manual()).isFalse();assertThat(item.stale()).isTrue();
+            assertThat(item.elapsedMinutes()).isBetween(59L,61L);
+        });
+        assertThat(operationItem(new AdminOrderHoldViewService(jdbc,Duration.ofHours(2)),late,lateOp).stale()).isFalse();
+    }
+
+    // ---- Feature154-D2: no new authorization is sent at or after the change deadline (G9) ----
+
+    /** A claimed owner whose CREATE request is prepared (READY, not sent). */
+    record Prepared(UUID admission,UUID operation,OrderEditApplicationPlan.Ownership owner,long createRequest){}
+    Prepared preparedCreate(OrderEditAdmissionServicePostgresTest.Fixture f){
+        long added=it.helper().product(f,7000);
+        UUID id=it.accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);transport(f);
+        var controls=new OrderEditExecutionCoordinator(it.db.source);var claim=new OrderEditExecution.Claim(id,UUID.randomUUID(),0);
+        var claimed=controls.claim(claim);assertThat(claimed.outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
+        var owner=new OrderEditApplicationPlan.Ownership(id,claim.attemptId(),claimed.view().token(),claimed.view().version());
+        var applications=new OrderEditApplicationTransactions(it.db.source,OrderEditReauthorizationIntegrationTest.CONNECTION);var prepared=applications.prepare(owner);
+        UUID op=applications.initializeReauthorization(prepared,com.example.ecsite.payment.payjp.MockOrderAuthorizationTransport.observe(
+            prepared.expected(),ShiftableClockPostgres.clock(database),System::nanoTime));
+        var view=financeTransactions.prepareForOrderEdit(f.order(),op,owner);assertThat(view.createRequest()).isNotNull();
+        assertThat(dispatch(view.createRequest())).isEqualTo("READY");
+        return new Prepared(id,op,owner,view.createRequest());
+    }
+    String dispatch(long request){return jdbc.queryForObject("select state from order_change_request_dispatches where request_id=?",String.class,request);}
+
+    @Test void aPreparedCreateIsNeverSentAfterTheDeadline(){
+        // Claimed shortly before the deadline, so the owner (60 second lease) is still live after it.
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);atDeadlinePlus(f,-20);var p=preparedCreate(f);
+        atDeadlinePlus(f,5);
+        var view=finance.advanceForOrderEdit(f.order(),p.operation(),p.owner());
+        assertThat(view.state()).isEqualTo("MANUAL_REVIEW");
+        assertThat(jdbc.queryForObject("select financial_review_reason from order_change_operations where id=?",String.class,p.operation())).isEqualTo("CREATE_DEADLINE_PASSED");
+        verify(gateway,never()).sendOrderChangeRequest(any());
+        assertThat(dispatch(p.createRequest())).isEqualTo("READY");
+        // The permit can never be consumed afterwards, even by direct SQL.
+        assertDeadlineRejected(()->jdbc.update("update order_change_request_dispatches set state='STARTED',started_at=clock_timestamp() where request_id=?",p.createRequest()));
+        it.assertOriginalContent(f);
+    }
+    @Test void aStartCommittedAtOrAfterTheDeadlineIsRejected(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);atDeadlinePlus(f,-60);var p=preparedCreate(f);
+        // The row-level check passes before the deadline; the deferred check at commit runs after it.
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(it.db.source));
+        assertDeadlineRejected(()->tx.executeWithoutResult(s->{
+            assertThat(jdbc.update("update order_change_request_dispatches set state='STARTED',started_at=clock_timestamp() where request_id=?",p.createRequest())).isEqualTo(1);
+            atDeadlinePlus(f,1);
+        }));
+        assertThat(dispatch(p.createRequest())).isEqualTo("READY");
+        verify(gateway,never()).sendOrderChangeRequest(any());
+    }
+    @Test void anAdmissionAcceptedJustBeforeTheDeadlineIsNotStartedAfterIt(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);
+        atDeadlinePlus(f,-300);
+        long added=it.helper().product(f,7000);
+        UUID id=it.accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);transport(f);
+        atDeadlinePlus(f,30);
+        var result=it.service().execute(id);
+        // Closed before any financial request: no POST, stock returned, nothing to cancel.
+        assertThat(result.status()).isNotEqualTo(OrderEditExecutionService.Status.COMPLETED);
+        verify(gateway,never()).sendOrderChangeRequest(any());
+        UUID op=jdbc.queryForObject("select id from order_change_operations where order_id=?",UUID.class,f.order());
+        assertThat(it.operationState(op)).isEqualTo("ABORTED");
+        assertThat(jdbc.queryForObject("select count(*) from order_change_financial_requests where operation_id=?",Integer.class,op)).isZero();
+        assertThat(jdbc.queryForObject("select new_payment_id from order_change_operations where id=?",Long.class,op)).isNull();
+        assertThat(jdbc.queryForMap("select phase,operation_state from order_change_deadline_closures where operation_id=?",op))
+            .containsEntry("phase","BEFORE_CREATE_REQUEST").containsEntry("operation_state","RESERVED");
+        assertThat(jdbc.queryForList("select reservation_state from order_edit_inventory_plans where admission_id=? and reserve_quantity>0",String.class,id)).containsOnly("RELEASED");
+        assertThat(jdbc.queryForObject("select execution_state||':'||reason_code from order_edit_admissions where id=?",String.class,id)).isEqualTo("REVIEW_REQUIRED:REAUTHORIZATION_ABORTED");
+        it.assertOriginalContent(f);
+        // The closure is append-only.
+        assertThatThrownBy(()->jdbc.update("update order_change_deadline_closures set phase='CREATE_NOT_STARTED' where operation_id=?",op)).hasMessageContaining("append-only");
+        assertThatThrownBy(()->jdbc.update("delete from order_change_deadline_closures where operation_id=?",op)).hasMessageContaining("append-only");
+    }
+    @Test void deadlineClosuresRequireAPassedDeadline(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);var p=preparedCreate(f);
+        assertThatThrownBy(()->OrderEditAdmissionServicePostgresTest.tx(()->jdbc.update("""
+            insert into order_change_deadline_closures(operation_id,order_id,phase,deadline_at,operation_state,operation_version,closed_at)
+            select id,order_id,'BEFORE_CREATE_REQUEST',deadline_at,state,version,deadline_at from order_change_operations where id=?
+            """,p.operation()))).hasMessageContaining("does not match");
+    }
+
+    // ---- Feature154-D2: the warehouse export holds an order with an unfinished edit (G10) ----
+
+    @Test void theWarehouseExportHoldsAnOrderWhoseEditIsUnfinished(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);authorizationIncomplete(f);UUID op=it.operation;
+        atDeadlinePlus(f,330);
+        assertThat(decisions.finalizeDue(1000)).isPositive();
+        var date=jdbc.queryForObject("select change_deadline_at::date from orders where id=?",java.time.LocalDate.class,f.order());
+        var outcome=warehouse.export(batches.openOrGet(date).id(),f.order());
+        assertThat(outcome.isExported()).isFalse();
+        assertThat(outcome.held()).isEqualTo(com.example.ecsite.service.warehouse.WarehouseExportHoldException.Reason.ORDER_CHANGE_UNRESOLVED);
+        assertThat(jdbc.queryForObject("select count(*) from warehouse_export_lines where order_id=?",Integer.class,f.order())).isZero();
+        assertThat(jdbc.queryForObject("select shipping_preparation_started_at from orders where id=?",java.time.LocalDateTime.class,f.order())).isNull();
+        assertThat(it.operationState(op)).isNotIn("COMPLETED","ABORTED");
     }
 
     // ---- 14:04 switch cutoff ----
