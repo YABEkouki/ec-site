@@ -70,6 +70,11 @@ class CustomerOrderNotificationRendererTest {
         assertThat(original.body()).contains("ご注文は変更前の内容で発送準備を進めます。");
         var hold = render("CHANGE_NOT_ADOPTED", "\"shippingDisposition\":\"HOLD\"");
         assertThat(hold.body()).contains("決済の状況を確認しております").doesNotContain("変更前の内容で発送");
+        // Feature156: already cancelled before the 14:05 decision (still HOLD in the decision row).
+        var unwound = render("CHANGE_NOT_ADOPTED", "\"shippingDisposition\":\"HOLD\",\"reasonCode\":\"UNWOUND_BEFORE_DECISION\"");
+        assertThat(unwound.subject()).contains("ご注文内容の変更は成立しませんでした");
+        assertThat(unwound.body()).contains("お支払い手続きは取り消しました").contains("ご注文は変更前の内容で発送準備を進めます。")
+                .doesNotContain("決済の状況を確認しております");
         assertThat(render("CHANGE_LATE_ADOPTION", "\"shippingDisposition\":\"HOLD\"").body())
                 .contains("変更後の内容で手続きを続けています").doesNotContain("■ご注文内容");
     }

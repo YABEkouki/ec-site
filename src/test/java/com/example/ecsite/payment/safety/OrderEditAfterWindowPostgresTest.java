@@ -75,6 +75,10 @@ class OrderEditAfterWindowPostgresTest {
     java.time.LocalDateTime dbNow(){return jdbc.queryForObject("select timezone('Asia/Tokyo',clock_timestamp())",java.time.LocalDateTime.class);}
     void advance(Duration by){ShiftableClockPostgres.advance(database,by);}
     /** Just past the automatic window of the admission (still days before its 14:00 deadline). */
+    AdminOrderHoldViewService.Item holdItem(long order,UUID admission){
+        return new AdminOrderHoldViewService(jdbc,Duration.ofMinutes(30)).listForOrder(order).stream()
+            .filter(i->admission.equals(i.referenceId())).findFirst().orElse(null);
+    }
     void pastWindow(UUID id){
         var until=jdbc.queryForObject("select automatic_until-clock_timestamp() from order_edit_execution_controls where admission_id=?",org.postgresql.util.PGInterval.class,id);
         double seconds=until.getDays()*86400.0+until.getHours()*3600.0+until.getMinutes()*60.0+until.getSeconds();
@@ -200,6 +204,9 @@ class OrderEditAfterWindowPostgresTest {
         assertClosedNotAdopted(f,id);
         assertQuietPass();
         assertThat(notificationTypes(f)).containsExactly("CHANGE_NOT_ADOPTED");
+        // Feature156-B: the renderer picks the "already cancelled" wording from this reason.
+        assertThat(jdbc.queryForObject("select payload->>'reasonCode' from customer_order_notifications where order_id=? and event_type='CHANGE_NOT_ADOPTED'",String.class,f.order()))
+            .isEqualTo("UNWOUND_BEFORE_DECISION");
         // A change that ended on its own (COMPLETED/ABORTED without an open admission) still needs no decision.
         assertThat(financeTransactions.finalDecisionCandidates(1000)).noneMatch(c->c.operationId().equals(op));
     }
@@ -270,8 +277,16 @@ class OrderEditAfterWindowPostgresTest {
             reconcileUntil(id,4,()->false);
             assertThat(lateClaims(id)).as("claim %d",claim).isEqualTo(claim);
             assertThat(it.operationState(op)).isEqualTo("COMMIT_PENDING");
+            if(claim==19)assertThat(holdItem(f.order(),id)).satisfiesAnyOf(
+                i->assertThat(i).isNull(),
+                i->{assertThat(i.category()).isNotEqualTo(AdminOrderHoldViewService.Category.EDIT_AFTER_WINDOW_EXHAUSTED);
+                    assertThat(i.afterWindowProgress()).contains("注文の切替の完了").contains("19/20回");});
             advance(Duration.ofMinutes(10));
         }
+        // Feature156-B: the spent budget is listed for an administrator.
+        var held=holdItem(f.order(),id);
+        assertThat(held.category()).isEqualTo(AdminOrderHoldViewService.Category.EDIT_AFTER_WINDOW_EXHAUSTED);
+        assertThat(held.manual()).isTrue();assertThat(held.afterWindowWork()).isEqualTo("FORWARD");assertThat(held.afterWindowClaims()).isEqualTo(20);
         assertThat(jdbc.queryForObject("select f156_after_window_claimable(?)",Boolean.class,id)).isFalse();
         assertThat(jdbc.queryForObject("select get_attempt_count from order_edit_execution_controls where admission_id=?",Integer.class,id)).isEqualTo(inWindow+20);
         // The budget is spent: no claim, no REQUEUE, the scheduler stops, and the order stays held unchanged.

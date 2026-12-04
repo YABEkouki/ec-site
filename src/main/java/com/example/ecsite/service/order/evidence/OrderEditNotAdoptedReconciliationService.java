@@ -26,7 +26,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Feature130-B: once that unwinding is complete (operation ABORTED, new authorization cancelled), the
  * admission is parked REVIEW_REQUIRED and would block shipping/capture forever. The second pass closes it
  * as CLOSED_UNAPPLIED through {@code f125_not_adopted_close_unapplied}, which re-verifies every fact under
- * the canonical locks and refuses anything not fully unwound. It never contacts the provider. */
+ * the canonical locks and refuses anything not fully unwound. It never contacts the provider.
+ *
+ * <p>Feature156: after the automatic window (acceptance + 10 minutes) this scan is also the only driver of the
+ * work the database still allows (V120 {@code f156_after_window_claimable}): cancelling a new authorization that
+ * succeeded too late, and finishing a switch decided in time. At most 20 claims, at least 10 minutes apart. */
 @Service
 @Transactional(propagation=Propagation.NEVER)
 public class OrderEditNotAdoptedReconciliationService {

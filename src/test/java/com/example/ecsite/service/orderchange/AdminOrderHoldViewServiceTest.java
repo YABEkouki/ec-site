@@ -48,4 +48,25 @@ class AdminOrderHoldViewServiceTest {
         assertThat(items.stream().sorted(AdminOrderHoldViewService.ORDER).toList())
                 .startsWith(manual, stale);
     }
+
+    // Feature156: the after-window work shows its progress; a spent budget needs an administrator.
+    @Test
+    void afterWindowWorkShowsProgressAndASpentBudgetNeedsAnAdministrator() {
+        var settling = new Item(11, "ORDERED", Kind.ADMISSION, UUID.randomUUID(), Category.EDIT_OPEN_OVERDUE, "HELD", null,
+                null, null, null, "ACCEPTED", "ABORT_UNKNOWN", "", 10, false, "SETTLE", 3);
+        assertThat(settling.manual()).isFalse();
+        assertThat(settling.afterWindowProgress()).contains("不要な新与信の取消").contains("3/20回");
+
+        var forward = new Item(12, "ORDERED", Kind.ADMISSION, UUID.randomUUID(), Category.EDIT_RECOVERY_PENDING, "RECOVERY_PENDING",
+                null, null, null, null, "ACCEPTED", "COMMIT_PENDING", "", 10, false, "FORWARD", 19);
+        assertThat(forward.afterWindowProgress()).contains("注文の切替の完了").contains("19/20回");
+
+        var spent = new Item(13, "ORDERED", Kind.ADMISSION, UUID.randomUUID(), Category.EDIT_AFTER_WINDOW_EXHAUSTED, "HELD", null,
+                null, null, null, "ACCEPTED", "COMMIT_PENDING", "", 10, false, "FORWARD", 20);
+        assertThat(spent.manual()).isTrue();
+        assertThat(spent.afterWindowProgress()).isNull();
+        assertThat(spent.category().getGuidance()).contains("20回").contains("開発担当");
+
+        assertThat(admission(14, Category.EDIT_RECOVERY_PENDING, "AUTHORIZING", 1, false).afterWindowProgress()).isNull();
+    }
 }

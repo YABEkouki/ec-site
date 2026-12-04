@@ -45,6 +45,9 @@ public class AdminOrderHoldViewService {
                 "一括編集の受付を自動で再試行しています（Feature125のruntimeが停止中は進みません）。"),
         EDIT_OPEN_OVERDUE(false, "一括編集受付：期限後も未終了",
                 "変更期限＋5分を過ぎても一括編集の受付が終了していません。"),
+        EDIT_AFTER_WINDOW_EXHAUSTED(true, "一括編集受付：期限後の自動処理が上限に到達",
+                "受付から10分の期限を過ぎたあとの自動処理（不要な新与信の取消、または注文の切替の完了）を上限の20回まで行いましたが、終わりませんでした。"
+                        + "これ以上は自動では進みません（管理画面からの操作はありません）。PAY.JPの状態とアプリのログを確認し、開発担当へ連絡してください。"),
         EDIT_INCONSISTENT(true, "一括編集受付：終了状態の不整合",
                 "終了済みの受付の状態に不整合があり、出荷・売上確定を止めています。");
 
@@ -65,7 +68,26 @@ public class AdminOrderHoldViewService {
 
     public record Item(long orderId, String orderStatus, Kind kind, UUID referenceId, Category category,
             String state, String reasonCode, String outcome, String shippingDisposition, String decisionReason,
-            String admissionState, String linkedOperationState, String since, long elapsedMinutes, boolean stale) {
+            String admissionState, String linkedOperationState, String since, long elapsedMinutes, boolean stale,
+            String afterWindowWork, int afterWindowClaims) {
+
+        /** Feature156: the after-window budget; must match V120 (f156_after_window_claimable). */
+        public static final int AFTER_WINDOW_CLAIMS = 20;
+
+        public Item(long orderId, String orderStatus, Kind kind, UUID referenceId, Category category,
+                String state, String reasonCode, String outcome, String shippingDisposition, String decisionReason,
+                String admissionState, String linkedOperationState, String since, long elapsedMinutes, boolean stale) {
+            this(orderId, orderStatus, kind, referenceId, category, state, reasonCode, outcome, shippingDisposition,
+                    decisionReason, admissionState, linkedOperationState, since, elapsedMinutes, stale, null, 0);
+        }
+
+        /** Feature156: progress of the after-window work while the budget lasts (not an administrator task). */
+        public String afterWindowProgress() {
+            if (afterWindowWork == null || category == Category.EDIT_AFTER_WINDOW_EXHAUSTED) return null;
+            String work = "FORWARD".equals(afterWindowWork) ? "注文の切替の完了" : "不要な新与信の取消";
+            return "受付から10分の期限を過ぎたため、" + work + "を照合処理が10分おきに続けています（期限後の処理 "
+                    + afterWindowClaims + "/" + AFTER_WINDOW_CLAIMS + "回）。";
+        }
 
         /** An admission whose order change awaits manual review cannot progress automatically either. */
         public boolean manual() {
@@ -80,6 +102,7 @@ public class AdminOrderHoldViewService {
             if (category == Category.EDIT_REVIEW_REQUIRED && "ABORTED".equals(linkedOperationState)) {
                 return "注文変更の金融処理は取消済み（ABORTED）ですが、受付が終了していないため出荷できません。"
                         + "不成立（NOT_ADOPTED）が確定している場合は照合処理が受付を自動で終了します。"
+                        + "受付から10分の期限を過ぎてから取り消した変更は、変更期限＋5分の最終判定（UNWOUND_BEFORE_DECISION）のあとに終了します。"
                         + "この表示が続く場合は、Feature125のruntimeの稼働状況とアプリのログ（not-adopted closure deferred）を確認し、開発担当へ連絡してください。";
             }
             return null;
@@ -109,6 +132,7 @@ public class AdminOrderHoldViewService {
         with n as (select clock_timestamp() as now_tz, timezone('Asia/Tokyo',clock_timestamp()) as now_local),
         ops as (
           select o.order_id, 'OPERATION'::text as kind, o.id as ref_id, o.state::text as state,
+            null::text as after_window_work, 0::bigint as after_window_claims,
             o.financial_review_reason::text as reason_code, d.outcome::text as outcome,
             d.shipping_disposition::text as disposition, d.reason_code::text as decision_reason,
             null::text as admission_state, null::text as linked_state,
@@ -128,20 +152,36 @@ public class AdminOrderHoldViewService {
                  or n.now_local>=coalesce(r.change_deadline_at,o.deadline_at)+interval '5 minutes')
         ),
         adm as (
-          select a.order_id, 'ADMISSION'::text, a.id, a.execution_state::text, a.reason_code::text,
+          select a.order_id, 'ADMISSION'::text, a.id, a.execution_state::text, w.work, coalesce(w.claims,0), a.reason_code::text,
             null::text, null::text, null::text, a.admission_state::text,
             (select o.state::text from order_change_operations o
               where o.order_id=a.order_id and o.submission_key=a.submission_key order by o.created_at desc, o.id limit 1),
             case when a.closed_at is not null then 'EDIT_INCONSISTENT'
+                 when w.claims>=20 then 'EDIT_AFTER_WINDOW_EXHAUSTED'
                  when a.execution_state='REVIEW_REQUIRED' then 'EDIT_REVIEW_REQUIRED'
                  when a.execution_state='RECOVERY_PENDING' then 'EDIT_RECOVERY_PENDING'
                  else 'EDIT_OPEN_OVERDUE' end,
-            case when a.closed_at is null and a.execution_state not in ('REVIEW_REQUIRED','RECOVERY_PENDING')
+            case when a.closed_at is null and w.claims>=20 then w.last_claim
+                 when a.closed_at is null and a.execution_state not in ('REVIEW_REQUIRED','RECOVERY_PENDING')
                  then a.deadline_at+interval '5 minutes' else a.updated_at end
           from order_edit_admissions a cross join n
+          -- Feature156: display only. The database decides with f156_after_window_work/_claimable (V120); this
+          -- mirrors them with V72 columns so the list also reads older test schemas.
+          left join lateral (
+            select case when o.switch_decided_at is not null and o.state in ('OLD_CANCEL_PENDING','OLD_CANCEL_UNKNOWN','COMMIT_PENDING') then 'FORWARD'
+                        when o.switch_decided_at is null and o.state in ('AUTHORIZED','ABORTING','ABORT_UNKNOWN') then 'SETTLE' end as work,
+              t.claims, t.last_claim
+            from order_edit_execution_controls c
+            join order_change_operations o on o.order_id=a.order_id and o.submission_key=a.submission_key
+            cross join lateral (select count(*) as claims, max(x.claimed_at) as last_claim from order_edit_execution_attempts x
+                                where x.admission_id=c.admission_id and x.claimed_at>=c.automatic_until) t
+            where c.admission_id=a.id and a.route='REAUTHORIZE' and a.admission_state='ACCEPTED' and a.closed_at is null
+              and a.applied_operation_id is null and o.application_xid is null and c.automatic_until<=n.now_tz
+            order by o.created_at desc, o.id limit 1) w0 on true
+          cross join lateral (select w0.work, case when w0.work is null then null else w0.claims end as claims, w0.last_claim) w
           where %s
             and (a.closed_at is not null or a.execution_state in ('REVIEW_REQUIRED','RECOVERY_PENDING')
-                 or n.now_tz>=a.deadline_at+interval '5 minutes')
+                 or n.now_tz>=a.deadline_at+interval '5 minutes' or w.claims>=20)
         )
         select h.*, r.status::text as order_status,
           greatest(0, floor(extract(epoch from (n.now_tz-h.since))/60))::bigint as elapsed_minutes
@@ -203,7 +243,7 @@ public class AdminOrderHoldViewService {
                     r.getString("state"), r.getString("reason_code"), r.getString("outcome"),
                     r.getString("disposition"), r.getString("decision_reason"), r.getString("admission_state"),
                     r.getString("linked_state"), since == null ? "" : DISPLAY.format(since.toInstant()),
-                    elapsed, elapsed >= threshold);
+                    elapsed, elapsed >= threshold, r.getString("after_window_work"), r.getInt("after_window_claims"));
         }, orderId, orderId).stream().sorted(ORDER).toList();
     }
 
