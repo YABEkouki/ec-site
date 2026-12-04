@@ -121,6 +121,10 @@ public final class OrderEditExecutionService {
                 var fenced=control.recoverExpired(new Expired(admission,UUID.randomUUID(),view.version()));
                 if(fenced.outcome()!=Outcome.RECORDED||fenced.view()==null)return result(Status.COMMIT_UNKNOWN,admission);view=fenced.view();
             }
+            if(view.state()==State.RECOVERY_PENDING&&operation!=null&&"ABORTED".equals(read.execute(s->jdbc.queryForObject("select state from order_change_operations where id=?",String.class,operation)))){
+                // Feature156: the cancel of an unneeded new authorization was observed after its result was lost.
+                applications.parkAbortedReauthorization(admission,view.version());return result(Status.HELD,admission);
+            }
             if(view.state()==State.RECOVERY_PENDING||view.state()==State.REVIEW_REQUIRED)applications.resumeReauthorization(admission,view.version());
             if(Boolean.TRUE.equals(read.execute(s->jdbc.queryForObject("select next_attempt_at>clock_timestamp() from order_edit_execution_controls where admission_id=?",Boolean.class,admission))))return result(Status.HELD,admission);
             return execute(admission);

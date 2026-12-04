@@ -114,3 +114,62 @@ D1 のテスト（`OrderEditDeadlinePostgresTest`、WIP）で再現した。
 2. 採用しない方針の維持：期限（受付＋10 分）を過ぎて新しい与信が成立した変更は、14:04 より前でも採用せず、与信を取り消す（今の方針どおり、おすすめ）。
 3. (a) の取消の時期：期限を過ぎたらすぐ（おすすめ）か、14:05 の最終判定のあとか。
 4. 期限後の回数：最大 20 回、10 分以上あける。上限に達したら保留の一覧に出す（管理者の新しい操作は 156 では作らない）。
+
+## 6. ご承認（12/03）
+
+5 章の 1〜4 はおすすめどおり：案 C、期限後に成立した与信は採用しない、(a) は期限を過ぎたらすぐ取り消す、期限後は最大 20 回・10 分以上あける。
+
+## 7. 156-A の実装
+
+### 7.1 V120（`V120__order_edit_after_window_continuation.sql`）
+
+- `f156_after_window_work(admission)`：期限後に続けてよい仕事を DB が決める。
+  - SETTLE：切替を決めておらず、AUTHORIZED、ABORTING、ABORT_UNKNOWN のどれか。
+  - FORWARD：切替を決めていて、OLD_CANCEL_PENDING、OLD_CANCEL_UNKNOWN、COMMIT_PENDING のどれか。
+  - それ以外は NULL。受付が終了済み・適用済み、Feature143 の終了処理が進行中、Feature144 の終了済みの場合も NULL。
+- `f156_after_window_claims`、`f156_after_window_claimable`：期限後の取得は 20 回まで。前回の期限後の取得から 10 分以上あける。
+- `f125_execution_attempt_guard`（取得）と `f125_execution_resolve`（REQUEUE）は、期限・回数の行だけを変えた。
+  - 期限内は今までどおり。
+  - 期限後は、上の条件を満たすときだけ許す。
+- 取得回数の制約：`get_attempt_count<=max_get_attempts` を `<=max_get_attempts+20` に変えた。回数の列は今までどおり毎回増える。V74・V75・V80・V85・V111・V113 の「回数＝取得の行数」の確認は変えない。
+- `f125_reauth_inventory_update`（V113 版）：新しい与信の取消を確認したあとの在庫の戻しを、ABORT_UNKNOWN でも許す。
+  - 取消の応答が失われ、あとの GET で取消を確かめた場合に、在庫を戻せなかった（前からの不具合。期限内の Feature129-B でも起きる）。
+  - 必要な証跡の条件は変えない。
+- `f156_reauth_park_aborted`：取消の応答が失われた取得（RECOVERY_PENDING）で、あとから取消を確かめた場合（ABORTED）に使う。
+  - 取消を終えた取得と同じ結果（REVIEW／REAUTHORIZATION_ABORTED）を記録し、Feature130-B の終了処理に渡す。
+- `f128_final_decision_guard`（V83）：14:05 の最終判定で、ABORTED の変更も 1 つの形だけ受け付ける。
+  - 条件：一括編集の変更、切替なし、受付が未終了で REVIEW_REQUIRED／REAUTHORIZATION_ABORTED。
+  - 記録：NOT_ADOPTED／HOLD／`UNWOUND_BEFORE_DECISION`。
+  - 理由：期限後すぐに取り消すと、14:05 には ABORTED になっている。Feature130-B の終了処理は NOT_ADOPTED の最終判定が前提なので、受付を終了できなかった。
+
+### 7.2 アプリ
+
+- `OrderReauthorizationTransactions`：最終判定の対象と `finalizeAtDeadline` に、上の ABORTED の形を加えた（理由コード `UNWOUND_BEFORE_DECISION`）。
+- `OrderEditExecutionService.reconcile`：RECOVERY_PENDING で変更が ABORTED になっていれば `parkAbortedReauthorization` を呼ぶ。
+- `OrderEditNotAdoptedReconciliationService`（Feature129-B のスケジューラ、1 分ごと）の対象を広げた。
+  - 期限後で `f156_after_window_claimable` が真のもの。
+  - 上の ABORTED／RECOVERY_PENDING のもの。
+  - 動いている世代の受付だけを対象にする。
+- 期限後に成立した与信の記録は、今までどおり Webhook・決済の照合（GET）が行う。
+
+### 7.3 お客様への通知
+
+- (a)：14:05 に「変更不成立」（HOLD の文面）が 1 通届く。受付はその直後の照合で終了する。
+  - 文面の「決済の状況を確認しております」は、このときには取消済み。文面を変えるかどうかは 156-B で確認する。
+- (b)：今までどおり「遅延成立」が届き、切替のあとは変更の通知が続く。
+
+### 7.4 テスト
+
+- 新規 `OrderEditAfterWindowPostgresTest`：独立コンテナで、DB の時刻を進めて確かめる（6 件 PASS）。
+  1. 期限後に成立した与信を、すぐ 1 回だけ取り消す。元の与信と注文はそのまま、在庫は戻る。14:05 に UNWOUND_BEFORE_DECISION を記録し、受付を終了する。偽の判定は拒否される。
+  2. 取消の応答が失われた場合：10 分あくまで再取得しない。取消を確かめる前の終了の準備は拒否される。GET で確かめたら準備し、14:05 のあとに終了する。
+  3. 切替を決めた変更が、期限後と LATE_ADOPTION のあとに完了する。送信は CREATE と OLD_CANCEL の 2 回だけ。
+  4. 期限後の取得は 20 回、10 分おき。使い切ったら、取得も REQUEUE もスケジューラも止まり、注文は保留のまま変わらない。
+  5. 未完了の与信は、期限後に取得も送信もしない（Feature143 に任せる）。
+  6. 制約は `max_get_attempts+20` の 1 つだけ。
+- 共有のテスト用送受信：取消の応答の消失、新しい与信の読み取りの失敗、ほかのテストの残りの注文を読めない扱い、の 3 つを加えた。いずれも既定では今までどおり。
+- D1 の DB 時刻の仕組み（`ShiftableClockPostgres` と `IsolatedDatabaseGuard` の画像の確認）を先に入れた。
+- 回帰テスト（12/03）：関係する 69 クラス。初回は 66 PASS、3 FAIL。3 件ともテストの前提が古かったもので、アプリの不具合ではない。
+  - 最新の DB を 119 と決め打ちしていたテスト：120 に直した。同じ決め打ちのある 4 クラスも合わせて直し、計 6 ファイル。
+  - `CustomerOrderChangeEvidencePostgresTest`：DB を V107 までしか作らないため、親クラスから受け継いだ変更不成立の照合テスト 3 件で、V120 の関数が見つからなかった。このクラスでは理由を付けて `@Disabled` にした。同じテストは親クラスが最新の DB で流して PASS している。
+  - 直した 7 クラスを流し直して、すべて PASS（3 件は skip）。
