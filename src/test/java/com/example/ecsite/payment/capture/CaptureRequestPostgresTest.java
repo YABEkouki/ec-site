@@ -29,7 +29,7 @@ class CaptureRequestPostgresTest {
     Fixture fixture() {
         String suffix=UUID.randomUUID().toString();
         long user=jdbc.queryForObject("insert into users(username,password,created_at,updated_at) values(?, 'unused', localtimestamp,localtimestamp) returning id",Long.class,"request-"+suffix);
-        long order=jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at) values(?,5500,localtimestamp) returning id",Long.class,user);
+        long order=jdbc.queryForObject("insert into orders(acceptance_mode,user_id,total_amount,change_deadline_at) values('LEGACY',?,5500,localtimestamp) returning id",Long.class,user);
         String flow="pfw_"+suffix, key="capture-"+suffix;
         long payment=jdbc.queryForObject("insert into payments(order_id,provider,payment_method,status,amount,provider_payment_id) values(?,'PAYJP','CARD','AUTHORIZED',5500,?) returning id",Long.class,order,flow);
         jdbc.update("update orders set active_payment_id=? where id=?",payment,order); // Feature154-B: as checkout leaves it

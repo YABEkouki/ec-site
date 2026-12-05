@@ -1,5 +1,6 @@
 package com.example.ecsite.payment.safety;
 
+import com.example.ecsite.support.TestOrders;
 import com.example.ecsite.support.isolation.IsolatedTestMode;
 
 import java.util.UUID;
@@ -32,7 +33,7 @@ class OrderEditAdmissionGuardPostgresTest {
     @AfterAll static void cleanup() { OrderEditAdmissionFoundationPostgresTest.cleanup(); }
     @BeforeEach void runtime(TestInfo info) { new OrderEditAdmissionFoundationPostgresTest().runtime(info); }
     @AfterEach void clearActor() { SecurityContextHolder.clearContext(); }
-    static Order order(long id) { var now=LocalDateTime.now();var result=new Order(1L,6000,now.minusHours(1),now.plusDays(1)); ReflectionTestUtils.setField(result,"id",id);return result; }
+    static Order order(long id) { var now=LocalDateTime.now();var result=TestOrders.legacy(1L,6000,now.minusHours(1),now.plusDays(1)); ReflectionTestUtils.setField(result,"id",id);return result; }
     static OrderPaymentGuard guard() { return new OrderPaymentGuard(null,null,new OrderChangeStore(jdbc),new com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard(jdbc)); }
     @Test void recordedUnverifiedReceiptBlocksCommonOrderOperation() {
         var f=fixture(false);record(f);

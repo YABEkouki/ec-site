@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -48,7 +49,7 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-change-history-user");
 
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         5500,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -254,7 +255,7 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-change-removed-item-user");
 
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         5500,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -365,7 +366,7 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-revision-user");
 
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -397,7 +398,7 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-change-find-user");
 
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         5000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -447,14 +448,14 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-change-other-order-user");
 
         Order targetOrder = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         5000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
                         LocalDateTime.of(2026, 9, 28, 14, 0)));
 
         Order otherOrder = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         3000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),

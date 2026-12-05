@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -42,7 +43,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("order-status-history-test-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -107,7 +108,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("order-status-history-search-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -162,7 +163,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-from-status-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -205,7 +206,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-to-status-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -248,7 +249,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-actor-type-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -291,7 +292,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-username-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -334,7 +335,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-multiple-condition-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -400,7 +401,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-from-boundary-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -436,7 +437,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-to-boundary-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -472,7 +473,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-no-date-range-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -504,7 +505,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-only-from-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -540,7 +541,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-only-to-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -576,7 +577,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-no-match-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -609,7 +610,7 @@ class OrderStatusHistoryRepositoryTest {
 
         User user = createUser("history-pagination-user");
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -675,7 +676,7 @@ class OrderStatusHistoryRepositoryTest {
         User user = createUser("history-internal-note-user");
 
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),

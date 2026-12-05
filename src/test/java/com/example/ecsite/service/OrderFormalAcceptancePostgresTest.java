@@ -175,8 +175,13 @@ class OrderFormalAcceptancePostgresTest {
         assertRejected("cannot be inserted as formally accepted", () -> jdbc.update("insert into orders(user_id,total_amount,status,ordered_at,change_deadline_at,item_subtotal,charge_total,tax_amount,"
                 + "acceptance_mode,accepted_at) select user_id,total_amount,status,ordered_at,change_deadline_at,item_subtotal,charge_total,tax_amount,"
                 + "'AUTHORIZED_ACCEPTANCE',timezone('Asia/Tokyo',clock_timestamp()) from orders where id=?", f.order()));
-        assertRejected("ck_orders_legacy_deadline", () -> jdbc.update("insert into orders(user_id,total_amount,status,ordered_at,item_subtotal,charge_total,tax_amount) "
-                + "select user_id,total_amount,status,ordered_at,item_subtotal,charge_total,tax_amount from orders where id=?", f.order()));
+        assertRejected("ck_orders_legacy_deadline", () -> jdbc.update("insert into orders(acceptance_mode,user_id,total_amount,status,ordered_at,item_subtotal,charge_total,tax_amount) "
+                + "select 'LEGACY',user_id,total_amount,status,ordered_at,item_subtotal,charge_total,tax_amount from orders where id=?", f.order()));
+        // Feature154-D3a (V122): no default any more, so an insert that does not state the mode is refused.
+        assertRejected("acceptance_mode", () -> jdbc.update("insert into orders(user_id,total_amount,status,ordered_at,change_deadline_at,item_subtotal,charge_total,tax_amount) "
+                + "select user_id,total_amount,status,ordered_at,ordered_at+interval '1 hour',item_subtotal,charge_total,tax_amount from orders where id=?", f.order()));
+        assertThat(jdbc.queryForObject("select column_default from information_schema.columns where table_name='orders' and column_name='acceptance_mode'",
+                String.class)).isNull();
         assertThat(jdbc.queryForObject("select count(*) from orders where acceptance_mode='LEGACY' and (change_deadline_at is null or accepted_at is not null)",
                 Integer.class)).isZero();
     }

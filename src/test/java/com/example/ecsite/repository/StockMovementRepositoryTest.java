@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.LocalDateTime;
@@ -179,7 +180,7 @@ class StockMovementRepositoryTest {
         int stockBefore = product.getStock();
 
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),

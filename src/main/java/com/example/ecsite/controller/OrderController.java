@@ -385,24 +385,6 @@ public class OrderController {
         }
     }
 
-    /** Feature141-A: closed. Nothing is read or written here; the order detail checks the owner. */
-    @GetMapping("/{id}/items")
-    public String closedItemChangeInput(@PathVariable long id, RedirectAttributes redirectAttributes) {
-        return closedItemChange(id, redirectAttributes);
-    }
-
-    @PostMapping({ "/{id}/items", "/{id}/items/confirm", "/{id}/items/back" })
-    public String closedItemChangeSubmit(@PathVariable long id, RedirectAttributes redirectAttributes) {
-        return closedItemChange(id, redirectAttributes);
-    }
-
-    private String closedItemChange(long id, RedirectAttributes redirectAttributes) {
-        redirectAttributes.addFlashAttribute(
-                "errorMessage",
-                "注文内容の変更は、注文詳細の「注文内容を変更する」から行ってください。");
-        return "redirect:/orders/" + id;
-    }
-
     @GetMapping("/{id}/shipping-address")
     public String shippingAddressInput(
             @PathVariable Long id,

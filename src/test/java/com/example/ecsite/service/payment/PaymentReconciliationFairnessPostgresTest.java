@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -169,7 +170,7 @@ class PaymentReconciliationFairnessPostgresTest {
             LocalDateTime now=LocalDateTime.now(clock);User u=new User();u.setUsername("fair-"+UUID.randomUUID());u.setPassword("dummy");u.setEnabled(true);u.setCreatedAt(now);u.setUpdatedAt(now);users.saveAndFlush(u);
             List<Long> ids=new ArrayList<>();
             for(int i=0;i<count;i++) {
-                Order o=orders.saveAndFlush(new Order(u.getId(),3000,now.minus(age),now.plusDays(1)));
+                Order o=orders.saveAndFlush(TestOrders.legacy(u.getId(),3000,now.minus(age),now.plusDays(1)));
                 Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now.minus(age));
                 if(providerKnown)p.setProviderPaymentId("pf_"+UUID.randomUUID(),now);payments.saveAndFlush(p);
                 // Feature147: checkout binds the payment as the order's active payment at once.
