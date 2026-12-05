@@ -521,3 +521,80 @@ G1〜G4・G6・G7 は `OrderEditReauthorizationIntegrationTest`、G5・G9・G10 
   - 有効な決済は 15 から 16 に切り替わった。新しい与信は `SUCCEEDED` 2,890 円。元の与信の取消（取引 21）は `SUCCEEDED`、決済 15 は `CANCELLED`。
   - 新しい与信の PAY.JP の期限（12/11 22:05）を記録した。注文受付と商品の変更のメールは送信済み。
   - アプリのログにエラーはない。古い完了の処理（`commitObserved`）がなくなったので、完了したあとの余分な PAY.JP の照会もない。
+
+## 14. 154-D3 残りの古い形を消す：調査（2026-12-05）
+
+ブランチ `feature/154-d3-legacy-shapes`（`feature/154-d-investigation` の 8153057 から）。11.6 の見込みを、今のコードで確かめ直した。
+
+### 14.1 開発 DB
+
+- 注文 7 件は、すべて `AUTHORIZED_ACCEPTANCE`。LEGACY は 0 件。
+- 有効な決済が空の注文は 0 件。
+- `orders.acceptance_mode` の列の既定値は、まだ `'LEGACY'`（V81）。
+
+### 14.2 アプリ（小さい）
+
+**T2 `/orders/{id}/items`**：`OrderController` の GET 1 つと POST 1 つ（3 つの URL）。注文詳細に移すだけ。消すと 404 になる。テストは `LegacyItemsClosedPostgresTest` の 2 か所を 404 の確認に直す。
+
+**T3 LEGACY の分岐**（受付の形だけ。決済の目的の `LEGACY_UNKNOWN` や証跡の起点の `LEGACY_CURRENT_CHECKPOINT` は別のもので、対象外）
+
+- `Order`：フィールドの既定値（`= LEGACY`）と、`isFormallyAccepted()` の「LEGACY は受付済み」。公開のコンストラクタ `Order(userId, total, orderedAt, deadline)` は LEGACY の注文しか作らず、本番では使われていない。
+- `OrderModificationPolicy.hasValidDeadline`：受付の時刻がないとき注文日時を基準にする部分。
+- `WarehouseExportBatchStore`：`acceptance_mode='LEGACY' or accepted_at is not null`。
+- `OrderAcceptanceMode.LEGACY`、`OrderAcceptanceService` のコメント。
+- DB の関数（V81・V86・V112 など）の LEGACY の扱いは、マイグレーションなので残る。
+
+**T4 有効な決済が空**：1 つずつ確かめた。
+
+- 本番でも空になる場面がある：最初の与信の失敗（`PaymentService:350`）と、出荷準備の前の取消（`:577`）。決済が生きている注文は、チェックアウトで決済を作った時点で必ず有効な決済を持つ（`:193`）。
+- `ActivePaymentService.initializeForOrderChange`（空のときに決済を選んで付ける）は、本番のコードから呼ばれていない。テストだけ（`PaymentBusinessConnectionPostgresTest`、`LegacyIncreaseClosedPostgresTest`、`LegacyOrderIncreaseFixture`）。**消せる**。
+- `PaymentPurposeResolver:43`・`:220`：与信の失敗や取消の結果を照合し直すとき、注文の有効な決済はもう空。**残す**。
+- `OrderPaymentEvidenceValidator:69`：空を拒む側。残す。
+- 「空なら、どの決済でもよい」としている 3 か所は、本番では生きた決済に空が来ないので、古いデータのためだけにある：`ShippingStopService:252`、`CaptureShipmentPolicy:49`、`PaymentService:720`。DB の側にも同じ形がある（V86・V103・V114・V115）。
+
+### 14.3 テスト（大きい。11.6 の見込みの 2 倍以上）
+
+LEGACY の注文に頼るテストは、`new Order(` の 54 ファイルだけではなかった。
+
+| 作り方 | クラス数 | 中身 |
+|---|---|---|
+| `new Order(`（JPA） | DB 41、単体 13 | 期限を好きに決めた LEGACY の注文 |
+| SQL の `insert into orders`（受付の形を書かない） | 11 | 列の既定値で LEGACY |
+| その 1 つ `PaymentSafetyExpandPostgresTest.order()` を土台にするもの | 約 59 | 一括編集（Feature125）の土台のテストの多く。作ったあとで期限を SQL で書き換える |
+| うち期限を過ぎた注文（`fixture(true)`） | 9 クラス、70 か所 | |
+
+- 受付済みの注文（`AUTHORIZED_ACCEPTANCE`）を DB のテストで作るには、V81 のとおり、決済・成功した最初の与信・`order_acceptances` を **1 つのトランザクションで**入れ、受付の時刻はそのトランザクションの DB の時刻、期限は `f150_change_deadline` の値にしなければならない。期限は後から変えられない。
+- そのため、期限を過ぎた注文や、期限を好きな時刻にした注文は、154-D1 の時刻を動かす仕組み（libfaketime のイメージ）を使わないと作れない。この仕組みはクラスごとに専用のコンテナが要り、遅い。
+- 有効な決済を付けないで作るテストも多い（有効な決済を付けるのは 42 ファイルだけ）。14.2 の「空なら、どの決済でもよい」をなくすと、これらも直す必要がある。
+
+### 14.4 進め方の案
+
+**案 A：一度にすべて（11.8 の決定 4 のとおり）**
+
+- V122 で列の既定値をなくし、LEGACY を拒む。`OrderAcceptanceMode.LEGACY` と LEGACY の分岐、空の決済を許す 3 か所を消す。
+- テストの共通の作り方（受付済みの注文を SQL で、本番と同じ手順で作るもの）を用意し、約 110 の DB のテストクラスを置き換える。期限を過ぎた注文の 70 か所は、時刻を動かす仕組みに移す。
+- 見積もり：4〜6 日と、全体の回帰を数回。テストの時間も延びる。
+
+**案 B：2 段に分ける（おすすめ）**
+
+- **D3a（今）**
+  - `/items` を消す（404）。
+  - `ActivePaymentService.initializeForOrderChange` を消す（本番で使われていない）。`LegacyIncreaseClosedPostgresTest`・`LegacyOrderIncreaseFixture` も見直す。
+  - V122：`orders.acceptance_mode` の列の既定値をなくす（拒みはしない）。`Order` のフィールドの既定値もなくす。注文を作るときは、必ず受付の形を書く。
+  - 公開のコンストラクタ `Order(...)` をやめ、LEGACY の注文はテストの `TestOrders.legacy` だけで作る。SQL のテストは `acceptance_mode='LEGACY'` をはっきり書く。
+  - これで、本番のコードが間違って LEGACY の注文を作ることがなくなる。アプリの LEGACY の分岐（4 か所）と空の決済を許す 3 か所は、テストのために残す。
+  - 見積もり：1.5〜2 日（ほとんど機械的な書き換え）と、全体の回帰 1 回。
+- **D3b（リファクタの段階）**
+  - 受付済みの注文の共通の作り方を用意し、テストの群ごとに本番の形へ移す。
+  - すべて移ったら、LEGACY を拒むマイグレーションを足し、LEGACY の分岐と空の決済を許す 3 か所を消す。
+
+案 B をすすめる理由：
+
+- 本番に LEGACY の注文はなく、D3a で作る道もなくなる。残る LEGACY の分岐は、本番のデータでは通らない。
+- 案 A は、テストの土台を一度に作り直すので、本番前の今にしては危険と手間が大きい。リファクタで、テストの作り方を整理するときに一緒に行うほうが無駄がない。
+
+### 14.5 決めてほしいこと
+
+1. 進め方：案 B（D3a を今、D3b はリファクタで）でよいか。11.8 の決定 4（LEGACY を拒む）は、D3b に移すことになる。
+2. `/orders/{id}/items` を消して 404 にする（決定 2 のとおり）でよいか。
+3. `ActivePaymentService.initializeForOrderChange` を消してよいか。
