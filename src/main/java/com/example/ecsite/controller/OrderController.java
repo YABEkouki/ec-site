@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpSession;
 @RequestMapping("/orders")
 public class OrderController {
 
-    private final com.example.ecsite.service.order.evidence.OrderEditBrowserService editBrowser;
     private final OrderService orderService;
     private final OrderStatusHistoryService orderStatusHistoryService;
     private final ShippingAddressService shippingAddressService;
@@ -60,10 +59,7 @@ public class OrderController {
             Validator validator,
             PaymentCancellationService paymentCancellationService,
             PaymentService paymentService,
-            PaymentAuthorizationService paymentAuthorizationService,
-            com.example.ecsite.service.order.evidence.OrderEditBrowserService editBrowser) {
-        this.editBrowser=editBrowser;
-
+            PaymentAuthorizationService paymentAuthorizationService) {
         this.orderService = orderService;
         this.orderStatusHistoryService = orderStatusHistoryService;
         this.shippingAddressService = shippingAddressService;
@@ -129,8 +125,6 @@ public class OrderController {
                 id,
                 loginUser.getId());
 
-        model.addAttribute("legacyChangeOperationId",editBrowser.legacyChangeOperation(id));
-
         boolean canResumePayment = paymentService.canResumeAuthorization(order)
                 || paymentService.canRecoverAuthorization(order);
 
@@ -170,6 +164,9 @@ public class OrderController {
         model.addAttribute("closedAsUnpaid", unpaidClosures != null
                 && order.getStatus() == com.example.ecsite.entity.OrderStatus.CANCELLED && unpaidClosures.closed(id));
         model.addAttribute("shipmentTracking", shipmentTracking(order));
+        if (orderEdits != null)
+            orderEdits.openAdmission(order.getId(), loginUser.getId())
+                    .ifPresent(open -> model.addAttribute("openEditAdmission", open));
         model.addAttribute("cancelledForExpiredAuthorization", authorizationExpiries != null
                 && order.getStatus() == com.example.ecsite.entity.OrderStatus.CANCELLED
                 && authorizationExpiries.cancelledForExpiredAuthorization(order.getId()));
@@ -178,6 +175,14 @@ public class OrderController {
     }
 
     private com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore authorizationExpiries;
+
+    private com.example.ecsite.service.order.evidence.OrderEditBrowserService orderEdits;
+
+    /** Feature155: links an unfinished order edit to its result page. Hand-built unit fixtures and MVC slices go without it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOrderEdits(com.example.ecsite.service.order.evidence.OrderEditBrowserService orderEdits) {
+        this.orderEdits = orderEdits;
+    }
 
     /** Feature135-C2. Spring always injects it; hand-built unit fixtures predate it. */
     @org.springframework.beans.factory.annotation.Autowired
@@ -378,24 +383,6 @@ public class OrderController {
 
             return "redirect:/orders/" + id;
         }
-    }
-
-    /** Feature141-A: closed. Nothing is read or written here; the order detail checks the owner. */
-    @GetMapping("/{id}/items")
-    public String closedItemChangeInput(@PathVariable long id, RedirectAttributes redirectAttributes) {
-        return closedItemChange(id, redirectAttributes);
-    }
-
-    @PostMapping({ "/{id}/items", "/{id}/items/confirm", "/{id}/items/back" })
-    public String closedItemChangeSubmit(@PathVariable long id, RedirectAttributes redirectAttributes) {
-        return closedItemChange(id, redirectAttributes);
-    }
-
-    private String closedItemChange(long id, RedirectAttributes redirectAttributes) {
-        redirectAttributes.addFlashAttribute(
-                "errorMessage",
-                "注文内容の変更は、注文詳細の「注文内容を変更する」から行ってください。");
-        return "redirect:/orders/" + id;
     }
 
     @GetMapping("/{id}/shipping-address")

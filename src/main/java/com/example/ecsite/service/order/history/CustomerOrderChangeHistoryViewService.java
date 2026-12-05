@@ -34,7 +34,11 @@ public class CustomerOrderChangeHistoryViewService {
             return empty(orderId, State.UNAVAILABLE, Warning.TRY_AGAIN_LATER);
         }
         if (evidence.order().orderId() != orderId) throw new IllegalStateException("Read order mismatch");
-        var result = verifier.verify(evidence);
+        return page(orderId, verifier.verify(evidence), page);
+    }
+    /** Builds the requested page from an already verified result. Package-private so paging is tested without evidence. */
+    CustomerOrderChangeHistoryPage page(long orderId, OrderChangeHistoryVerificationResult result, int page) {
+        if (page < 1) throw new IllegalArgumentException("Page must be positive");
         if (result.acquisitionStatus() == OrderChangeEvidenceBundle.Status.LIMIT_EXCEEDED)
             return empty(orderId, State.LIMIT_EXCEEDED, Warning.HISTORY_LIMIT_EXCEEDED);
         if (result.displayability() == OrderChangeHistoryVerificationResult.Displayability.NONE)

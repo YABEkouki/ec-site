@@ -71,7 +71,7 @@ public class OrderEditPaymentController {
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.example.ecsite.security.CustomUserDetails user,
             Model model,RedirectAttributes flash){
         browser.admission(id,admission);
-        var card=savedCards==null?java.util.Optional.<com.example.ecsite.service.orderchange.OrderChangeBrowserService.Card>empty()
+        var card=savedCards==null?java.util.Optional.<com.example.ecsite.service.orderchange.OrderChangeCard>empty()
             :savedCards.authenticate(user.getId(),id,admission);
         if(card.isEmpty()){
             flash.addFlashAttribute("errorMessage","本人認証を開始できません。サーバーで結果をご確認ください。");return status(id,admission);

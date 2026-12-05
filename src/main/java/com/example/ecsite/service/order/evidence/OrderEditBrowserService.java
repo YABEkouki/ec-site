@@ -55,15 +55,6 @@ public class OrderEditBrowserService {
         }
         return enroll(order);
     }
-    /** Owner-bound display link to a saved Feature124 operation, including recovery after the edit deadline. */
-    public UUID legacyChangeOperation(long order){
-        outside();long customer=customer();requireOwner(order,customer);
-        var ids=jdbc.queryForList("""
-            select id from order_change_operations where order_id=? and customer_id=? and execution_version is null
-            order by case when state in ('COMPLETED','ABORTED') then 1 else 0 end, created_at desc,id desc limit 1
-            """,UUID.class,order,customer);
-        return ids.isEmpty()?null:ids.getFirst();
-    }
     public LegacyOrderEvidenceEnrollment.Result enroll(long order){
         outside();long customer=customer();var page=previews.load(order,customer);
         String reason=OrderEditPreviewService.stateReason(page.context());
@@ -88,7 +79,7 @@ public class OrderEditBrowserService {
         var result=admissions.getObject().submit(new OrderEditAdmissionService.Command(customer,key,request,candidate));
         executeAccepted(order,result);return result;
     }
-    public Optional<com.example.ecsite.service.orderchange.OrderChangeBrowserService.Card> startCard(long order,UUID id){
+    public Optional<com.example.ecsite.service.orderchange.OrderChangeCard> startCard(long order,UUID id){
         outside();var row=receipt(order,id);
         if(!"REAUTHORIZE".equals(row.get("route"))||!submissionAvailable())return Optional.empty();
         try{return cards.getObject().start(order,customer(),id);}catch(BeanCreationException unavailable){return Optional.empty();}
@@ -140,17 +131,52 @@ public class OrderEditBrowserService {
         var ids=jdbc.queryForList("select id from order_edit_admissions where order_id=? and customer_id=? and submission_key=?",UUID.class,order,customer,key);
         if(ids.size()>1)throw new IllegalStateException("Ambiguous submission identity");return ids.isEmpty()?null:ids.getFirst();
     }
+    /** Feature155: labels of a change that the customer can no longer move on. */
+    public static final String AUTHORIZATION_UNFINISHED="カード認証が完了しませんでした",SHOP_REVIEW="当店で確認中";
+    private static final String UNSETTLED_AUTHORIZATION="UNSETTLED_AUTH_AFTER_GRACE";
+    private com.example.ecsite.config.OrderChangeClosureProperties closure;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setClosure(com.example.ecsite.config.OrderChangeClosureProperties closure){this.closure=closure;}
+    /**
+     * Feature155: the customer's newest unfinished edit of the order (the same rule as {@link OrderEditAdmissionGuard}),
+     * so that the order detail can link to its result page. Read-only; the caller has checked the order's owner.
+     */
+    public Optional<UUID> openAdmission(long order,long customer){
+        return jdbc.query("""
+            select a.id,a.admission_state,a.execution_state,a.closed_at is not null,a.applied_operation_id is not null
+            from order_edit_admissions a join orders o on o.id=a.order_id and o.user_id=a.customer_id
+            where a.order_id=? and a.customer_id=? order by a.created_at desc,a.id
+            """,(rs,n)->OrderEditAdmissionGuard.blocks(rs.getString(2),rs.getString(3),rs.getBoolean(4),rs.getBoolean(5))
+                ?rs.getObject(1,UUID.class):null,order,customer).stream().filter(Objects::nonNull).findFirst();
+    }
+    /**
+     * Feature155: when the automatic closure (Feature143-B) is expected to close a change whose card authentication was
+     * not finished in time: the end of its automatic window, the configured wait and one scheduler interval. Null when
+     * the automatic closure is off or the time has passed, so the page says the shop closes it.
+     */
+    public java.time.LocalDateTime automaticClosureBy(long order,UUID id){
+        if(closure==null||!closure.enabled())return null;
+        var row=receipt(order,id);
+        if(row.get("closed_at")!=null||!Boolean.TRUE.equals(row.get("under_review"))||!UNSETTLED_AUTHORIZATION.equals(row.get("review_reason"))
+            ||!(row.get("automatic_until") instanceof java.sql.Timestamp until))return null;
+        var by=until.toInstant().plus(closure.after()).plus(closure.fixedDelay());
+        if(!by.isAfter(java.time.Instant.now()))return null;
+        return java.time.LocalDateTime.ofInstant(by,java.time.ZoneId.of("Asia/Tokyo"));
+    }
     public BrowserResult result(long order,UUID id){
         var row=receipt(order,id);String a=(String)row.get("admission_state"),x=(String)row.get("execution_state");
         String label="確認待ち";boolean retry=false;
+        // Feature155: a change in manual review no longer moves on the customer's continue, so none is offered.
+        boolean review=row.get("closed_at")==null&&Boolean.TRUE.equals(row.get("under_review"));
         if("ACCEPTED".equals(a)&&"COMPLETED".equals(x)&&row.get("closed_at")!=null&&row.get("applied_operation_id")!=null)label="変更完了";
         else if(row.get("closed_at")!=null&&row.get("applied_operation_id")==null
             &&("REJECTED_LATE".equals(a)||Set.of("CLOSED_UNAPPLIED","FAILED_UNAPPLIED").contains(x==null?"":x)))label="未適用終了";
+        else if(review)label=UNSETTLED_AUTHORIZATION.equals(row.get("review_reason"))?AUTHORIZATION_UNFINISHED:SHOP_REVIEW;
         else if(Boolean.TRUE.equals(row.get("auth_waiting")))label="カード認証待ち";
         else if("ACCEPTED".equals(a)&&"QUEUED".equals(x)){label="受付済み";retry=true;}
         else if("ACCEPTED".equals(a)&&Set.of("OBSERVING","APPLYING").contains(x==null?"":x))label="処理中";
         else if(Set.of("RECORDED_UNVERIFIED","UNPROVEN").contains(a==null?"":a))retry=true;
-        if("ACCEPTED".equals(a)&&"REAUTHORIZE".equals(row.get("route"))&&Set.of("RECOVERY_PENDING","REVIEW_REQUIRED").contains(x==null?"":x))retry=true;
+        if(!review&&"ACCEPTED".equals(a)&&"REAUTHORIZE".equals(row.get("route"))&&Set.of("RECOVERY_PENDING","REVIEW_REQUIRED").contains(x==null?"":x))retry=true;
         boolean available=(retry||Boolean.TRUE.equals(row.get("auth_available")))&&submissionAvailable();
         String cardTarget=null;
         if(cardStartEligibility!=null&&available&&Boolean.TRUE.equals(row.get("auth_available"))
@@ -229,7 +255,12 @@ public class OrderEditBrowserService {
                 join payments p on p.id=op.new_payment_id and p.order_id=a.order_id
                 where op.order_id=a.order_id and op.submission_key=a.submission_key and f125_reauth_is_owned(a.order_id,op.id)
                   and op.state='AUTHORIZING' and op.browser_confirmation_issued_at is null and p.provider_payment_id is not null
-                  and a.execution_state='RECOVERY_PENDING' and c.active_attempt_id is null) as auth_available
+                  and a.execution_state='RECOVERY_PENDING' and c.active_attempt_id is null) as auth_available,
+              (select op.financial_review_reason from order_change_operations op where op.order_id=a.order_id
+                and op.submission_key=a.submission_key and op.state='MANUAL_REVIEW') as review_reason,
+              exists(select 1 from order_change_operations op where op.order_id=a.order_id
+                and op.submission_key=a.submission_key and op.state='MANUAL_REVIEW') as under_review,
+              (select c.automatic_until from order_edit_execution_controls c where c.admission_id=a.id) as automatic_until
             from order_edit_admissions a join orders o on o.id=a.order_id and o.user_id=a.customer_id
             where o.id=? and o.user_id=? and a.id=?
             """,order,customer,id);

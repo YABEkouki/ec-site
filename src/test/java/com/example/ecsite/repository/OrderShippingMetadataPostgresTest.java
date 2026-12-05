@@ -40,7 +40,7 @@ class OrderShippingMetadataPostgresTest {
 
     long order() {
         long user = jdbc.queryForObject("insert into users(username,password,created_at,updated_at) values('shipping-test','unused',localtimestamp,localtimestamp) returning id", Long.class);
-        return jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at) values(?,100,localtimestamp) returning id", Long.class, user);
+        return jdbc.queryForObject("insert into orders(acceptance_mode,user_id,total_amount,change_deadline_at) values('LEGACY',?,100,localtimestamp) returning id", Long.class, user);
     }
 
     /** Feature151: database id of the permitted "admin" preparer (set by {@link #prepare}). */

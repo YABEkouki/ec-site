@@ -86,7 +86,6 @@ class OrderControllerTest {
     @Mock
     private PaymentAuthorizationService paymentAuthorizationService;
 
-    @Mock private com.example.ecsite.service.order.evidence.OrderEditBrowserService editBrowser;
 
     private OrderController orderController;
 
@@ -101,7 +100,7 @@ class OrderControllerTest {
                 validator,
                 paymentCancellationService,
                 paymentService,
-                paymentAuthorizationService, editBrowser);
+                paymentAuthorizationService);
     }
 
     @Test
@@ -109,7 +108,7 @@ class OrderControllerTest {
 
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -155,7 +154,7 @@ class OrderControllerTest {
     /** Feature135-C2: a cancelled order says when it was cancelled because the card authorization expired. */
     @Test
     void detailTellsTheCustomerAboutAnExpiredAuthorizationCancellation() {
-        Order order = new Order(10L, 2000, LocalDateTime.of(2026, 11, 10, 10, 0), LocalDateTime.of(2026, 11, 10, 14, 0));
+        Order order = com.example.ecsite.support.TestOrders.accepted(10L, 2000, LocalDateTime.of(2026, 11, 10, 10, 0), LocalDateTime.of(2026, 11, 10, 14, 0));
         org.springframework.test.util.ReflectionTestUtils.setField(order, "id", 5L);
         when(loginUser.getId()).thenReturn(10L);
         when(orderService.findOrderByIdAndUserId(5L, 10L)).thenReturn(order);
@@ -178,7 +177,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -218,15 +217,10 @@ class OrderControllerTest {
         when(paymentService.canResumeAuthorization(order))
                 .thenReturn(true);
 
-        java.util.UUID legacy = java.util.UUID.randomUUID();
-        when(editBrowser.legacyChangeOperation(orderId)).thenReturn(legacy);
-
         String viewName = orderController.detail(
                 orderId,
                 loginUser,
                 model);
-
-        verify(model).addAttribute("legacyChangeOperationId", legacy);
 
         assertEquals("orders/detail", viewName);
 
@@ -462,7 +456,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -511,7 +505,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -716,7 +710,7 @@ class OrderControllerTest {
         Long userId = 10L;
         Long shippingAddressId = 20L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -842,7 +836,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -909,7 +903,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -956,7 +950,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -1022,7 +1016,7 @@ class OrderControllerTest {
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 30, 10, 0),
@@ -1067,26 +1061,12 @@ class OrderControllerTest {
     }
 
     @Test
-    void closedItemChangeRoutesOnlyGuideToTheOrderDetail() {
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        assertEquals("redirect:/orders/1", orderController.closedItemChangeInput(1L, redirectAttributes));
-        assertEquals("redirect:/orders/1", orderController.closedItemChangeSubmit(1L, redirectAttributes));
-
-        verify(redirectAttributes, org.mockito.Mockito.times(2)).addFlashAttribute(
-                "errorMessage",
-                "注文内容の変更は、注文詳細の「注文内容を変更する」から行ってください。");
-        org.mockito.Mockito.verifyNoInteractions(orderService, paymentCancellationService, paymentService);
-    }
-
-    @Test
     void cancelConfirmRedirectsWhenCancellationIsNotAllowed() {
 
         Long orderId = 1L;
         Long userId = 10L;
 
-        Order order = new Order(
+        Order order = com.example.ecsite.support.TestOrders.accepted(
                 userId,
                 2000,
                 LocalDateTime.of(2026, 9, 30, 10, 0),

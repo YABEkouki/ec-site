@@ -18,7 +18,7 @@ class OrderModificationGuardTest {
     private final OrderModificationGuard guard = new OrderModificationGuard(orders, new OrderModificationPolicy());
 
     private Order order() {
-        return new Order(1L, 100, DEADLINE.minusHours(4), DEADLINE);
+        return com.example.ecsite.support.TestOrders.accepted(1L, 100, DEADLINE.minusHours(4), DEADLINE);
     }
 
     @Test void returnsDatabaseTimeBeforeDeadline() {

@@ -3,7 +3,6 @@ package com.example.ecsite.payment.safety;
 import com.example.ecsite.payment.PaymentGateway;
 import com.example.ecsite.security.CustomUserDetails;
 import com.example.ecsite.service.order.evidence.OrderChangeRoutePolicy.Route;
-import com.example.ecsite.service.orderchange.LegacyRecoveredOrderChangeHistoryFixture;
 import com.example.ecsite.support.CaptureConnectionTest;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -96,32 +95,7 @@ class CustomerOrderChangeSavedHistoryWebPostgresTest {
         assertThat(states).hasSize(2).containsOnly("SUCCEEDED");
     }
 
-    @Test void legacyDecreaseRemovalAndShippingChangeRenderBothSavedHistories() throws Exception {
-        var f = fixture.legacyWithTwoItems("旧保存商品");
-        fixture.decrease(f, 0, 2, true);
-        fixture.decrease(f, 1, 1, false);
-        var sections = sections(owned(f.order(), f.owner()));
-        assertThat(sections).hasSize(2);
-        assertItems(sections.get(0), row("変更", "旧保存商品", "旧保存商品", "2", "1", "3,000円", "3,000円", "6,000円", "3,000円"));
-        assertAmounts(sections.get(0), "6,000円", "3,000円", "0円", "550円", "545円", "322円", "6,000円", "3,550円");
-        assertItems(sections.get(1),
-                row("変更", "旧保存商品", "旧保存商品", "3", "2", "3,000円", "3,000円", "9,000円", "6,000円"),
-                row("削除", "削除商品", "—", "1", "—", "3,000円", "—", "3,000円", "—"));
-        assertAmounts(sections.get(1), "12,000円", "6,000円", "0円", "0円", "1,090円", "545円", "12,000円", "6,000円");
-        assertLegacyTimes(sections, f.order());
-    }
 
-    @ParameterizedTest @ValueSource(booleans = {false, true})
-    void legacyReauthorizationAndRecoveryRenderSavedIncrease(boolean recovered) throws Exception {
-        var f = recovered ? LegacyRecoveredOrderChangeHistoryFixture.complete(context, gateway)
-                : LegacyRecoveredOrderChangeHistoryFixture.completeNormally(context, gateway);
-        var sections = sections(owned(f.orderId(), f.customerId()));
-        assertThat(sections).hasSize(1);
-        assertItems(sections.getFirst(), row("変更", "ordered", "ordered", "2", "3", "100円", "100円", "200円", "300円"));
-        // All amounts are hand calculated from the fixture's 100-yen item and 550-yen shipping, at 10% inclusive tax.
-        assertAmounts(sections.getFirst(), "200円", "300円", "550円", "550円", "68円", "77円", "750円", "850円");
-        assertLegacyTimes(sections, f.orderId());
-    }
 
     @Test void mixedLegacyAndEqualTotalReplacementExcludePendingAdmissionAndHaveStableOrder() throws Exception {
         var old = fixture.legacyWithTwoItems("混在旧商品");
@@ -134,24 +108,30 @@ class CustomerOrderChangeSavedHistoryWebPostgresTest {
         fixture.apply(f, List.of(new Line(null, added, 1)), Route.RETAIN_AUTH);
         long pendingProduct = fixture.writer.helper().product(f, 7000);
         fixture.writer.accepted(f, List.of(new Line(null, pendingProduct, 1)), Route.RETAIN_AUTH);
-        var sections = sections(owned(f.order(), f.customer()));
-        assertThat(sections).hasSize(2);
+        // Feature154-C1: the legacy decrease is no longer verified, so it is hidden and the page warns that some history is missing.
+        var sections = sections(ownedPartial(f.order(), f.customer()));
+        assertThat(sections).hasSize(1);
         assertItems(sections.get(0),
                 row("削除", "混在旧商品", "—", "2", "—", "3,000円", "—", "6,000円", "—"),
                 row("追加", "—", "added product", "—", "1", "—", "6,000円", "—", "6,000円"));
         assertAmounts(sections.get(0), "6,000円", "6,000円", "0円", "0円", "545円", "545円", "6,000円", "6,000円");
-        assertAmounts(sections.get(1), "12,000円", "6,000円", "0円", "0円", "1,090円", "545円", "12,000円", "6,000円");
-        assertThat(sections(owned(f.order(), f.customer()))).isEqualTo(sections);
+        assertThat(sections(ownedPartial(f.order(), f.customer()))).isEqualTo(sections);
     }
 
     @Test void savedHtmlCharactersAreEscaped() throws Exception {
-        var f = fixture.legacyWithTwoItems("<script>alert('saved')</script>");
-        fixture.decrease(f, 0, 2, true);
-        String html = owned(f.order(), f.owner());
+        // Feature154-C1: escaping is checked on a Feature125 change that removes an item with markup in its saved name.
+        var old = fixture.legacyWithTwoItems("<script>alert('saved')</script>");
+        fixture.decrease(old, 0, 2, true);
+        when(gateway.observeOrderAuthorization(any())).thenAnswer(call -> com.example.ecsite.payment.payjp.MockOrderAuthorizationTransport.observe(call.getArgument(0)));
+        var f = fixture.enroll(old);
+        reset(gateway);
+        long added = fixture.writer.helper().product(f, 6000);
+        fixture.apply(f, List.of(new Line(null, added, 1)), Route.RETAIN_AUTH);
+        String html = ownedPartial(f.order(), f.customer());
         assertThat(html).contains("&lt;script&gt;alert(&#39;saved&#39;)&lt;/script&gt;").doesNotContain("<script>");
         assertItems(sections(html).getFirst(),
-                row("変更", "<script>alert('saved')</script>", "<script>alert('saved')</script>", "3", "2", "3,000円", "3,000円", "9,000円", "6,000円"),
-                row("削除", "削除商品", "—", "1", "—", "3,000円", "—", "3,000円", "—"));
+                row("削除", "<script>alert('saved')</script>", "—", "2", "—", "3,000円", "—", "6,000円", "—"),
+                row("追加", "—", "added product", "—", "1", "—", "6,000円", "—", "6,000円"));
     }
 
     @Test void foreignAndMissingOrdersHaveIdentical404WithoutEvidenceSql() throws Exception {
@@ -170,6 +150,13 @@ class CustomerOrderChangeSavedHistoryWebPostgresTest {
             if (flow != null) assertThat(html).doesNotContain(flow);
         for (String operation : fixture.writer.db.jdbc.queryForList("select id::text from order_change_operations where order_id=?", String.class, order))
             assertThat(html).doesNotContain(operation);
+        return html;
+    }
+
+    /** Like {@link #owned}, for an order that also has an older history without Feature125 evidence (shown as missing). */
+    private String ownedPartial(long order, long owner) throws Exception {
+        String html = request(order, owner, 200);
+        assertThat(html).contains("日本時間", "class=\"change-entry\"", "一部の注文変更履歴を表示できません").doesNotContain(">注文変更履歴を表示できません");
         return html;
     }
 
@@ -199,11 +186,6 @@ class CustomerOrderChangeSavedHistoryWebPostgresTest {
         assertThat(section).contains(committed.atZoneSameInstant(ZoneId.of("Asia/Tokyo")).format(DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")));
     }
 
-    private void assertLegacyTimes(List<String> sections, long order) {
-        var times = fixture.writer.db.jdbc.queryForList("select changed_at from order_content_change_histories where order_id=? order by changed_at desc,id desc", LocalDateTime.class, order);
-        assertThat(times).hasSize(sections.size());
-        for (int i = 0; i < times.size(); i++) assertThat(sections.get(i)).contains(times.get(i).format(DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")));
-    }
 
     private static List<String> row(String... cells) { return List.of(cells); }
     @SafeVarargs private static void assertItems(String section, List<String>... rows) {

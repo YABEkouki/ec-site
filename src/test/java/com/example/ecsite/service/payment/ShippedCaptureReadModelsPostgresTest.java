@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -159,7 +160,7 @@ class ShippedCaptureReadModelsPostgresTest {
             Product product=new Product();product.setName("read product");product.setPrice(100);product.setStock(10);
             product.setCategory(category);product.setTaxCategory(tax);products.saveAndFlush(product);
             var orderedAt=now.minusDays(1).toLocalDate().atTime(10,0);
-            Order order=new Order(user.getId(),200,orderedAt,orderedAt.withHour(14));
+            Order order=TestOrders.legacy(user.getId(),200,orderedAt,orderedAt.withHour(14));
             order.addItem(new OrderItem(product.getId(),product.getName(),category.getId(),category.getName(),tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),100,2));
             orders.saveAndFlush(order);
             Payment payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,200,now);

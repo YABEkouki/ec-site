@@ -1,5 +1,6 @@
 package com.example.ecsite.payment.safety;
 
+import com.example.ecsite.support.TestOrders;
 import com.example.ecsite.support.isolation.IsolatedTestMode;
 
 import java.util.UUID;
@@ -15,7 +16,6 @@ import java.util.concurrent.*;
 import java.time.LocalDateTime;
 import com.example.ecsite.repository.OrderRepository;
 import com.example.ecsite.service.*;
-import com.example.ecsite.service.orderchange.OrderIncreaseService;
 import com.example.ecsite.service.payment.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -33,7 +33,7 @@ class OrderEditAdmissionGuardPostgresTest {
     @AfterAll static void cleanup() { OrderEditAdmissionFoundationPostgresTest.cleanup(); }
     @BeforeEach void runtime(TestInfo info) { new OrderEditAdmissionFoundationPostgresTest().runtime(info); }
     @AfterEach void clearActor() { SecurityContextHolder.clearContext(); }
-    static Order order(long id) { var now=LocalDateTime.now();var result=new Order(1L,6000,now.minusHours(1),now.plusDays(1)); ReflectionTestUtils.setField(result,"id",id);return result; }
+    static Order order(long id) { var now=LocalDateTime.now();var result=TestOrders.legacy(1L,6000,now.minusHours(1),now.plusDays(1)); ReflectionTestUtils.setField(result,"id",id);return result; }
     static OrderPaymentGuard guard() { return new OrderPaymentGuard(null,null,new OrderChangeStore(jdbc),new com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard(jdbc)); }
     @Test void recordedUnverifiedReceiptBlocksCommonOrderOperation() {
         var f=fixture(false);record(f);
@@ -45,10 +45,11 @@ class OrderEditAdmissionGuardPostgresTest {
         assertThatThrownBy(()->tx(()->{guard().requireNoOrderChange(order(f.order()));return null;}))
             .isInstanceOf(InvalidOrderStatusException.class);
     }
-    @ParameterizedTest @ValueSource(strings={"shipping","cancel","address","reauthorize","capture"})
+    // Feature154-D2: the legacy reauthorization entry ("reauthorize") is removed; an owned one runs inside its admission.
+    @ParameterizedTest @ValueSource(strings={"shipping","cancel","address","capture"})
     void realServiceEntryRejectsAdmissionBeforeItsMutation(String operation) {
         var f=fixture(false);UUID id=record(f);
-        if(Set.of("cancel","reauthorize","capture").contains(operation)) verify(id);
+        if(Set.of("cancel","capture").contains(operation)) verify(id);
         if(operation.equals("address"))tx(()->{jdbc.queryForObject("select f125_admission_hold(?,'TEST_UNPROVEN')",Object.class,id);return null;});
         if(operation.equals("capture"))tx(()->{
             jdbc.queryForObject("select f125_admission_lock(?)",Object.class,id);
@@ -84,8 +85,6 @@ class OrderEditAdmissionGuardPostgresTest {
                 shipping.start(f.order(),"test",o.getContentRevision());}
             case "cancel"->create(PaymentService.class,dependencies).startCancellation(o,null);
             case "address"->create(OrderService.class,dependencies).changeShippingAddressForUser(f.order(),f.customer(),"test",null);
-            case "reauthorize"->{dependencies.put(org.springframework.jdbc.core.JdbcTemplate.class,jdbc);
-                create(com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.class,dependencies).prepare(f.order(),UUID.randomUUID());}
             case "capture"->create(CaptureShipmentOperations.class,dependencies).start(f.order(),1L,"test-admin",null);
             default->throw new IllegalArgumentException(operation);
         }

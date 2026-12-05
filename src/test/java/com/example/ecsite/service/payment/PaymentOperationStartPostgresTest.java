@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -309,7 +310,7 @@ class PaymentOperationStartPostgresTest {
         return tx(() -> {
             LocalDateTime now = LocalDateTime.now(); String id = UUID.randomUUID().toString();
             User u = new User(); u.setUsername("f120-" + id); u.setPassword("password"); u.setEnabled(true); u.setCreatedAt(now); u.setUpdatedAt(now); users.saveAndFlush(u);
-            Order o = orders.saveAndFlush(new Order(u.getId(), 1000, now, now.plusDays(1)));
+            Order o = orders.saveAndFlush(TestOrders.legacy(u.getId(), 1000, now, now.plusDays(1)));
             if (!authorized) return new Fixture(o, null, null);
             Payment p = new Payment(o, PaymentProvider.PAYJP, PaymentMethod.CARD, 1000, now);
             String provider = "pfw_" + id; p.setProviderPaymentId(provider, now); p.markAuthorized(now); payments.saveAndFlush(p);

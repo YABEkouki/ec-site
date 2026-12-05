@@ -23,7 +23,6 @@ class PaymentAuditNotificationSchedulingConfigurationTest {
     @Configuration(proxyBeanMethods=false) @EnableScheduling
     @EnableConfigurationProperties(PaymentDiscrepancyAuditNotificationProperties.class)
     static class Config {
-        @Bean com.example.ecsite.service.orderchange.OrderIncreaseService increases() {return mock(com.example.ecsite.service.orderchange.OrderIncreaseService.class);}
     }
     // Real @Scheduled threads call these mocks as soon as the context starts, so every stub is set up
     // before runner.run(...); stubbing a mock while a scheduler thread invokes it is a Mockito race.

@@ -20,7 +20,7 @@ class PaymentPurposeResolverTest {
     }
     final PaymentPurposeResolver resolver = new PaymentPurposeResolver();
     final LocalDateTime now = LocalDateTime.of(2026,1,1,10,0);
-    final Order order = new Order(1L, 100, now, now.withHour(14));
+    final Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, now, now.withHour(14));
     Payment payment() {
         ReflectionTestUtils.setField(order,"id",10L);
         var p = new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,100,now);

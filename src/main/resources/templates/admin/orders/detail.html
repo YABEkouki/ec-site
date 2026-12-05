@@ -19,11 +19,6 @@
     <p th:if="${errorMessage}" th:text="${errorMessage}" class="message-error">
     </p>
 
-    <section th:if="${recoveryTargets != null and !#lists.isEmpty(recoveryTargets)}">
-        <h2>注文変更の旧与信取消再照合</h2>
-        <p th:each="target : ${recoveryTargets}"><a th:href="@{/admin/orders/{id}/changes/{op}/old-cancel-recovery(id=${order.id},op=${target.operationId})}">旧与信取消の再照合を確認する</a></p>
-    </section>
-
     <section th:if="${orderHoldUnavailable == true or (orderHoldItems != null and !#lists.isEmpty(orderHoldItems))}">
         <h2>注文変更による出荷保留</h2>
         <p th:if="${orderHoldUnavailable == true}" class="message-error">
@@ -701,6 +696,45 @@
                 <button type="submit" class="button-danger"
                     onclick="return confirm('新しい与信が期限切れになった注文変更を終了しますか？この操作は元に戻せません。');">
                     期限切れの注文変更を終了する
+                </button>
+            </form>
+        </th:block>
+    </section>
+
+    <section id="abort-cancel-confirmation"
+        th:if="${canConfirmAbortCancel == true or (abortCancelConfirmations != null and !abortCancelConfirmations.isEmpty())}">
+        <h3>取消済みの新しい与信の確認（注文変更の終了）</h3>
+        <table th:if="${abortCancelConfirmations != null and !abortCancelConfirmations.isEmpty()}">
+            <thead>
+                <tr><th>確認日時</th><th>操作者</th><th>PAY.JPの取消日時</th><th>注文変更の状態</th><th>備考</th></tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${abortCancelConfirmations}">
+                    <td th:text="${#temporals.format(row.recordedAt(), 'yyyy/MM/dd HH:mm:ss')}"></td>
+                    <td th:text="${row.requestedBy()}"></td>
+                    <td th:text="${row.canceledAt()}"></td>
+                    <td th:text="${row.operationState()}"></td>
+                    <td th:text="${row.note() ?: '-'}"></td>
+                </tr>
+            </tbody>
+        </table>
+        <th:block th:if="${canConfirmAbortCancel == true}">
+            <p>
+                採用されなかった注文変更の新しいカード決済の与信について、PAY.JPへ取消を送りましたが、取消の結果を確認できず手動確認待ちになっています。
+                PAY.JPで取消済みであることを確認してから、注文変更を取消済みにして確保した在庫を戻します（PAY.JPへの取消依頼は送り直しません）。
+                受付は変更期限＋5分の最終判定のあとに自動で終了します。注文は変更前の内容のままです。
+            </p>
+            <form th:action="@{/admin/orders/{id}/confirm-abort-cancel(id=${order.id})}" method="post">
+                <p>
+                    <label for="internalNoteAbortCancel">変更理由・備考（任意）</label>
+                </p>
+                <p>
+                    <textarea id="internalNoteAbortCancel" name="internalNote" rows="3" maxlength="500"></textarea>
+                </p>
+                <input type="hidden" name="returnUrl" th:value="${returnUrl}">
+                <button type="submit" class="button-danger"
+                    onclick="return confirm('PAY.JPで取消済みを確認して、この注文変更を終了しますか？この操作は元に戻せません。');">
+                    取消済みを確かめて注文変更を終了する
                 </button>
             </form>
         </th:block>

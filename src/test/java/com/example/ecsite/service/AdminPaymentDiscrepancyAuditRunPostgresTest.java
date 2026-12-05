@@ -307,7 +307,7 @@ class AdminPaymentDiscrepancyAuditRunPostgresTest {
     private void discrepancy(LocalDateTime first,PaymentDiscrepancyHandlingStatus handling,boolean resolved) {
         var user=new User(); user.setUsername("monitor-"+UUID.randomUUID());user.setPassword("test");user.setEnabled(true);
         user.setCreatedAt(first);user.setUpdatedAt(first);users.saveAndFlush(user);
-        var order=orders.saveAndFlush(new com.example.ecsite.entity.Order(user.getId(),1000,first,first.plusHours(4)));
+        var order=orders.saveAndFlush(com.example.ecsite.support.TestOrders.legacy(user.getId(),1000,first,first.plusHours(4)));
         var payment=payments.saveAndFlush(new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,1000,first));
         // Feature147: checkout binds the payment as the order's active payment at once.
         order.bindActivePayment(payment);orders.saveAndFlush(order);

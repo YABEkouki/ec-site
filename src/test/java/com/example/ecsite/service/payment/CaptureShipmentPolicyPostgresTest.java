@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.verifyNoInteractions;
 import jakarta.persistence.EntityManager;
@@ -44,7 +45,7 @@ class CaptureShipmentPolicyPostgresTest {
             User user=new User(); user.setUsername("capture-policy-"+unique); user.setPassword("password");
             user.setCreatedAt(now); user.setUpdatedAt(now); user.setEnabled(true); users.saveAndFlush(user);
             LocalDateTime ordered=now.minusDays(1).toLocalDate().atTime(10,0);
-            Order order=new Order(user.getId(),200,ordered,ordered.withHour(14));
+            Order order=TestOrders.legacy(user.getId(),200,ordered,ordered.withHour(14));
             orders.saveAndFlush(order);
             // Feature147: as at checkout, the authorization exists and is the active payment before the preparation.
             Payment payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,200,now);

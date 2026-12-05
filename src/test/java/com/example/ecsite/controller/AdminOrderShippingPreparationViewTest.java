@@ -31,7 +31,7 @@ class AdminOrderShippingPreparationViewTest {
     private final AdminPaymentCancellationService cancellations = mock(AdminPaymentCancellationService.class);
     private final com.example.ecsite.service.orderchange.AdminOrderHoldViewService holds =
             mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class);
-    private final Order order = new Order(1L, 100, DEADLINE.withHour(10), DEADLINE);
+    private final Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, DEADLINE.withHour(10), DEADLINE);
     private final com.example.ecsite.service.emergency.EmergencyShippingStore emergency =
             mock(com.example.ecsite.service.emergency.EmergencyShippingStore.class);
     private boolean allowed = true;
@@ -54,7 +54,7 @@ class AdminOrderShippingPreparationViewTest {
                 mock(OrderStatusHistoryService.class), mock(OrderNoteService.class),
                 mock(OrderHandlingStatusHistoryService.class), mock(OrderShippingAddressHistoryService.class),
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
-                mock(AdminAccountService.class), payments, captures, cancellations, factory, paymentViewReader, mock(com.example.ecsite.service.orderchange.AdminOldCancelRecoveryViewService.class), holds);
+                mock(AdminAccountService.class), payments, captures, cancellations, factory, paymentViewReader, holds);
         when(emergency.isAllowed(org.mockito.ArgumentMatchers.any())).thenReturn(allowed);
         when(emergency.find(42L)).thenReturn(record);
         controller.setEmergencyShipping(emergency);

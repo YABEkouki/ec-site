@@ -116,7 +116,7 @@ class OrderChangeHistoryVerifierMutationTest {
     @Test void checkpointLocalAssessmentMustMatchEpoch(){var f=new Feature125EvidenceFixture(false,false,false,true,true);assertTrue(new OrderChangeHistoryVerifier().verify(f.bundle()).verifiedChanges().isEmpty());}
     @Test void legacyAndFeature125RemainExclusive(){
         var f=new Feature125EvidenceFixture(false);f.add(EvidenceSet.HISTORIES,row("id",90,"order_id",1,"evidence_version",null,"previous_history_id",null));
-        var r=new OrderChangeHistoryVerifier().verify(f.bundle());assertEquals(Displayability.PARTIAL,r.displayability());assertEquals(1,r.verifiedChanges().size());assertEquals(0,r.histories().stream().filter(d->d.classification()==Classification.LEGACY_CONFIRMED).count());
+        var r=new OrderChangeHistoryVerifier().verify(f.bundle());assertEquals(Displayability.PARTIAL,r.displayability());assertEquals(1,r.verifiedChanges().size());assertEquals(List.of(Reason.LEGACY_NOT_IMPLEMENTED),r.histories().stream().filter(d->d.classification()==Classification.UNVERIFIED).findFirst().orElseThrow().reasons());
     }
     @Test void appliedWithoutHistoryHasExplicitIssue(){
         var f=new Feature125EvidenceFixture(false);f.sets.get(EvidenceSet.HISTORIES).clear();var r=new OrderChangeHistoryVerifier().verify(f.bundle());assertTrue(r.issues().stream().anyMatch(i->i.reason()==Reason.APPLIED_WITHOUT_HISTORY));

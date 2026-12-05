@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -104,7 +105,7 @@ class PaymentShippingPreparationValidationPostgresTest {
             user.setCreatedAt(now);
             user.setUpdatedAt(now);
             users.saveAndFlush(user);
-            Order order = new Order(user.getId(), orderAmount, now, now.plusDays(1));
+            Order order = TestOrders.legacy(user.getId(), orderAmount, now, now.plusDays(1));
             if (orderAmount < 1000) order.incrementContentRevision();
             orders.saveAndFlush(order);
 

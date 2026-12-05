@@ -27,7 +27,7 @@ import com.example.ecsite.service.order.evidence.OrderEditCandidate.Line;
 import com.example.ecsite.service.orderchange.*;
 import com.example.ecsite.support.isolation.IsolatedTestMode;
 
-/** Feature140-B: batch edits (Feature125) never reach the legacy screens, expiry candidates or recovery targets.
+/** Feature140-B, Feature154-C1: the removed legacy screens answer 404 and change nothing, also for batch edits (Feature125).
  * Uses the fixture of {@link OrderEditReauthorizationIntegrationTest} on the latest schema. */
 @SpringBootTest(properties={"logging.level.root=WARN","spring.jpa.show-sql=false"})
 @AutoConfigureMockMvc
@@ -37,7 +37,6 @@ import com.example.ecsite.support.isolation.IsolatedTestMode;
 class LegacyChangeScopePostgresTest {
     @Autowired ApplicationContext context;
     @Autowired MockMvc mvc;
-    @Autowired AdminOldCancelRecoveryViewService recoveryViews;
     @MockitoBean PaymentGateway gateway;
     OrderEditReauthorizationIntegrationTest t;
 
@@ -69,8 +68,6 @@ class LegacyChangeScopePostgresTest {
         mvc.perform(get(recovery).with(user(admin()))).andExpect(status().isNotFound());
         mvc.perform(post(recovery).with(user(admin())).with(csrf()).param("requestId",UUID.randomUUID().toString())
             .param("expectedVersion","0").param("reason","VERIFY_OLD_CANCEL")).andExpect(status().isNotFound());
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(admin(),"unused",admin().getAuthorities()));
-        try{assertThat(recoveryViews.eligible(order)).isEmpty();}finally{SecurityContextHolder.clearContext();}
         assertThat(saved()).isEqualTo(before);verifyNoInteractions(gateway);
     }
     @Test void completedRetainedAuthorizationIsHidden() throws Exception {
@@ -114,25 +111,6 @@ class LegacyChangeScopePostgresTest {
               and r.payment_id=o.old_payment_id and r.request_kind='OLD_CANCEL' and r.purpose='ORDER_CHANGE_OLD_AUTH_CANCEL' where o.id=?)
             """,Boolean.class,op)).isTrue();
         assertHidden(f.order(),f.customer(),op);
-    }
-    @Test void expiredReservedBatchEditIsNotAnExpiryCandidate(){
-        var f=OrderPaymentEvidenceFoundationPostgresTest.fixture();
-        t.db.jdbc.update("update orders set ordered_at=localtimestamp-interval '3 days',change_deadline_at=localtimestamp-interval '2 days' where id=?",f.order());
-        OrderPaymentEvidenceFoundationPostgresTest.enroll(f);
-        // Seen from the transaction that records it, then rolled back.
-        assertThatThrownBy(()->OrderPaymentEvidenceFoundationPostgresTest.tx(()->{
-            t.db.jdbc.queryForObject("select id from orders where id=? for update",Long.class,f.order());
-            UUID op=OrderPaymentEvidenceFoundationPostgresTest.operation(f,0,6000,5000,"RETAIN_AUTH",null);
-            assertThat(t.db.jdbc.queryForObject("""
-                select state='RESERVED' and abort_request_id is null and switch_decided_at is null and new_payment_id is null
-                  and grace_until<=timezone('Asia/Tokyo',clock_timestamp()) from order_change_operations where id=?
-                """,Boolean.class,op)).isTrue();
-            var store=new OrderChangeStore(t.db.jdbc);
-            assertThat(store.operation(f.order(),op)).isPresent();
-            assertThat(store.legacyOperation(f.order(),op)).isEmpty();
-            assertThat(store.expiredReserved(1000)).noneMatch(c->c.operationId().equals(op));
-            throw new Rollback();
-        })).isInstanceOf(Rollback.class);
     }
     static final class Rollback extends RuntimeException {}
 }

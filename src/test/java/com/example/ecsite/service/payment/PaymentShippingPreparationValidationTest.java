@@ -32,7 +32,7 @@ class PaymentShippingPreparationValidationTest {
             new PaymentConsistencyEvaluator(), modificationGuard, mock(CaptureShipmentOperations.class), mock(OrderPaymentGuard.class));
 
     private Order order(int amount, int revision) {
-        Order order = new Order(1L, amount, NOW.minusHours(4), NOW);
+        Order order = com.example.ecsite.support.TestOrders.accepted(1L, amount, NOW.minusHours(4), NOW);
         ReflectionTestUtils.setField(order, "id", 10L);
         for (int i = 0; i < revision; i++) order.incrementContentRevision();
         return order;

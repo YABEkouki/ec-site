@@ -21,7 +21,7 @@ import com.example.ecsite.payment.PaymentGateway;
 import com.example.ecsite.payment.payjp.PayJpPaymentFlowObservation;
 import com.example.ecsite.payment.savedcard.SavedCardGateway;
 import com.example.ecsite.payment.savedcard.SavedCardGatewayException;
-import com.example.ecsite.service.orderchange.OrderChangeBrowserService.Card;
+import com.example.ecsite.service.orderchange.OrderChangeCard;
 import com.example.ecsite.service.orderchange.OrderReauthorizationTransactions;
 import com.example.ecsite.service.savedcard.OrderChangeCardSendStore.Send;
 import com.example.ecsite.service.savedcard.OrderChangeCardSendStore.SendType;
@@ -50,7 +50,7 @@ public class OrderChangeSavedCardService {
         NOT_AVAILABLE
     }
 
-    public record Result(Outcome outcome, Card card) {
+    public record Result(Outcome outcome, OrderChangeCard card) {
         static Result of(Outcome outcome) { return new Result(outcome, null); }
         @Override public String toString() { return "OrderChangeSavedCardResult[" + outcome + "]"; }
     }
@@ -145,7 +145,7 @@ public class OrderChangeSavedCardService {
     }
 
     /** Restarts the browser 3-D Secure of a confirm this site sent. Never sends the confirm again. */
-    public Optional<Card> authenticate(long userId, long orderId, UUID admission) {
+    public Optional<OrderChangeCard> authenticate(long userId, long orderId, UUID admission) {
         outside();
         if (!enabled()) return Optional.empty();
         List<Send> all = owned(userId, orderId, admission);
@@ -225,7 +225,7 @@ public class OrderChangeSavedCardService {
         return Result.of(Outcome.CONTINUE);
     }
 
-    private Optional<Card> actionCard(Send confirm) {
+    private Optional<OrderChangeCard> actionCard(Send confirm) {
         try {
             var observed = payments.observeOrderChangeFlow(confirm.flowId());
             if (observed == null || !confirm.flowId().equals(observed.id()) || !"requires_action".equals(observed.status()))
@@ -237,7 +237,7 @@ public class OrderChangeSavedCardService {
                             && !confirm.flowId().equals(recovered.result().providerTransactionId()))
                     || provider.publicKey() == null || provider.publicKey().isBlank())
                 return Optional.empty();
-            return Optional.of(new Card(provider.publicKey(), recovered.clientSecret(), returnUrl(confirm)));
+            return Optional.of(new OrderChangeCard(provider.publicKey(), recovered.clientSecret(), returnUrl(confirm)));
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }

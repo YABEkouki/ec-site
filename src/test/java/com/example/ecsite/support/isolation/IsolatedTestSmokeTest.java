@@ -23,7 +23,7 @@ class IsolatedTestSmokeTest {
         } else {
             assertThat(database).isEqualTo(IsolatedDatabaseGuard.address(expected.url()).database());
         }
-        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where version is not null and success",Integer.class)).isEqualTo(119);
+        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where version is not null and success",Integer.class)).isEqualTo(122);
         assertThat(jdbc.queryForObject("select state from order_edit_runtime_control where id=1",String.class)).isEqualTo("STOPPED");
         assertThat(jdbc.queryForObject("select to_regclass('order_payment_evidence_epochs') is not null",Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("select to_regclass('order_change_request_dispatches') is not null",Boolean.class)).isTrue();
@@ -36,7 +36,6 @@ class IsolatedTestSmokeTest {
         assertThat(context.getBeansOfType(com.example.ecsite.service.payment.PaymentAuditNotificationScheduler.class)).isEmpty();
         assertThat(context.getBeansOfType(com.example.ecsite.service.payment.PaymentDiscrepancyAuditScheduler.class)).isEmpty();
         assertThat(context.getBeansOfType(com.example.ecsite.service.payment.PaymentReconciliationScheduler.class)).isEmpty();
-        assertThat(context.getBeansOfType(com.example.ecsite.service.orderchange.NewFlowClosureScheduler.class)).isEmpty();
     }
     @Test void realExternalBeansAreBlocked(){
         assertThatThrownBy(()->context.getBean(org.springframework.mail.javamail.JavaMailSender.class).send(new org.springframework.mail.SimpleMailMessage())).isInstanceOf(IllegalStateException.class);

@@ -366,7 +366,7 @@ class PaymentSafetyClassifierTest {
     @CsvSource({"5500,5500,5500,0,0", "4500,5500,5500,1,0", "5500,5500,5500,1,0",
             "6000,5500,5500,1,0", "4500,5500,5000,1,0", "5500,5500,5000,0,0"})
     void amountPolicyAgreesWithExistingEvaluator(int orderAmount, int paymentAmount, int authAmount, int revision, int authRevision) {
-        var orderEntity = new com.example.ecsite.entity.Order(1L, orderAmount, T, T.plusHours(4));
+        var orderEntity = com.example.ecsite.support.TestOrders.legacy(1L, orderAmount, T, T.plusHours(4));
         org.springframework.test.util.ReflectionTestUtils.setField(orderEntity, "contentRevision", revision);
         var paymentEntity = new com.example.ecsite.entity.Payment(orderEntity,
                 com.example.ecsite.entity.PaymentProvider.PAYJP, com.example.ecsite.entity.PaymentMethod.CARD, paymentAmount, T);

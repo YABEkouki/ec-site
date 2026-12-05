@@ -5,7 +5,7 @@ import static com.example.ecsite.service.order.history.OrderChangeEvidenceBundle
 import static com.example.ecsite.service.order.history.OrderChangeHistoryVerificationResult.*;
 import static com.example.ecsite.service.order.history.OrderChangeEvidenceChecks.*;
 
-/** Pure historical verifier with exclusive Feature125 and known legacy writer paths. */
+/** Pure historical verifier. Only Feature125 writer paths are verified; any older history stays unverified. */
 public final class OrderChangeHistoryVerifier {
     public OrderChangeHistoryVerificationResult verify(OrderChangeEvidenceBundle evidence){
         Objects.requireNonNull(evidence);
@@ -25,9 +25,8 @@ public final class OrderChangeHistoryVerifier {
             for(var h:index.rows(EvidenceSet.HISTORIES)){
                 long id=number(h,"id");
                 if(!index.feature125(h)){
-                    try{var legacy=new LegacyOrderChangeVerifier(index).verify(h);decisions.add(new HistoryDecision(id,Classification.LEGACY_CONFIRMED,legacy,List.of()));}
-                    catch(Invalid invalid){decisions.add(unverified(id,invalid.reason));issues.add(new Issue(invalid.reason,EvidenceSet.HISTORIES,Long.toString(id)));}
-                    catch(IllegalArgumentException|ArithmeticException|NullPointerException|tools.jackson.core.JacksonException|java.time.DateTimeException malformed){decisions.add(unverified(id,Reason.UNKNOWN_FORMAT));issues.add(new Issue(Reason.UNKNOWN_FORMAT,EvidenceSet.HISTORIES,Long.toString(id)));}
+                    // Feature154-C1: a pre-Feature125 history is never verified (none exists in production). It stays unverified.
+                    decisions.add(unverified(id,Reason.LEGACY_NOT_IMPLEMENTED));issues.add(new Issue(Reason.LEGACY_NOT_IMPLEMENTED,EvidenceSet.HISTORIES,Long.toString(id)));
                     continue;
                 }
                 try {var verified=verifier.verify(h);decisions.add(new HistoryDecision(id,Classification.FEATURE125_CONFIRMED,verified,List.of()));}

@@ -17,15 +17,6 @@ public class OrderChangeFinancialRequestStore {
     private final JdbcTemplate jdbc;
     public OrderChangeFinancialRequestStore(JdbcTemplate jdbc){this.jdbc=jdbc;}
     public StoredOrderChangeRequest save(long paymentId,long transactionId,OrderChangeHttpRequest request){
-        return save(paymentId,transactionId,request,false);
-    }
-    /** Only a permit minted by the internal, validated preparation transaction may cross this boundary. */
-    public StoredOrderChangeRequest savePreparedAbort(com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.PreparedAbortRequest permit){
-        Objects.requireNonNull(permit);
-        if(!"NEW_ABORT".equals(permit.request().kind()))throw new IllegalArgumentException("Expected prepared new abort");
-        return save(permit.paymentId(),permit.transactionId(),permit.request(),true);
-    }
-    private StoredOrderChangeRequest save(long paymentId,long transactionId,OrderChangeHttpRequest request,boolean requestedAbort){
         requireTransaction();
         if(TransactionSynchronizationManager.isCurrentTransactionReadOnly())throw new IllegalStateException("Writable transaction required");
         var bridge=new com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge(jdbc);
@@ -62,8 +53,8 @@ public class OrderChangeFinancialRequestStore {
                 throw new IllegalArgumentException("Order change request content conflict");
             return saved;
         }
-        if(operation.get("abort_request_id")!=null&&(!requestedAbort||!"NEW_ABORT".equals(request.kind())
-                ||!"ABORTING".equals(operation.get("state"))||operation.get("abort_flow_closed_at")!=null))
+        // Feature154-C2: only the removed legacy withdrawal wrote an abort intent; such an operation gets no new request.
+        if(operation.get("abort_request_id")!=null)
             throw new IllegalStateException("Abort intent forbids unprepared financial requests");
         if(!"PENDING".equals(target.get("status")))throw new IllegalStateException("New request requires pending transaction");
         if(request.kind().equals("CREATE")&&(!"RESERVED".equals(operation.get("state"))||operation.get("switch_decided_at")!=null

@@ -63,7 +63,12 @@ class PaymentSafetyExpandPostgresTest {
 
     long order() {
         long userId = jdbc.queryForObject("insert into users(username,password,created_at,updated_at) values (?,'unused',localtimestamp,localtimestamp) returning id", Long.class, UUID.randomUUID().toString());
-        return jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at) values (?,5500,localtimestamp) returning id", Long.class, userId);
+        // Feature154-D3a: from V81 the order states its (LEGACY) acceptance mode, as V122 removed the default;
+        // historical targets before V81 have no such column.
+        boolean mode = Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from information_schema.columns where table_schema=current_schema() and table_name='orders' and column_name='acceptance_mode')", Boolean.class));
+        return mode
+                ? jdbc.queryForObject("insert into orders(acceptance_mode,user_id,total_amount,change_deadline_at) values ('LEGACY',?,5500,localtimestamp) returning id", Long.class, userId)
+                : jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at) values (?,5500,localtimestamp) returning id", Long.class, userId);
     }
     long payment(long order) {
         return jdbc.queryForObject("insert into payments(order_id,provider,payment_method,status,amount,provider_payment_id) values (?,'PAYJP','CARD','AUTHORIZED',5500,?) returning id", Long.class, order, "pfw_" + UUID.randomUUID().toString().replace("-", ""));

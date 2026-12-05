@@ -8,7 +8,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.example.ecsite.config.PayJpProperties;
 import com.example.ecsite.payment.*;
 import com.example.ecsite.service.orderchange.OrderReauthorizationTransactions;
-import com.example.ecsite.service.orderchange.OrderChangeBrowserService.Card;
+import com.example.ecsite.service.orderchange.OrderChangeCard;
 
 /** Scoped adapter to the existing first-confirm marker and Widget. GET transport never holds DB locks. */
 @Service
@@ -25,7 +25,7 @@ public class OrderEditCardService {
             ||!("https".equals(origin.getScheme())||("http".equals(origin.getScheme())&&"localhost".equals(origin.getHost()))))
             throw new IllegalArgumentException("A trusted root application origin is required");
     }
-    public Optional<Card> start(long order,long customer,UUID admission){
+    public Optional<OrderChangeCard> start(long order,long customer,UUID admission){
         if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Browser transport requires no caller transaction");
         try{
             var prepared=transactions.prepareOrderEditBrowser(order,customer,admission);if(prepared.isEmpty())return Optional.empty();
@@ -37,7 +37,7 @@ public class OrderEditCardService {
                 ||(recovered.result().providerTransactionId()!=null&&!target.flow().equals(recovered.result().providerTransactionId()))||recovered.clientSecret()==null||recovered.clientSecret().isBlank()
                 ||provider.publicKey()==null||provider.publicKey().isBlank())return Optional.empty();
             if(!transactions.issueOrderEditBrowser(target,observed,started))return Optional.empty();
-            return Optional.of(new Card(provider.publicKey(),recovered.clientSecret(),origin.resolve(
+            return Optional.of(new OrderChangeCard(provider.publicKey(),recovered.clientSecret(),origin.resolve(
                 "/orders/"+order+"/edit/"+admission+"/payment/return").toString()));
         }catch(RuntimeException unavailable){return Optional.empty();} // No guessed rollback or automatic reissue.
     }

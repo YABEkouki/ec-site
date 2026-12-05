@@ -5,7 +5,6 @@ import com.example.ecsite.entity.*;
 import com.example.ecsite.payment.*;
 import com.example.ecsite.payment.orderchange.*;
 import com.example.ecsite.service.payment.*;
-import com.example.ecsite.payment.payjp.PayJpPaymentFlowObservation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.*;
@@ -22,12 +21,10 @@ public class OrderReauthorizationService {
             OrderChangeFinancialRequestStore requests,PlatformTransactionManager manager){
         this.results=results;this.gateway=gateway;this.sender=new OrderChangeRequestSender(requests,gateway,manager);
     }
-    public OrderReauthorizationTransactions.View advance(long orderId,UUID operationId){return advanceInternal(orderId,operationId,null);}
+    /** Feature154-D2: the only entry; the legacy quantity-increase route (advance without an order edit owner) is gone. */
     public OrderReauthorizationTransactions.View advanceForOrderEdit(long orderId,UUID operationId,com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner){
-        return advanceInternal(orderId,operationId,Objects.requireNonNull(owner));
-    }
-    private OrderReauthorizationTransactions.View advanceInternal(long orderId,UUID operationId,com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner){
-        var view=owner==null?results.prepare(orderId,operationId):results.prepareForOrderEdit(orderId,operationId,owner);
+        Objects.requireNonNull(owner);
+        var view=results.prepareForOrderEdit(orderId,operationId,owner);
         if(stopped(view)||view.abortRequested())return view;
         if(view.newFlow()==null){
             try{
@@ -50,7 +47,7 @@ public class OrderReauthorizationService {
                 view=results.authorization(orderId,operationId,observed);
                 if(!view.abortRequested()&&"AUTHORIZED".equals(view.state())){
                     var old=gateway.observeOrderChangeFlow(view.oldFlow());
-                    view=owner==null?results.decide(orderId,operationId,observed,old):results.decideForOrderEdit(orderId,operationId,observed,old,owner);
+                    view=results.decideForOrderEdit(orderId,operationId,observed,old,owner);
                 }
             }catch(PaymentGatewayException failure){return results.describe(orderId,operationId);}
         }
@@ -71,14 +68,8 @@ public class OrderReauthorizationService {
             try{view=results.cancellation(orderId,operationId,abort,gateway.observeOrderChangeFlow(abort?view.newFlow():view.oldFlow()));
             }catch(PaymentGatewayException unknown){return results.describe(orderId,operationId);}
         }
-        if(owner==null&&"COMMIT_PENDING".equals(view.state()))return commitObserved(view);
+        // COMMIT_PENDING is applied by the order edit itself (OrderEditApplicationTransactions), not here.
         return view;
-    }
-    private OrderReauthorizationTransactions.View commitObserved(OrderReauthorizationTransactions.View view){
-        PayJpPaymentFlowObservation observed;
-        try{observed=gateway.observeOrderChangeFlow(view.newFlow());}catch(PaymentGatewayException unknown){return view;}
-        // Deliberately do not swallow DB failures: COMMIT_PENDING remains durable and the whole switch rolls back.
-        return results.complete(view.orderId(),view.id(),observed);
     }
     /** GET-only result convergence used by webhook, reconciliation and explicit restart recovery. */
     public PaymentSynchronizationOutcome synchronize(PaymentOperationSnapshot snapshot){
@@ -96,7 +87,6 @@ public class OrderReauthorizationService {
         }catch(IllegalArgumentException identityConflict){return PaymentSynchronizationOutcome.CONFLICT;}
         var view=applied;
         if(view.flowClosed())return PaymentSynchronizationOutcome.SKIPPED;
-        if("COMMIT_PENDING".equals(view.state()))view=commitObserved(view);
         return List.of("AUTHORIZING","AUTH_UNKNOWN","REQUIRES_ACTION","OLD_CANCEL_UNKNOWN","ABORT_UNKNOWN").contains(view.state())
             ?PaymentSynchronizationOutcome.WAITING:PaymentSynchronizationOutcome.APPLIED;
     }
@@ -108,7 +98,7 @@ public class OrderReauthorizationService {
         if(view.abortRequest()!=null)view=results.cancellation(orderId,operationId,true,gateway.observeOrderChangeFlow(view.newFlow()));
         else if(view.oldCancelRequest()!=null)view=results.cancellation(orderId,operationId,false,gateway.observeOrderChangeFlow(view.oldFlow()));
         else view=results.authorization(orderId,operationId,gateway.observeOrderChangeFlow(view.newFlow()));
-        return "COMMIT_PENDING".equals(view.state())?commitObserved(view):view;
+        return view;
     }
     private boolean stopped(OrderReauthorizationTransactions.View view){return List.of("COMPLETED","ABORTED","MANUAL_REVIEW").contains(view.state());}
 }

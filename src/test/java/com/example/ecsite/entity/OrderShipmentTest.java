@@ -13,7 +13,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class OrderShipmentTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 16, 15, 0);
     private Order order(boolean manual, boolean prepared) {
-        Order order = new Order(1L, 200, NOW.withHour(10), NOW.withHour(14));
+        Order order = com.example.ecsite.support.TestOrders.accepted(1L, 200, NOW.withHour(10), NOW.withHour(14));
         order.addItem(new OrderItem(1L, "item", 1L, "category", 1L, "tax", "tax", BigDecimal.ZERO, 100, 2));
         order.incrementContentRevision();
         if (manual) order.markAsPaid();

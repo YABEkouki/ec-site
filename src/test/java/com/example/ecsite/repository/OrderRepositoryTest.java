@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -2364,7 +2365,7 @@ class OrderRepositoryTest {
         User user = createUser("order-charge-user");
         TaxCategory taxCategory = getStandardTaxCategory();
 
-        Order order = new Order(
+        Order order = TestOrders.legacy(
                 user.getId(),
                 1550,
                 LocalDateTime.of(2026, 9, 29, 10, 0),
@@ -2413,7 +2414,7 @@ class OrderRepositoryTest {
 
         TaxCategory taxCategory = getStandardTaxCategory();
 
-        Order order = new Order(
+        Order order = TestOrders.legacy(
                 user.getId(),
                 1550,
                 LocalDateTime.of(
@@ -2480,7 +2481,7 @@ class OrderRepositoryTest {
                         .plusDays(1)
                         .atTime(14, 0);
 
-        Order order = new Order(
+        Order order = TestOrders.legacy(
                 userId,
                 totalAmount,
                 orderedAt,
@@ -2500,7 +2501,7 @@ class OrderRepositoryTest {
 
         TaxCategory taxCategory = getStandardTaxCategory();
 
-        Order order = new Order(
+        Order order = TestOrders.legacy(
                 user.getId(),
                 1550,
                 LocalDateTime.of(
@@ -2584,7 +2585,7 @@ class OrderRepositoryTest {
                                 .plusDays(1)
                                 .atTime(14, 0);
 
-        Order order = new Order(
+        Order order = TestOrders.legacy(
                 userId,
                 item.getSubtotal(),
                 orderedAt,

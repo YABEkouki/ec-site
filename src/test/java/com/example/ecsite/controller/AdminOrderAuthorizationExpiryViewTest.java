@@ -41,7 +41,7 @@ class AdminOrderAuthorizationExpiryViewTest {
     private final AdminAuthorizationExpiryQueries expiries = mock(AdminAuthorizationExpiryQueries.class);
     private final ExpiredAuthorizationCancellationService expiredCancellations = mock(ExpiredAuthorizationCancellationService.class);
     private AdminOrderController controller;
-    private final Order order = new Order(1L, 100, DEADLINE.withHour(10), DEADLINE);
+    private final Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, DEADLINE.withHour(10), DEADLINE);
 
     private MockMvc mvc() {
         ReflectionTestUtils.setField(order, "id", 42L);
@@ -55,7 +55,6 @@ class AdminOrderAuthorizationExpiryViewTest {
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
                 mock(AdminAccountService.class), mock(PaymentService.class), mock(PaymentCaptureService.class),
                 mock(AdminPaymentCancellationService.class), factory, paymentViewReader,
-                mock(com.example.ecsite.service.orderchange.AdminOldCancelRecoveryViewService.class),
                 mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class));
         ReflectionTestUtils.invokeMethod(controller, "setAuthorizationExpiries", expiries);
         ReflectionTestUtils.invokeMethod(controller, "setExpiredCancellations", expiredCancellations);

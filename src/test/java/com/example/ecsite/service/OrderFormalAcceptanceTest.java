@@ -1,5 +1,6 @@
 package com.example.ecsite.service;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -86,7 +87,7 @@ class OrderFormalAcceptanceTest {
     @Test
     void legacyOrderKeepsStoredDeadlineAndIsNotReaccepted() {
         LocalDateTime orderedAt = LocalDateTime.of(2026, 11, 12, 13, 59);
-        Order legacy = new Order(1L, 100, orderedAt, orderedAt.withHour(14).withMinute(0));
+        Order legacy = TestOrders.legacy(1L, 100, orderedAt, orderedAt.withHour(14).withMinute(0));
         assertThat(legacy.getAcceptanceMode()).isEqualTo(OrderAcceptanceMode.LEGACY);
         assertThat(legacy.isFormallyAccepted()).isTrue();
         assertThat(legacy.isAwaitingAcceptance()).isFalse();

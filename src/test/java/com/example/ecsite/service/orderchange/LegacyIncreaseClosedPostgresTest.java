@@ -1,4 +1,5 @@
 package com.example.ecsite.service.orderchange;
+import com.example.ecsite.support.TestOrders;
 import com.example.ecsite.entity.*;
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.repository.*;
@@ -45,12 +46,11 @@ class LegacyIncreaseClosedPostgresTest {
         var user=new User();user.setUsername("increase-"+key);user.setPassword("password");user.setEnabled(true);user.setCreatedAt(now);user.setUpdatedAt(now);users.saveAndFlush(user);
         var category=categories.saveAndFlush(new Category(key));var tax=taxes.findAll().getFirst();
         var product=new Product();product.setName("item");product.setPrice(900);product.setStock(10);product.setCategory(category);product.setTaxCategory(tax);products.saveAndFlush(product);
-        var order=new Order(user.getId(),750,now,now.plusHours(1));
+        var order=TestOrders.legacy(user.getId(),750,now,now.plusHours(1));
         order.addItem(new OrderItem(product.getId(),"ordered item",category.getId(),category.getName(),tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),100,2));
         order.addCharge(new OrderCharge(OrderChargeType.SHIPPING,"送料・梱包料",550,tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),10));orders.saveAndFlush(order);
         histories.record(order,null,OrderStatus.ORDERED,OrderStatusHistoryActorType.USER,user.getId(),user.getUsername(),null);
-        // Feature147: on purpose, this legacy fixture leaves the order without an active payment (like orders before V55),
-        // so the legacy increase also covers ActivePaymentService.initializeForOrderChange setting it.
+        // Feature147: on purpose, this legacy fixture leaves the order without an active payment (like orders before V55).
         var payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,750,now);payment.setProviderPaymentId("pfw_"+key,now);payment.markAuthorized(now);payments.saveAndFlush(payment);
         var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,750,0,key,now);auth.markSucceeded(payment.getProviderPaymentId(),now);transactions.saveAndFlush(auth);
         return new Fixture(order.getId(),user.getId(),order.getItems().getFirst().getId(),product.getId());
@@ -65,15 +65,13 @@ class LegacyIncreaseClosedPostgresTest {
    rows.put(table,jdbc.queryForObject("select coalesce(jsonb_agg(to_jsonb(r) order by to_jsonb(r)::text),'[]'::jsonb)::text from "+table+" r",String.class));
   return rows;
  }
- @Test void everyEntranceOnlyGuidesToTheOrderDetail() throws Exception {
-  var f=fixture();var before=saved();String message="数量の変更は、注文詳細の「注文内容を変更する」から行ってください。";
+ /** Feature154-C1: the closed entrances were removed with the legacy increase; they answer 404 and change nothing. */
+ @Test void everyEntranceIsGone() throws Exception {
+  var f=fixture();var before=saved();
   for(var request:List.of(get(root(f)),
     post(root(f)+"/preview").with(csrf()).param("contentRevision","0").param("items[0].orderItemId",Long.toString(f.item())).param("items[0].quantity","5"),
     post(root(f)).with(csrf()).param("confirmationToken",UUID.randomUUID().toString())))
-   mvc.perform(request.with(customer(f.user()))).andExpect(status().isFound()).andExpect(redirectedUrl("/orders/"+f.order()))
-    .andExpect(flash().attribute("errorMessage",message)).andExpect(header().string("Cache-Control","no-store"));
-  mvc.perform(get("/orders/"+f.order()).flashAttr("errorMessage",message).with(customer(f.user())))
-   .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString(message)));
+   mvc.perform(request.with(customer(f.user()))).andExpect(status().isNotFound());
   assertThat(saved()).isEqualTo(before);verifyNoInteractions(gateway);
  }
  @Test void ownershipLoginAndCsrfAreStillRequired() throws Exception {
@@ -100,5 +98,12 @@ class LegacyIncreaseClosedPostgresTest {
   assertThat(saved()).isEqualTo(before);
  }
  @Autowired org.springframework.context.ApplicationContext context;
- static void rejects(org.assertj.core.api.ThrowableAssert.ThrowingCallable call){LegacyIncreaseClosureUpgradePostgresTest.rejects(call);}
+ static void rejects(org.assertj.core.api.ThrowableAssert.ThrowingCallable call){
+  org.assertj.core.api.Assertions.assertThatThrownBy(call).satisfies(e->{
+   Throwable t=e;while(t!=null&&!(t instanceof java.sql.SQLException))t=t.getCause();
+   org.assertj.core.api.Assertions.assertThat(t).as("%s",e).isNotNull();
+   org.assertj.core.api.Assertions.assertThat(((java.sql.SQLException)t).getSQLState()).isEqualTo("23514");
+   org.assertj.core.api.Assertions.assertThat(t).hasMessageContaining("legacy quantity increase is closed");
+  });
+ }
 }

@@ -1,5 +1,6 @@
 package com.example.ecsite.payment.capture;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.verifyNoInteractions;
 import java.sql.SQLException;
@@ -56,7 +57,7 @@ class CaptureRequestStorePostgresTest {
     Fixture fixture() {
         var now=orders.findCurrentTimeInTokyo();String suffix=UUID.randomUUID().toString();
         var u=new User();u.setUsername("capture-store-"+suffix);u.setPassword("unused");u.setEnabled(true);u.setCreatedAt(now);u.setUpdatedAt(now);users.saveAndFlush(u);
-        var order=new Order(u.getId(),5500,now,now.plusHours(1));orders.saveAndFlush(order);
+        var order=TestOrders.legacy(u.getId(),5500,now,now.plusHours(1));orders.saveAndFlush(order);
         var payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,6500,now);
         payment.setProviderPaymentId("pfw_"+suffix,now);payment.markAuthorized(now);payments.saveAndFlush(payment);
         // Feature147: checkout binds the authorization as the order's active payment at once.

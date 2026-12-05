@@ -1,5 +1,6 @@
 package com.example.ecsite.service.notification;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 
 import com.example.ecsite.payment.PaymentGateway;
@@ -59,7 +60,7 @@ class LegacyItemDecreaseNotificationPostgresTest {
             var category=categories.saveAndFlush(new Category(unique));var tax=taxes.findAll().getFirst();
             Product product=new Product();product.setName("notification product");product.setPrice(1000);product.setStock(7);
             product.setCategory(category);product.setTaxCategory(tax);products.saveAndFlush(product);
-            Order order=new Order(user.getId(),3550,now,now.plusDays(1));
+            Order order=TestOrders.legacy(user.getId(),3550,now,now.plusDays(1));
             order.addItem(new OrderItem(product.getId(),product.getName(),category.getId(),category.getName(),
                     tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),1000,3));
             order.addCharge(new OrderCharge(OrderChargeType.SHIPPING,"送料・梱包料",550,tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),10));

@@ -52,6 +52,22 @@ class OrderEditReauthorizationIntegrationTest {
     @MockitoBean PaymentGateway gateway;
     PaymentSafetyExpandPostgresTest db;
     String newStatus,oldCancelMode;
+    /** Feature156: "lost" = PAY.JP cancels the new authorization but the response and the next read of it are lost. */
+    String abortMode;
+    /** Feature156: the number of following reads of the new authorization that fail (Integer.MAX_VALUE: all). */
+    int newFlowObservationFailures;
+    /** Feature156: on a database shared by several tests, other tests' leftover orders are unreadable at PAY.JP. */
+    boolean foreignFlowsUnreadable;
+    /** Feature156-C: a canceled flow read without its amount_received field (evidence the application refuses). */
+    boolean canceledReceivedMissing;
+    /** Feature154-D2: the canceled original authorization read as "received,capturable" (NULL, 0, FULL or MISSING). */
+    String oldCanceledShape;
+    /** Feature154-D2: metadata returned for the new authorization instead of this change's order and operation. */
+    Map<String,Object> newFlowMetadata;
+    /** Feature154-D2: PAY.JP's expiry of the new authorization (expired_at), when set. */
+    String newFlowExpiredAt;
+    /** Feature154-D2: the new authorization is canceled at PAY.JP once the original authorization cancel succeeds. */
+    boolean newFlowLostAfterOldCancel;
     final AtomicBoolean oldCancelled=new AtomicBoolean();
     String oldFlow,newFlow;
     UUID operation;
@@ -71,7 +87,7 @@ class OrderEditReauthorizationIntegrationTest {
         OrderPaymentEvidenceFoundationPostgresTest.db=db;OrderPaymentEvidenceFoundationPostgresTest.jdbc=db.jdbc;
         OrderEditApplicationPlanPostgresTest.db=db;
         new OrderEditAdmissionFoundationPostgresTest().runtime(info);
-        reset(gateway);newStatus="requires_capture";oldCancelMode="success";oldCancelled.set(false);operation=null;
+        reset(gateway);newStatus="requires_capture";oldCancelMode="success";abortMode="success";newFlowObservationFailures=0;foreignFlowsUnreadable=false;canceledReceivedMissing=false;oldCanceledShape=null;newFlowMetadata=null;newFlowExpiredAt=null;newFlowLostAfterOldCancel=false;oldCancelled.set(false);operation=null;
     }
     @AfterEach void stopRuntime(){
         if(db!=null)db.jdbc.update("update order_edit_runtime_control set state='STOPPED',generation_id=null,version=version+1 where id=1");
@@ -102,30 +118,60 @@ class OrderEditReauthorizationIntegrationTest {
         when(gateway.sendOrderChangeRequest(any())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             var saved=((OrderChangeRequestSender.Dispatch)call.getArgument(0)).request();var request=saved.httpRequest();
+            if(foreignFlowsUnreadable&&request.orderId()!=f.order())throw new PaymentGatewayException("foreign order in a shared test database");
             assertThat(db.jdbc.queryForObject("select request_body from order_change_financial_requests where id=?",byte[].class,saved.id())).isEqualTo(request.body());
             int positivePlans=db.jdbc.queryForObject("select count(*) from order_edit_inventory_plans p join order_edit_admissions a on a.id=p.admission_id join order_change_operations o on o.order_id=a.order_id and o.submission_key=a.submission_key where o.id=? and p.reserve_quantity>0",Integer.class,request.operationId());
             assertThat(db.jdbc.queryForObject("select count(*) from order_edit_inventory_plans where operation_id=? and reserve_quantity>0 and reservation_state='HELD'",Integer.class,request.operationId())).isEqualTo(positivePlans);
             operation=request.operationId();newFlow="pfw_f125_"+operation;
             if("CREATE".equals(request.kind())){afterAmount=request.amount();return observation(newFlow,"requires_payment_method",afterAmount,Map.of());}
-            if("NEW_ABORT".equals(request.kind())){newStatus="canceled";return observation(newFlow,"canceled",afterAmount,Map.of());}
+            if("NEW_ABORT".equals(request.kind())){
+                newStatus="canceled";
+                if("lost".equals(abortMode)){newFlowObservationFailures=1;throw new PaymentGatewayException("lost abort response");}
+                return observation(newFlow,"canceled",afterAmount,Map.of());
+            }
             assertThat(request.kind()).isEqualTo("OLD_CANCEL");assertThat(request.amount()).isEqualTo(6000);
             if("unknown".equals(oldCancelMode))throw new PaymentGatewayException("lost cancel response");
+            // PAY.JP cancels the original authorization, but the response is lost.
+            if("lost".equals(oldCancelMode)){oldCancelled.set(true);throw new PaymentGatewayException(PaymentGatewayErrorCategory.TRANSPORT_RESULT_UNKNOWN,null,null,true);}
+            if(newFlowLostAfterOldCancel)newStatus="canceled";
             if("failed".equals(oldCancelMode))throw new PaymentGatewayException(PaymentGatewayErrorCategory.OTHER_HTTP_ERROR,400,"rejected",false);
             oldCancelled.set(true);return observation(oldFlow,"canceled",6000,Map.of());
         });
         when(gateway.observeOrderChangeFlow(anyString())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();String flow=call.getArgument(0);
-            if(flow.equals(oldFlow))return observation(flow,oldCancelled.get()?"canceled":"requires_capture",6000,Map.of());
+            if(flow.equals(oldFlow)){
+                if(oldCancelled.get()&&oldCanceledShape!=null){
+                    String[] shape=oldCanceledShape.split(",");var fields=new LinkedHashMap<String,Object>();
+                    fields.put("amount_received",shape[0].equals("NULL")?null:shape[0].equals("MISSING")?MISSING:Integer.valueOf(shape[0]));
+                    fields.put("amount_capturable",shape[1].equals("FULL")?6000:Integer.valueOf(shape[1]));
+                    return observation(flow,"canceled",6000,Map.of(),fields);
+                }
+                return observation(flow,oldCancelled.get()?"canceled":"requires_capture",6000,Map.of());
+            }
+            if(foreignFlowsUnreadable&&!flow.equals(newFlow))throw new PaymentGatewayException("foreign flow in a shared test database");
             assertThat(flow).isEqualTo(newFlow);
-            return observation(flow,newStatus,afterAmount,Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",operation.toString()));
+            if(newFlowObservationFailures>0){
+                if(newFlowObservationFailures!=Integer.MAX_VALUE)newFlowObservationFailures--;
+                throw new PaymentGatewayException("new flow unreadable");
+            }
+            var metadata=newFlowMetadata!=null?newFlowMetadata:Map.<String,Object>of("order_id",Long.toString(f.order()),"order_change_operation_id",operation.toString());
+            var fields=new LinkedHashMap<String,Object>();if(newFlowExpiredAt!=null)fields.put("expired_at",newFlowExpiredAt);
+            return observation(flow,newStatus,afterAmount,metadata,fields);
         });
     }
-    PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata){
+    /** A field value that removes the field from the observed JSON. */
+    static final Object MISSING=new Object();
+    PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata){return observation(flow,status,amount,metadata,Map.of());}
+    /** {@code overrides} replace the generated fields ({@link #MISSING} removes one). */
+    PayJpPaymentFlowObservation observation(String flow,String status,int amount,Map<String,Object> metadata,Map<String,Object> overrides){
         var fields=new LinkedHashMap<String,Object>();fields.put("id",flow);fields.put("status",status);fields.put("amount",amount);
         fields.put("currency","jpy");fields.put("capture_method","manual");fields.put("livemode",false);fields.put("metadata",metadata);
-        fields.put("amount_received",0);Integer capturable=null;
+        // PAY.JP returns amount_received=null for a canceled authorization (Feature156, test mode); 0 elsewhere here.
+        if(!(status.equals("canceled")&&canceledReceivedMissing))fields.put("amount_received",status.equals("canceled")?null:0);Integer capturable=null;
         if(status.equals("requires_capture"))capturable=amount;else if(status.equals("canceled"))capturable=0;
         fields.put("amount_capturable",capturable);
+        if(status.equals("canceled"))fields.put("canceled_at","2026-01-01T00:00:00Z"); // PAY.JP sets it on every canceled flow
+        overrides.forEach((name,value)->{if(value==MISSING)fields.remove(name);else fields.put(name,value);});
         var mapper=tools.jackson.databind.json.JsonMapper.builder().build();var raw=mapper.readTree(mapper.writeValueAsString(fields));
         return mapper.treeToValue(raw,PayJpPaymentFlowObservation.class).withOldCancellationEvidence(OldAuthorizationCancellationEvidence.fromJson(raw,CONNECTION));
     }
@@ -215,12 +261,6 @@ class OrderEditReauthorizationIntegrationTest {
         var applications=new OrderEditApplicationTransactions(db.source,CONNECTION);var prepared=applications.prepare(owner);
         UUID op=applications.initializeReauthorization(prepared,MockOrderAuthorizationTransport.observe(prepared.expected()));
         var view=financeTransactions.prepareForOrderEdit(f.order(),op,owner);assertThat(view.createRequest()).isNotNull();
-        assertThat(financeTransactions.issueBrowserConfirmation(f.order(),op,null)).isFalse();
-        long version=db.jdbc.queryForObject("select version from order_change_operations where id=?",Long.class,op);
-        var abort=new com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.AbortRequest(f.order(),f.customer(),op,UUID.randomUUID(),version,
-            com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.AbortRequesterType.CUSTOMER,
-            com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.AbortReasonCode.CUSTOMER_REQUEST);
-        assertThat(financeTransactions.requestAbort(abort).result()).isEqualTo(com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.AbortResult.NOT_ALLOWED);
         assertThat(controls.resolve(new OrderEditExecution.Resolution(id,UUID.randomUUID(),owner.attemptId(),owner.token(),owner.controlVersion(),OrderEditExecution.Disposition.UNKNOWN,"TEST_OWNER_RETIRED")).outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
         assertThatThrownBy(()->financeTransactions.prepareForOrderEdit(f.order(),op,owner)).isInstanceOf(RuntimeException.class);
         assertThatThrownBy(()->new OrderChangeRequestSender(requestStore,gateway,manager).send(view.createRequest(),owner)).isInstanceOf(RuntimeException.class);
@@ -415,43 +455,126 @@ class OrderEditReauthorizationIntegrationTest {
         assertThat(holds.listForOrder(f.order())).isEmpty();
     }
 
-    /** Test seam (test DB only): records the Feature128 14:05 NOT_ADOPTED decision for an owned operation whose
-     * real deadline is two days ahead. Only the final-decision row is forged, with the guard trigger disabled for
-     * this single INSERT; every other step below runs through production code and the real DB triggers. Owned
-     * evidence makes the deadline itself immutable and V71 pins it to 14:00, so it cannot be moved instead. */
-    void forgeNotAdoptedFinalDecision(UUID op){
-        db.jdbc.execute("alter table order_change_final_decisions disable trigger f128_final_decision_guard");
-        try{
-            db.jdbc.update("""
-                insert into order_change_final_decisions(operation_id,order_id,outcome,shipping_disposition,reason_code,deadline_at,final_at,
-                  operation_state,operation_version,switch_decided_at,decided_at)
-                select o.id,o.order_id,'NOT_ADOPTED','HOLD','AUTHORIZATION_INCOMPLETE',r.change_deadline_at,r.change_deadline_at+interval '5 minutes',
-                  o.state,o.version,null,r.change_deadline_at+interval '5 minutes'
-                from order_change_operations o join orders r on r.id=o.order_id where o.id=? and o.switch_decided_at is null
-                """,op);
-        }finally{db.jdbc.execute("alter table order_change_final_decisions enable trigger f128_final_decision_guard");}
-        assertThat(db.jdbc.queryForObject("select count(*) from order_change_final_decisions where operation_id=?",Integer.class,op)).isOne();
-    }
     String operationState(UUID op){return db.jdbc.queryForObject("select state from order_change_operations where id=?",String.class,op);}
 
-    // Feature130-B: after Feature129-B cancels the late new authorization of a NOT_ADOPTED owned change, the
-    // admission is parked REVIEW_REQUIRED. The same reconciliation now closes it, so shipping/capture are released.
-    UUID notAdoptedInFlight(OrderEditAdmissionServicePostgresTest.Fixture f){
-        long added=helper().product(f,7000);
+    // ---- Feature154-D2: owned-change coverage of the removed legacy reauthorization tests ----
+
+    /** G1: a canceled original authorization is accepted with a null or 0 received amount, whatever is still shown as
+     * capturable; the change completes after a lost cancel response with exactly one cancel POST. */
+    @ParameterizedTest @org.junit.jupiter.params.provider.CsvSource({"0,0","NULL,FULL","NULL,0","0,FULL"})
+    void oldCancellationObservedShapesConvergeWithoutReposting(String received,String capturable){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
         UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
-        newStatus="processing";
-        assertThat(service().execute(id).status()).isNotEqualTo(OrderEditExecutionService.Status.COMPLETED);assertHeld(id);
-        assertThat(operation).isNotNull();forgeNotAdoptedFinalDecision(operation);
-        newStatus="requires_capture"; // PAY.JP succeeds after 14:05
-        return id;
+        oldCancelMode="lost";oldCanceledShape=received+","+capturable;
+        var execution=service();execution.execute(id);
+        for(int i=0;i<5&&!"COMPLETED".equals(operationState(operation));i++){waitForRetryWindow(id);execution.reconcile(id);}
+        assertThat(operationState(operation)).isEqualTo("COMPLETED");
+        assertThat(db.jdbc.queryForObject("select status from payments where id=?",String.class,f.payment())).isEqualTo("CANCELLED");
+        assertThat(db.jdbc.queryForObject("select active_payment_id from orders where id=?",Long.class,f.order())).isNotEqualTo(f.payment());
+        assertThat(db.jdbc.queryForObject("select total_amount from orders where id=?",Integer.class,f.order())).isEqualTo(afterAmount);
+        assertThat(db.jdbc.queryForList("select reservation_state from order_edit_inventory_plans where admission_id=? and reserve_quantity>0",String.class,id)).containsOnly("CONSUMED");
+        verify(gateway,times(2)).sendOrderChangeRequest(any()); // CREATE and one OLD_CANCEL
     }
+    /** G1: without the received-amount field the cancel is not proven: the switch stays decided, nothing is applied
+     * and nothing is sent again. */
+    @Test void canceledOldAuthorizationWithoutAReceivedAmountIsReviewedAndNeverReposted(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        oldCancelMode="lost";oldCanceledShape="MISSING,0";
+        var execution=service();execution.execute(id);
+        for(int i=0;i<3;i++){waitForRetryWindow(id);execution.reconcile(id);}
+        assertThat(operationState(operation)).isEqualTo("MANUAL_REVIEW");
+        assertThat(db.jdbc.queryForObject("select switch_decided_at is not null from order_change_operations where id=?",Boolean.class,operation)).isTrue();
+        assertThat(db.jdbc.queryForObject("select status from payments where id=?",String.class,f.payment())).isEqualTo("AUTHORIZED");
+        assertOriginalContent(f);assertHeld(id);
+        verify(gateway,times(2)).sendOrderChangeRequest(any());
+    }
+    /** G2: an owned change in manual review is not reopened by a later GET, whatever PAY.JP reports. */
+    @Test void manualReviewIsNotReopenedByLaterProviderEvidence(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        newFlowMetadata=Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",UUID.randomUUID().toString());
+        service().execute(id);assertThat(operationState(operation)).isEqualTo("MANUAL_REVIEW");
+        newFlowMetadata=null;clearInvocations(gateway);
+        assertThat(finance.reconcile(f.order(),operation).state()).isEqualTo("MANUAL_REVIEW");
+        var proper=observation(newFlow,"requires_capture",afterAmount,Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",operation.toString()));
+        assertThat(financeTransactions.authorization(f.order(),operation,proper).state()).isEqualTo("MANUAL_REVIEW");
+        verifyNoInteractions(gateway);assertOriginalContent(f);assertHeld(id);
+    }
+    /** G3: the new authorization is gone after the original one was canceled: the order is never switched to it, and
+     * the change stays held (stock and shipping) for an administrator. */
+    @Test void lostNewAuthorizationAfterTheOldCancelHoldsTheOrderForReview(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        newFlowLostAfterOldCancel=true;
+        // The read of the new authorization that precedes the switch also sees it canceled.
+        doAnswer(call->{
+            OrderAuthorizationObservation.Expected expected=call.getArgument(0);
+            if(!expected.flowId().equals(newFlow)||!"canceled".equals(newStatus))return MockOrderAuthorizationTransport.observe(expected);
+            return MockOrderAuthorizationTransport.observeRaw(expected,"""
+                {"id":"%s","status":"canceled","amount":%d,"currency":"jpy","capture_method":"manual","livemode":false,
+                 "amount_received":null,"amount_capturable":0,"metadata":{"order_id":"%s","order_change_operation_id":"%s"}}
+                """.formatted(newFlow,afterAmount,f.order(),operation),java.time.Clock.systemUTC(),System::nanoTime);
+        }).when(gateway).observeOrderAuthorization(any());
+        var execution=service();assertThat(execution.execute(id).status()).isNotEqualTo(OrderEditExecutionService.Status.COMPLETED);
+        for(int i=0;i<3;i++){waitForRetryWindow(id);assertThat(execution.reconcile(id).status()).isNotEqualTo(OrderEditExecutionService.Status.COMPLETED);}
+        assertThat(operationState(operation)).isNotEqualTo("COMPLETED");
+        assertThat(db.jdbc.queryForObject("select status from payments where id=?",String.class,f.payment())).isEqualTo("CANCELLED");
+        assertThat(db.jdbc.queryForObject("select total_amount from orders where id=?",Integer.class,f.order())).isEqualTo(6000);
+        assertThat(db.jdbc.queryForObject("select count(*) from order_content_change_histories where order_id=?",Integer.class,f.order())).isZero();
+        assertHeld(id);assertThat(admissionBlocks(id)).isTrue();
+        verify(gateway,times(2)).sendOrderChangeRequest(any());
+    }
+    /** G4: a new authorization carrying another change's metadata never leads to the original authorization cancel. */
+    @Test void mismatchedNewFlowMetadataNeverReachesTheOldCancel(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        newFlowMetadata=Map.of("order_id",Long.toString(f.order()),"order_change_operation_id",UUID.randomUUID().toString());
+        var execution=service();execution.execute(id);execution.reconcile(id);
+        assertThat(operationState(operation)).isEqualTo("MANUAL_REVIEW");assertThat(oldCancelled).isFalse();
+        assertThat(db.jdbc.queryForObject("select count(*) from order_change_financial_requests where operation_id=? and request_kind='OLD_CANCEL'",Integer.class,operation)).isZero();
+        assertOriginalContent(f);assertHeld(id);verify(gateway,times(1)).sendOrderChangeRequest(any());
+    }
+    /** G6: the hold list's SQL rule for an admission matches the shipping gate's rule for every state shape. */
+    @Test void holdListAdmissionRuleMatchesTheShippingGateForEveryStateShape() throws Exception {
+        var blocks=OrderEditAdmissionGuard.class.getDeclaredMethod("blocks",String.class,String.class,boolean.class,boolean.class);
+        blocks.setAccessible(true);
+        var admissions=new ArrayList<String>(List.of("RECORDED_UNVERIFIED","UNPROVEN","ACCEPTED","REJECTED_LATE","UNKNOWN"));admissions.add(null);
+        var executions=new ArrayList<String>(List.of("NOT_READY","QUEUED","OBSERVING","APPLYING","COMPLETED","FAILED_UNAPPLIED",
+            "CLOSED_UNAPPLIED","REVIEW_REQUIRED","RECOVERY_PENDING","UNKNOWN"));executions.add(null);
+        int compared=0;
+        for(String admission:admissions)for(String execution:executions)for(boolean closed:List.of(true,false))for(boolean applied:List.of(true,false)){
+            boolean sql=db.jdbc.queryForObject("select "+com.example.ecsite.service.orderchange.AdminOrderHoldViewService.ADMISSION_BLOCKS
+                +" from (select ?::text admission_state,?::text execution_state,"
+                +"case when ? then clock_timestamp() end closed_at,case when ? then gen_random_uuid() end applied_operation_id) a",
+                Boolean.class,admission,execution,closed,applied);
+            assertThat(sql).as("%s/%s closed=%s applied=%s",admission,execution,closed,applied)
+                .isEqualTo((boolean)blocks.invoke(null,admission,execution,closed,applied));
+            compared++;
+        }
+        assertThat(compared).isEqualTo(6*11*4);
+    }
+    /** G7: the new authorization's expiry reported by PAY.JP is recorded for it (Feature135). */
+    @Test void reauthorizationRecordsTheProviderExpiryOfTheNewPayment(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);long added=helper().product(f,7000);
+        UUID id=accepted(f,List.of(new Line(null,added,1)),OrderChangeRoutePolicy.Route.REAUTHORIZE);mockTransport(f);
+        newFlowExpiredAt=java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusDays(7).truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString();
+        assertThat(service().execute(id).status()).isEqualTo(OrderEditExecutionService.Status.COMPLETED);
+        long next=db.jdbc.queryForObject("select new_payment_id from order_change_operations where id=?",Long.class,operation);
+        var row=db.jdbc.queryForMap("select source,expires_at from payment_authorization_expiries where payment_id=?",next);
+        assertThat(row).containsEntry("source","PROVIDER");
+        assertThat(((java.sql.Timestamp)row.get("expires_at")).toLocalDateTime()).isEqualTo(
+            java.time.OffsetDateTime.parse(newFlowExpiredAt).atZoneSameInstant(java.time.ZoneId.of("Asia/Tokyo")).toLocalDateTime());
+    }
+
+    // Feature154-D1: the 14:05 not-adopted tests moved to OrderEditDeadlinePostgresTest (moved database clock);
+    // the helpers below are shared with it.
     void waitForRetryWindow(UUID id){
         db.jdbc.queryForObject("select pg_sleep(least(5,greatest(0,coalesce(extract(epoch from next_attempt_at-clock_timestamp()),0))+0.02)) from order_edit_execution_controls where admission_id=?",Object.class,id);
     }
     void assertUnwound(OrderEditAdmissionServicePostgresTest.Fixture f){
         assertThat(operationState(operation)).isEqualTo("ABORTED");
         assertThat(newStatus).isEqualTo("canceled");
-        verify(gateway,never()).sendRequestedAbort(any());
         assertThat(db.jdbc.queryForObject("select count(*) from order_change_financial_requests where operation_id=? and request_kind='NEW_ABORT'",Integer.class,operation)).isOne();
         assertThat(db.jdbc.queryForObject("select count(*) from order_change_financial_requests where operation_id=? and request_kind='OLD_CANCEL'",Integer.class,operation)).isZero();
         assertThat(oldCancelled).isFalse();assertOriginalContent(f);
@@ -469,77 +592,6 @@ class OrderEditReauthorizationIntegrationTest {
         return db.jdbc.queryForObject("select f125_not_adopted_close_unapplied(?,?)",UUID.class,id,version);
     }
     long controlVersion(UUID id){return db.jdbc.queryForObject("select version from order_edit_execution_controls where admission_id=?",Long.class,id);}
-
-    @Test void notAdoptedOwnedCancellationClosesTheAdmissionAndReleasesTheShippingGate(){
-        var f=OrderEditAdmissionServicePostgresTest.fixture(false);UUID id=notAdoptedInFlight(f);
-        var reconciliation=new OrderEditNotAdoptedReconciliationService(db.jdbc,service());
-        for(int i=0;i<10&&db.jdbc.queryForObject("select closed_at is null from order_edit_admissions where id=?",Boolean.class,id);i++){
-            reconciliation.reconcileDue(100);waitForRetryWindow(id);
-        }
-        assertUnwound(f);
-        assertThat(db.jdbc.queryForList("select reservation_state from order_edit_inventory_plans where admission_id=? and reserve_quantity>0",String.class,id)).isNotEmpty().containsOnly("RELEASED");
-        var admission=db.jdbc.queryForMap("select admission_state,execution_state,reason_code,closed_at,applied_operation_id from order_edit_admissions where id=?",id);
-        assertThat(admission.get("admission_state")).isEqualTo("ACCEPTED");
-        assertThat(admission.get("execution_state")).isEqualTo("CLOSED_UNAPPLIED");
-        assertThat(admission.get("reason_code")).isEqualTo("CHANGE_NOT_ADOPTED");
-        assertThat(admission.get("closed_at")).isNotNull();assertThat(admission.get("applied_operation_id")).isNull();
-        assertThat(db.jdbc.queryForObject("select f125_not_adopted_closed(?)",Boolean.class,id)).isTrue();
-        assertThat(db.jdbc.queryForObject("select new_payment_id from order_edit_not_adopted_closures where admission_id=?",Long.class,id))
-            .isEqualTo(db.jdbc.queryForObject("select new_payment_id from order_change_operations where id=?",Long.class,operation));
-        // The shipping/capture gate and the administrator hold list agree that nothing is held any more.
-        assertThat(admissionBlocks(id)).isFalse();
-        var gateTx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.source));
-        gateTx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-        assertThatCode(()->gateTx.executeWithoutResult(s->new OrderEditAdmissionGuard(db.jdbc).requireClear(f.order()))).doesNotThrowAnyException();
-        assertThat(new com.example.ecsite.service.orderchange.AdminOrderHoldViewService(db.jdbc,java.time.Duration.ofMinutes(30)).listForOrder(f.order())).isEmpty();
-        // Nothing is left to do, and nothing contacts PAY.JP again.
-        clearInvocations(gateway);assertThat(reconciliation.reconcileDue(100)).isZero();verifyNoInteractions(gateway);
-        // Idempotent replay with the recorded version; any other version is a conflict.
-        long recorded=db.jdbc.queryForObject("select expected_version from order_edit_not_adopted_closures where admission_id=?",Long.class,id);
-        assertThat(closeNotAdopted(id,recorded)).isEqualTo(operation);
-        assertThatThrownBy(()->closeNotAdopted(id,recorded+1)).hasMessageContaining("replay conflict");
-        assertThat(db.jdbc.queryForObject("select count(*) from order_edit_unapplied_evidences where admission_id=?",Integer.class,id)).isOne();
-        // The generic closure still has no way in, and the proof is append-only.
-        assertThatThrownBy(()->db.jdbc.update("update order_edit_not_adopted_closures set expected_version=expected_version where admission_id=?",id)).hasMessageContaining("append only");
-        assertThatThrownBy(()->db.jdbc.update("delete from order_edit_not_adopted_closures where admission_id=?",id)).hasMessageContaining("append only");
-    }
-
-    @Test void notAdoptedClosureRefusesUnfinishedWorkStaleVersionsDetachedProofAndStoppedRuntime(){
-        var f=OrderEditAdmissionServicePostgresTest.fixture(false);UUID id=notAdoptedInFlight(f);
-        // Not yet unwound: the operation still holds a live new authorization.
-        assertThat(operationState(operation)).isNotEqualTo("ABORTED");
-        long early=controlVersion(id);
-        assertThatThrownBy(()->closeNotAdopted(id,early)).hasMessageContaining("fully unwound");
-        assertOpenReview(id);assertHeld(id);
-        // Unwind through the real 129-B path only (no closure pass).
-        var execution=service();
-        for(int i=0;i<10&&!"ABORTED".equals(operationState(operation));i++){execution.reconcile(id);waitForRetryWindow(id);}
-        assertUnwound(f);
-        assertThat(db.jdbc.queryForObject("select execution_state||':'||reason_code from order_edit_admissions where id=?",String.class,id)).isEqualTo("REVIEW_REQUIRED:REAUTHORIZATION_ABORTED");
-        assertOpenReview(id);
-        long version=controlVersion(id);
-        // The generic V72 closure keeps refusing the uncertain state.
-        var generic=new OrderEditExecutionCoordinator(db.source).closeUnapplied(new OrderUnappliedClosure.Command(id,UUID.randomUUID(),version,"CLOSED_UNAPPLIED","CHANGE_NOT_ADOPTED"));
-        assertThat(generic.outcome()).isNotEqualTo(OrderEditExecution.Outcome.RECORDED);assertOpenReview(id);
-        // Stale CAS version.
-        assertThatThrownBy(()->closeNotAdopted(id,version-1)).hasMessageContaining("CAS conflict");assertOpenReview(id);
-        // A proof row alone cannot commit without closing the admission in the same transaction.
-        assertThatThrownBy(()->db.jdbc.update("""
-            insert into order_edit_not_adopted_closures(admission_id,order_id,operation_id,new_payment_id,expected_version)
-            select ?,o.order_id,o.id,o.new_payment_id,? from order_change_operations o where o.id=?
-            """,id,version,operation)).hasMessageContaining("Incomplete atomic not-adopted closure");
-        assertOpenReview(id);
-        // Runtime STOPPED: the scheduler pass writes nothing and contacts nobody.
-        UUID generation=db.jdbc.queryForObject("select db_generation_id from order_edit_admissions where id=?",UUID.class,id);
-        var reconciliation=new OrderEditNotAdoptedReconciliationService(db.jdbc,execution);
-        db.jdbc.update("update order_edit_runtime_control set state='STOPPED',generation_id=null,version=version+1 where id=1");
-        clearInvocations(gateway);
-        assertThat(reconciliation.reconcileDue(100)).isZero();verifyNoInteractions(gateway);assertOpenReview(id);
-        db.jdbc.update("update order_edit_runtime_control set state='ISOLATED_TEST',generation_id=?,version=version+1 where id=1",generation);
-        // Back RUNNING: one closure, without any provider call.
-        assertThat(reconciliation.reconcileDue(100)).isOne();verifyNoInteractions(gateway);
-        assertThat(admissionBlocks(id)).isFalse();assertThat(db.jdbc.queryForObject("select f125_not_adopted_closed(?)",Boolean.class,id)).isTrue();
-    }
 
     OrderEditExecutionService.Result resumeAfterPolicyDelay(UUID id){
         var execution=service();var resumed=execution.reconcile(id);

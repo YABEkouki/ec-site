@@ -38,8 +38,14 @@ class CustomerOrderChangeEvidencePostgresTest extends OrderEditReauthorizationIn
     }
     @AfterAll static void stopDedicatedDatabase(){if(readerDatabase!=null)readerDatabase.stop();}
 
+    // Feature156: the not-adopted reconciliation picks candidates with f156_after_window_claimable (V120).
+    // This class stops the schema at V107 for its legacy fixtures, so this inherited scheduler test cannot run
+    // here; OrderEditReauthorizationIntegrationTest runs it against the latest schema. (Feature154-D1 moved the
+    // two 14:05 not-adopted tests to OrderEditDeadlinePostgresTest.)
+    static final String NEEDS_V120="Needs V120; covered by OrderEditReauthorizationIntegrationTest at the latest schema";
+    @Override @Test @org.junit.jupiter.api.Disabled(NEEDS_V120) void reconciliationLeavesOrdinaryInFlightAdmissionsAlone(){}
+
     @Autowired CustomerOrderChangeHistoryReadService historyReadService;
-    @Autowired com.example.ecsite.service.orderchange.OrderIncreaseService increases;
     @Autowired org.springframework.context.ApplicationContext applicationContext;
 
     void customer(long id){
@@ -153,16 +159,6 @@ class CustomerOrderChangeEvidencePostgresTest extends OrderEditReauthorizationIn
         customer(owner);var read=historyReadService.readForCustomer(old.order());
         assertThat(read.rows(EvidenceSet.OPERATIONS)).isEmpty();assertThat(read.rows(EvidenceSet.ITEM_CHANGES)).hasSize(2);
         assertThat(read.rows(EvidenceSet.ITEM_CHANGES)).filteredOn(r->"REMOVED".equals(r.value("change_type"))).singleElement().satisfies(r->assertThat(r.value("new_quantity")).isNull());
-    }
-    @Test void actualLegacyReauthorizationHasOperationButNoFeature125Admission(){
-        var f=com.example.ecsite.service.orderchange.LegacyOrderChangeEvidenceFixture.complete(applicationContext,gateway);
-        UUID audit=UUID.randomUUID();
-        db.jdbc.update("insert into order_change_closure_attempts(id,operation_id,order_id,new_payment_id,trigger_kind,context_digest,status,started_at,created_at) select ?,id,order_id,new_payment_id,'RECOVERY',decode(repeat('00',32),'hex'),'STARTED',clock_timestamp(),clock_timestamp() from order_change_operations where id=?",audit,f.operationId());
-        customer(f.customerId());clearInvocations(gateway);var result=historyReadService.readForCustomer(f.orderId());
-        assertThat(result.rows(EvidenceSet.LEGACY_CLOSURE_ATTEMPTS)).singleElement().satisfies(r->assertThat(r.value("id")).isEqualTo(audit.toString()));
-        assertThat(result.rows(EvidenceSet.HISTORIES)).hasSize(1);assertThat(result.rows(EvidenceSet.ADMISSIONS)).isEmpty();
-        assertThat(result.rows(EvidenceSet.OPERATIONS)).singleElement().satisfies(r->{assertThat(r.value("execution_version")).isNull();assertThat(r.value("state")).isEqualTo("COMPLETED");});
-        verifyNoInteractions(gateway);
     }
     @Test void requiresNewSuspendsWritableCallerAndRestoresIt(){
         var f=OrderEditAdmissionServicePostgresTest.fixture(false);customer(f.customer());

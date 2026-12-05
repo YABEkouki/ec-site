@@ -1,5 +1,6 @@
 package com.example.ecsite.controller;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
@@ -128,7 +129,7 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
             user.setPassword("password"); user.setEnabled(true); user.setCreatedAt(now); user.setUpdatedAt(now);
             users.saveAndFlush(user); userIds.add(user.getId());
             LocalDateTime orderedAt = now.minusDays(1).toLocalDate().atTime(10, 0);
-            Order order = new Order(user.getId(), 100, orderedAt, orderedAt.withHour(14));
+            Order order = TestOrders.legacy(user.getId(), 100, orderedAt, orderedAt.withHour(14));
             if (!kind.equals("card") && !kind.equals("missing-card")) order.markAsPaid();
             if (kind.equals("before")) ReflectionTestUtils.setField(order, "changeDeadlineAt", now.plusDays(1));
             if (kind.equals("SHIPPED") || kind.equals("CANCELLED"))
@@ -212,7 +213,7 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
                 .andExpect(flash().attribute("successMessage", "この注文は既に発送準備を開始しています。"));
         assertThat(row(id)).isEqualTo(saved);
         verify(preparation, times(2)).start(id, REASON, 0);
-        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(119);
+        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(122);
     }
 
     @ParameterizedTest
@@ -406,7 +407,7 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
     @Test
     void partialMetadataWarningUsesMockedGetBecauseV53ForbidsPersistingPartialRow() throws Exception {
         long id = fixture("manual");
-        Order partial = new Order(1L, 100, LocalDateTime.of(2026, 10, 15, 10, 0), LocalDateTime.of(2026, 10, 15, 14, 0));
+        Order partial = TestOrders.legacy(1L, 100, LocalDateTime.of(2026, 10, 15, 10, 0), LocalDateTime.of(2026, 10, 15, 14, 0));
         ReflectionTestUtils.setField(partial, "id", id);
         ReflectionTestUtils.setField(partial, "shippingPreparationStartedByAccountId", 7L);
         doReturn(partial).when(orderService).findOrderWithItems(id);

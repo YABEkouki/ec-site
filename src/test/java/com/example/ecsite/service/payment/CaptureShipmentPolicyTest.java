@@ -14,7 +14,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class CaptureShipmentPolicyTest {
     private final CaptureShipmentPolicy policy = new CaptureShipmentPolicy(new PaymentConsistencyEvaluator(), new CaptureShipmentSnapshotMatcher());
     private static final LocalDateTime NOW=LocalDateTime.of(2026,10,19,15,0);
-    private final Order order=new Order(1L,200,NOW.withHour(10),NOW.withHour(14));
+    private final Order order=com.example.ecsite.support.TestOrders.accepted(1L,200,NOW.withHour(10),NOW.withHour(14));
     private final List<Payment> payments=new ArrayList<>();
     private final List<PaymentTransaction> transactions=new ArrayList<>();
     private PaymentOperationSnapshot expected;

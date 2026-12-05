@@ -429,6 +429,47 @@ class OrderChangeFlowClosurePostgresTest {
         assertThat(page).contains("確認").doesNotContain("完了しなかった注文変更を終了する</button>");
         mvc.perform(post("/admin/orders/{id}/close-unfinished-change",f.order()).with(account).with(csrf())).andExpect(flash().attributeExists("errorMessage"));
     }
+    // Feature155: the customer's screens for a change left unfinished. Reading them never calls PAY.JP.
+    @Autowired OrderEditBrowserService browser;
+    @Autowired com.example.ecsite.config.OrderChangeClosureProperties closureProperties;
+    org.springframework.test.web.servlet.request.RequestPostProcessor customer(){
+        return user(new com.example.ecsite.security.CustomUserDetails(f.customer(),"f155-buyer","unused",true,List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+    }
+    String page(String path) throws Exception {
+        return mvc.perform(get(path).with(customer())).andExpect(status200()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    }
+    String result() throws Exception {return page("/orders/"+f.order()+"/edit/result?admission="+admission);}
+    String link(){return "/orders/"+f.order()+"/edit/result?admission="+admission;}
+    @Test void theCustomerFindsAWaitingChangeFromTheOrderDetail() throws Exception {
+        stuck(null);clearInvocations(gateway);
+        assertThat(operationState()).isEqualTo("AUTHORIZING");
+        assertThat(page("/orders/"+f.order())).contains("注文変更の手続き中です",link());
+        // The edit page refuses a new edit (the first reason found is shown) and links to the unfinished one.
+        assertThat(page("/orders/"+f.order()+"/edit")).contains("message-error",link()).doesNotContain("変更内容と金額を確認する");
+        // Within the window the customer may still start the card authentication from the result page.
+        assertThat(result()).contains("カード認証待ち","カード認証を開始する").doesNotContain("カード認証が完了しませんでした");
+        verifyNoInteractions(gateway);
+    }
+    @Test void aChangeLeftPastItsWindowSaysHowItEnds() throws Exception {
+        stuck();review();clearInvocations(gateway);
+        assertThat(page("/orders/"+f.order())).contains("注文変更の手続き中です",link());
+        var page=result();
+        assertThat(page).contains("カード認証が完了しませんでした","この変更は適用されません。元の注文の内容と金額はそのままです。","当店で取りやめの手続きをします。")
+            .doesNotContain("受付済み処理を継続する","変更を取りやめる</button>","result-automatic-closure","新しい編集要求を作成せず");
+        // With the automatic closure on, the page says by when it closes the change: the window, the wait and one interval.
+        var until=db.jdbc.queryForObject("select automatic_until from order_edit_execution_controls where admission_id=?",java.sql.Timestamp.class,admission).toInstant();
+        try{
+            browser.setClosure(new com.example.ecsite.config.OrderChangeClosureProperties(true,Duration.ofMinutes(60),Duration.ofMinutes(5),Duration.ofHours(6),20));
+            var by=java.time.LocalDateTime.ofInstant(until.plus(Duration.ofMinutes(65)),java.time.ZoneId.of("Asia/Tokyo"));
+            assertThat(result()).contains("この変更は、"+by.format(java.time.format.DateTimeFormatter.ofPattern("M月d日 H時mm分"))+"ごろまでに自動で取りやめます。")
+                .doesNotContain("当店で取りやめの手続きをします。","受付済み処理を継続する");
+        }finally{browser.setClosure(closureProperties);}
+        verifyNoInteractions(gateway);
+        // Closed: nothing is in progress any more.
+        assertThat(close()).isEqualTo(Outcome.CLOSED);assertClosed();
+        assertThat(page("/orders/"+f.order())).doesNotContain("注文変更の手続き中です",link());
+        assertThat(result()).contains("未適用終了").doesNotContain("カード認証が完了しませんでした");
+    }
     // Feature143-B: the automatic closure only requests; everything after that is the administrator's path above.
     static final Duration HOUR=Duration.ofHours(1),RETRY=Duration.ofHours(6),SECOND=Duration.ofSeconds(1);
     /**

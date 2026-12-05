@@ -32,7 +32,7 @@ class ManualOrderShipmentServiceTest {
         var roles = List.of(new SimpleGrantedAuthority("ROLE_ADMIN"));
         var actor = new AdminUserDetails(9L,"shipper","password",true,roles);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,"password",roles));
-        order = new Order(1L,100,NOW.withHour(10),NOW.withHour(14)); order.markAsPaid();
+        order = com.example.ecsite.support.TestOrders.accepted(1L,100,NOW.withHour(10),NOW.withHour(14)); order.markAsPaid();
         order.beginShippingPreparation(NOW.minusHours(1),7L,"preparer");
         when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
         when(orders.findCurrentTimeInTokyo()).thenReturn(NOW);

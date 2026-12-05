@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -451,7 +452,7 @@ class PaymentSynchronizationPostgresTest {
             User u=new User();u.setUsername("f120-"+unique);u.setPassword("password");u.setEnabled(true);u.setCreatedAt(now);u.setUpdatedAt(now);users.saveAndFlush(u);
             Category c=categories.saveAndFlush(new Category("f120-"+unique));TaxCategory tax=taxCategories.findAll().getFirst();
             LocalDateTime orderedAt=prepared?now.minusDays(1).toLocalDate().atTime(10,0):now;
-            Order o=new Order(u.getId(),3000,orderedAt,deadlines.calculate(orderedAt));
+            Order o=TestOrders.legacy(u.getId(),3000,orderedAt,deadlines.calculate(orderedAt));
             List<Long> productIds=new ArrayList<>();
             for(int price:List.of(1000,500)) {
                 Product p=new Product();p.setName("fixture");p.setPrice(price);p.setStock(10);p.setCategory(c);p.setTaxCategory(tax);products.saveAndFlush(p);productIds.add(p.getId());

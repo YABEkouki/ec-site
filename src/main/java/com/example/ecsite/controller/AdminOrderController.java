@@ -76,7 +76,6 @@ public class AdminOrderController {
 
     private final OrderShippingPreparationViewFactory shippingPreparationViewFactory;
     private final OrderPaymentViewReadService paymentViewReader;
-    private final com.example.ecsite.service.orderchange.AdminOldCancelRecoveryViewService recoveryViews;
     private final com.example.ecsite.service.orderchange.AdminOrderHoldViewService orderHoldViews;
 
     public AdminOrderController(
@@ -93,11 +92,10 @@ public class AdminOrderController {
             PaymentCaptureService paymentCaptureService,
             AdminPaymentCancellationService adminPaymentCancellationService,
             OrderShippingPreparationViewFactory shippingPreparationViewFactory,
-            OrderPaymentViewReadService paymentViewReader, com.example.ecsite.service.orderchange.AdminOldCancelRecoveryViewService recoveryViews,
+            OrderPaymentViewReadService paymentViewReader,
             com.example.ecsite.service.orderchange.AdminOrderHoldViewService orderHoldViews) {
 
         this.paymentViewReader = paymentViewReader;
-        this.recoveryViews = recoveryViews;
         this.orderHoldViews = orderHoldViews;
 
         this.shippingPreparationViewFactory = shippingPreparationViewFactory;
@@ -330,6 +328,7 @@ public class AdminOrderController {
         addThreeDsFlowCancellations(id, model);
         addChangeClosure(id, model);
         addExpiredChangeClosure(id, model);
+        addAbortCancelConfirmation(id, model);
         addShippingStop(id, model);
 
         model.addAttribute(
@@ -396,7 +395,6 @@ public class AdminOrderController {
                 "assignableAdmins",
                 assignableAdmins);
 
-        model.addAttribute("recoveryTargets", recoveryViews.eligible(id));
         try {
             model.addAttribute("orderHoldItems", orderHoldViews.listForOrder(id));
         } catch (org.springframework.dao.DataAccessException unavailable) {
@@ -764,6 +762,55 @@ public class AdminOrderController {
         } catch (org.springframework.dao.DataAccessException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute("errorMessage",
                     "終了処理の結果を確認できませんでした。最新の注文変更・決済の状態をご確認ください。");
+        }
+        return redirectToDetail(id, returnUrl);
+    }
+
+    private com.example.ecsite.service.changeclosure.AbortCancelConfirmationService abortCancelConfirmations;
+    /** Feature156-C. Spring always injects it; hand-built unit fixtures predate it and never offer it. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setAbortCancelConfirmations(com.example.ecsite.service.changeclosure.AbortCancelConfirmationService abortCancelConfirmations) {
+        this.abortCancelConfirmations = abortCancelConfirmations;
+    }
+
+    private void addAbortCancelConfirmation(long orderId, Model model) {
+        if (abortCancelConfirmations == null) return;
+        model.addAttribute("abortCancelConfirmations", abortCancelConfirmations.forOrder(orderId));
+        model.addAttribute("canConfirmAbortCancel", abortCancelConfirmations.confirmableOperation(orderId).isPresent());
+    }
+
+    @PostMapping("/{id}/confirm-abort-cancel")
+    public String confirmAbortCancel(
+            @PathVariable Long id,
+            @Valid @ModelAttribute AdminOrderStatusChangeForm form,
+            BindingResult bindingResult,
+            @RequestParam(required = false) String returnUrl,
+            @AuthenticationPrincipal AdminUserDetails loginUser,
+            RedirectAttributes redirectAttributes) {
+
+        if (bindingResult.hasErrors()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "変更理由・備考は500文字以内で入力してください。");
+            return redirectToDetail(id, returnUrl);
+        }
+        if (abortCancelConfirmations == null) {
+            redirectAttributes.addFlashAttribute("errorMessage", "この操作は利用できません。");
+            return redirectToDetail(id, returnUrl);
+        }
+        String note = form.getInternalNote() == null || form.getInternalNote().isBlank() ? null : form.getInternalNote().trim();
+        try {
+            var outcome = abortCancelConfirmations.confirm(id, loginUser.getId(), loginUser.getUsername(), note);
+            boolean success = outcome == com.example.ecsite.service.changeclosure.AbortCancelConfirmationService.Outcome.CONFIRMED;
+            redirectAttributes.addFlashAttribute(success ? "successMessage" : "errorMessage", switch (outcome) {
+                case CONFIRMED -> "PAY.JPで新しい与信の取消を確認しました。注文変更を取消済みにして在庫を戻します（反映されていない場合は数分後に再度ご確認ください）。受付は変更期限＋5分の最終判定のあとに自動で終了します。注文は変更前の内容のままです。";
+                case NOT_CANCELED -> "PAY.JPで新しい与信が取消済みになっていないため、何も変更しませんでした。PAY.JPの状態をご確認のうえ、開発担当へ連絡してください。";
+                case UNREADABLE -> "PAY.JPで決済の状態を確認できませんでした。注文変更は変わっていません。時間をおいて再度お試しください。";
+                case CHANGED -> "確認中に注文変更または決済の状態が変わったか、確認した内容がこの注文変更と一致しなかったため、何も変更しませんでした。最新の状態をご確認ください。";
+            });
+        } catch (com.example.ecsite.service.changeclosure.ChangeFlowClosureException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        } catch (org.springframework.dao.DataAccessException | IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "確認の結果を確認できませんでした。最新の注文変更・決済の状態をご確認ください。");
         }
         return redirectToDetail(id, returnUrl);
     }
