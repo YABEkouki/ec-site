@@ -1,10 +1,12 @@
 package com.example.ecsite.entity;
 
-import java.time.Instant;
-import java.util.UUID;
 import jakarta.persistence.*;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "payment_audit_notification_handling_histories")
@@ -43,22 +45,75 @@ public class PaymentAuditNotificationHandlingHistory {
 
     public PaymentAuditNotificationHandlingHistory() {}
 
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-    public Long getNotificationId() { return notificationId; }
-    public void setNotificationId(Long notificationId) { this.notificationId = notificationId; }
-    public PaymentAuditNotificationHandlingStatus getFromStatus() { return fromStatus; }
-    public void setFromStatus(PaymentAuditNotificationHandlingStatus fromStatus) { this.fromStatus = fromStatus; }
-    public PaymentAuditNotificationHandlingStatus getToStatus() { return toStatus; }
-    public void setToStatus(PaymentAuditNotificationHandlingStatus toStatus) { this.toStatus = toStatus; }
-    public Long getActorUserId() { return actorUserId; }
-    public void setActorUserId(Long actorUserId) { this.actorUserId = actorUserId; }
-    public String getActorUsername() { return actorUsername; }
-    public void setActorUsername(String actorUsername) { this.actorUsername = actorUsername; }
-    public String getComment() { return comment; }
-    public void setComment(String comment) { this.comment = comment; }
-    public UUID getEventId() { return eventId; }
-    public void setEventId(UUID eventId) { this.eventId = eventId; }
-    public Instant getChangedAt() { return changedAt; }
-    public void setChangedAt(Instant changedAt) { this.changedAt = changedAt; }
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public Long getNotificationId() {
+        return notificationId;
+    }
+
+    public void setNotificationId(Long notificationId) {
+        this.notificationId = notificationId;
+    }
+
+    public PaymentAuditNotificationHandlingStatus getFromStatus() {
+        return fromStatus;
+    }
+
+    public void setFromStatus(PaymentAuditNotificationHandlingStatus fromStatus) {
+        this.fromStatus = fromStatus;
+    }
+
+    public PaymentAuditNotificationHandlingStatus getToStatus() {
+        return toStatus;
+    }
+
+    public void setToStatus(PaymentAuditNotificationHandlingStatus toStatus) {
+        this.toStatus = toStatus;
+    }
+
+    public Long getActorUserId() {
+        return actorUserId;
+    }
+
+    public void setActorUserId(Long actorUserId) {
+        this.actorUserId = actorUserId;
+    }
+
+    public String getActorUsername() {
+        return actorUsername;
+    }
+
+    public void setActorUsername(String actorUsername) {
+        this.actorUsername = actorUsername;
+    }
+
+    public String getComment() {
+        return comment;
+    }
+
+    public void setComment(String comment) {
+        this.comment = comment;
+    }
+
+    public UUID getEventId() {
+        return eventId;
+    }
+
+    public void setEventId(UUID eventId) {
+        this.eventId = eventId;
+    }
+
+    public Instant getChangedAt() {
+        return changedAt;
+    }
+
+    public void setChangedAt(Instant changedAt) {
+        this.changedAt = changedAt;
+    }
 }

@@ -1,7 +1,5 @@
 package com.example.ecsite.entity;
 
-import java.time.LocalDateTime;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,30 +12,57 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "payment_transactions")
 public class PaymentTransaction {
 
-    @Column(name="order_change_operation_id",updatable=false)
+    @Column(name = "order_change_operation_id", updatable = false)
     private java.util.UUID orderChangeOperationId;
 
-    @Column(name="order_change_order_id",updatable=false)
+    @Column(name = "order_change_order_id", updatable = false)
     private Long orderChangeOrderId;
 
-    /** Dedicated future result route. Ordinary constructors intentionally still reject these purposes. */
-    public static PaymentTransaction forOrderChange(Payment payment,PaymentTransactionType type,int amount,int revision,
-            String key,LocalDateTime createdAt,PaymentTransactionPurpose purpose,java.util.UUID operationId){
-        if(operationId==null||payment==null||payment.getOrder()==null||payment.getOrder().getId()==null
-            ||!isOrderChangePurpose(type,purpose))throw new IllegalArgumentException("Invalid order change transaction");
-        var transaction=new PaymentTransaction(payment,type,amount,revision,key,createdAt);
-        transaction.purpose=purpose;transaction.orderChangeOperationId=operationId;transaction.orderChangeOrderId=payment.getOrder().getId();
+    /**
+     * Dedicated future result route. Ordinary constructors intentionally still reject these
+     * purposes.
+     */
+    public static PaymentTransaction forOrderChange(
+            Payment payment,
+            PaymentTransactionType type,
+            int amount,
+            int revision,
+            String key,
+            LocalDateTime createdAt,
+            PaymentTransactionPurpose purpose,
+            java.util.UUID operationId) {
+        if (operationId == null
+                || payment == null
+                || payment.getOrder() == null
+                || payment.getOrder().getId() == null
+                || !isOrderChangePurpose(type, purpose))
+            throw new IllegalArgumentException("Invalid order change transaction");
+        var transaction = new PaymentTransaction(payment, type, amount, revision, key, createdAt);
+        transaction.purpose = purpose;
+        transaction.orderChangeOperationId = operationId;
+        transaction.orderChangeOrderId = payment.getOrder().getId();
         return transaction;
     }
-    public static boolean isOrderChangePurpose(PaymentTransactionType type,PaymentTransactionPurpose purpose){
-        return (type==PaymentTransactionType.AUTHORIZE&&purpose==PaymentTransactionPurpose.ORDER_CHANGE_AUTHORIZATION)
-            ||(type==PaymentTransactionType.CANCEL&&(purpose==PaymentTransactionPurpose.ORDER_CHANGE_OLD_AUTH_CANCEL||purpose==PaymentTransactionPurpose.ORDER_CHANGE_NEW_AUTH_ABORT));
+
+    public static boolean isOrderChangePurpose(
+            PaymentTransactionType type, PaymentTransactionPurpose purpose) {
+        return (type == PaymentTransactionType.AUTHORIZE
+                        && purpose == PaymentTransactionPurpose.ORDER_CHANGE_AUTHORIZATION)
+                || (type == PaymentTransactionType.CANCEL
+                        && (purpose == PaymentTransactionPurpose.ORDER_CHANGE_OLD_AUTH_CANCEL
+                                || purpose
+                                        == PaymentTransactionPurpose.ORDER_CHANGE_NEW_AUTH_ABORT));
     }
-    public java.util.UUID getOrderChangeOperationId(){return orderChangeOperationId;}
+
+    public java.util.UUID getOrderChangeOperationId() {
+        return orderChangeOperationId;
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -96,8 +121,7 @@ public class PaymentTransaction {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
-    protected PaymentTransaction() {
-    }
+    protected PaymentTransaction() {}
 
     public PaymentTransaction(
             Payment payment,
@@ -108,13 +132,7 @@ public class PaymentTransaction {
             LocalDateTime createdAt,
             PaymentTransactionInitiator initiator) {
 
-        this(
-                payment,
-                transactionType,
-                amount,
-                orderContentRevision,
-                idempotencyKey,
-                createdAt);
+        this(payment, transactionType, amount, orderContentRevision, idempotencyKey, createdAt);
 
         if (initiator == null) {
             throw new IllegalArgumentException("決済操作開始者は必須です。");
@@ -165,31 +183,50 @@ public class PaymentTransaction {
         this.createdAt = createdAt;
     }
 
-    public PaymentTransaction(Payment payment, PaymentTransactionType type, int amount, int revision,
-            String key, LocalDateTime createdAt, PaymentTransactionPurpose purpose) {
+    public PaymentTransaction(
+            Payment payment,
+            PaymentTransactionType type,
+            int amount,
+            int revision,
+            String key,
+            LocalDateTime createdAt,
+            PaymentTransactionPurpose purpose) {
         this(payment, type, amount, revision, key, createdAt);
         requirePurpose(type, purpose);
         this.purpose = purpose;
     }
 
-    public PaymentTransaction(Payment payment, PaymentTransactionType type, int amount, int revision,
-            String key, LocalDateTime createdAt, PaymentTransactionInitiator initiator, PaymentTransactionPurpose purpose) {
+    public PaymentTransaction(
+            Payment payment,
+            PaymentTransactionType type,
+            int amount,
+            int revision,
+            String key,
+            LocalDateTime createdAt,
+            PaymentTransactionInitiator initiator,
+            PaymentTransactionPurpose purpose) {
         this(payment, type, amount, revision, key, createdAt, initiator);
         requirePurpose(type, purpose);
         this.purpose = purpose;
     }
 
-    private static void requirePurpose(PaymentTransactionType type, PaymentTransactionPurpose purpose) {
-        boolean valid = purpose != null && switch (purpose) {
-            case INITIAL_ORDER_AUTHORIZATION -> type == PaymentTransactionType.AUTHORIZE;
-            case ORDER_CANCELLATION -> type == PaymentTransactionType.CANCEL;
-            case SHIPMENT_CAPTURE -> type == PaymentTransactionType.CAPTURE;
-            default -> false;
-        };
+    private static void requirePurpose(
+            PaymentTransactionType type, PaymentTransactionPurpose purpose) {
+        boolean valid =
+                purpose != null
+                        && switch (purpose) {
+                            case INITIAL_ORDER_AUTHORIZATION ->
+                                    type == PaymentTransactionType.AUTHORIZE;
+                            case ORDER_CANCELLATION -> type == PaymentTransactionType.CANCEL;
+                            case SHIPMENT_CAPTURE -> type == PaymentTransactionType.CAPTURE;
+                            default -> false;
+                        };
         if (!valid) throw new IllegalArgumentException("Unsupported payment purpose/type");
     }
 
-    public PaymentTransactionPurpose getPurpose() { return purpose; }
+    public PaymentTransactionPurpose getPurpose() {
+        return purpose;
+    }
 
     public Long getId() {
         return id;
@@ -255,9 +292,7 @@ public class PaymentTransaction {
         return completedAt;
     }
 
-    public void markSucceeded(
-            String providerTransactionId,
-            LocalDateTime completedAt) {
+    public void markSucceeded(String providerTransactionId, LocalDateTime completedAt) {
 
         requirePending();
         requireCompletedAt(completedAt);

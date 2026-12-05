@@ -9,12 +9,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(propagation = Propagation.NEVER)
 public class PaymentReconciliationItemService {
-    private static final Logger log = LoggerFactory.getLogger(PaymentReconciliationItemService.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(PaymentReconciliationItemService.class);
     private final PaymentOperationSnapshotService snapshots;
     private final PaymentPostGuardService diagnostics;
     private final PaymentOperationSyncService synchronization;
 
-    public PaymentReconciliationItemService(PaymentOperationSnapshotService snapshots, PaymentOperationSyncService synchronization, PaymentPostGuardService diagnostics) {
+    public PaymentReconciliationItemService(
+            PaymentOperationSnapshotService snapshots,
+            PaymentOperationSyncService synchronization,
+            PaymentPostGuardService diagnostics) {
         this.diagnostics = diagnostics;
         this.snapshots = snapshots;
         this.synchronization = synchronization;
@@ -23,7 +27,9 @@ public class PaymentReconciliationItemService {
     public PaymentSynchronizationOutcome reconcile(Long transactionId) {
         PaymentOperationSnapshot snapshot = snapshots.find(transactionId).orElse(null);
         if (snapshot == null) {
-            log.debug("Payment reconciliation skipped: transactionId={}, reason=NOT_FOUND", transactionId);
+            log.debug(
+                    "Payment reconciliation skipped: transactionId={}, reason=NOT_FOUND",
+                    transactionId);
             return PaymentSynchronizationOutcome.SKIPPED;
         }
         if (snapshot.providerPaymentId() == null || snapshot.providerPaymentId().isBlank())
