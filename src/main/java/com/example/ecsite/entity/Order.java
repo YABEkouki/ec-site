@@ -66,7 +66,8 @@ public class Order {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "acceptance_mode", nullable = false, length = 30, updatable = false)
-    private OrderAcceptanceMode acceptanceMode = OrderAcceptanceMode.LEGACY;
+    /** Set when the order is created ({@link #awaitingAcceptance}); V122 removed the database default. */
+    private OrderAcceptanceMode acceptanceMode;
 
     /** Formal acceptance time (Asia/Tokyo DB clock at authorization success). */
     @Column(name = "accepted_at")
@@ -127,18 +128,6 @@ public class Order {
     private List<OrderCharge> charges = new ArrayList<>();
 
     public Order() {
-    }
-
-    public Order(
-            Long userId,
-            int totalAmount,
-            LocalDateTime orderedAt,
-            LocalDateTime changeDeadlineAt) {
-        this.userId = userId;
-        this.totalAmount = totalAmount;
-        this.status = OrderStatus.ORDERED;
-        this.orderedAt = orderedAt;
-        this.changeDeadlineAt = changeDeadlineAt;
     }
 
     /**

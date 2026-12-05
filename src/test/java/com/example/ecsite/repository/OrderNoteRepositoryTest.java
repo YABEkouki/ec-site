@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.LocalDateTime;
@@ -38,7 +39,7 @@ class OrderNoteRepositoryTest {
         User user = createUser("order-note-test-user");
 
         Order order = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
@@ -80,14 +81,14 @@ class OrderNoteRepositoryTest {
         User user = createUser("order-note-other-order-user");
 
         Order targetOrder = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         1000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),
                         LocalDateTime.of(2026, 9, 28, 14, 0)));
 
         Order otherOrder = orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         2000,
                         LocalDateTime.of(2026, 9, 28, 10, 0),

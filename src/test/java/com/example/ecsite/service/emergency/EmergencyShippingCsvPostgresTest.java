@@ -53,9 +53,9 @@ class EmergencyShippingCsvPostgresTest {
     private long order(String shippingName) {
         long user = jdbc.queryForObject("insert into users(username,password,created_at,updated_at) "
                 + "values (?,'unused',localtimestamp,localtimestamp) returning id", Long.class, "f136c2-" + UUID.randomUUID());
-        long order = jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at,content_revision,"
+        long order = jdbc.queryForObject("insert into orders(acceptance_mode,user_id,total_amount,change_deadline_at,content_revision,"
                 + "shipping_name,shipping_postal_code,shipping_prefecture,shipping_city,shipping_address_line,shipping_phone) "
-                + "values (?,1800,timezone('Asia/Tokyo',clock_timestamp())-interval '1 hour',2,?,'100-0001','東京都','千代田区',"
+                + "values ('LEGACY',?,1800,timezone('Asia/Tokyo',clock_timestamp())-interval '1 hour',2,?,'100-0001','東京都','千代田区',"
                 + "'千代田1-1 \"本館\"','03-0000-0000') returning id", Long.class, user, shippingName);
         long tax = jdbc.queryForObject("select min(id) from tax_categories", Long.class);
         long category = jdbc.queryForObject("insert into categories(name) values (?) returning id", Long.class, "f136c2-" + UUID.randomUUID());

@@ -308,7 +308,7 @@ class OrderDeadlineCalendarPostgresTest {
             accept.queryForObject("select version from business_calendar_control where id=1 for share", Long.class);
             long user = accept.queryForObject("insert into users(username,password,enabled,created_at,updated_at) values (?,'unused',true,localtimestamp,localtimestamp) returning id",
                     Long.class, "lock-b-" + UUID.randomUUID());
-            accept.update("insert into orders(user_id,total_amount,status,ordered_at,change_deadline_at) values (?,100,'ORDERED',?,?)",
+            accept.update("insert into orders(acceptance_mode,user_id,total_amount,status,ordered_at,change_deadline_at) values ('LEGACY',?,100,'ORDERED',?,?)",
                     user, due.minusDays(1).atTime(15, 0), due.atTime(14, 0));
             var adding = pool.submit(() -> { change(on(changing), admin, "ADD_HOLIDAY", due, null, "臨時休業"); return null; });
             awaitLockWait(on(watching), "insert into business_calendar_changes");

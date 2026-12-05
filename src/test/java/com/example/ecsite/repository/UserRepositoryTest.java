@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -735,7 +736,7 @@ class UserRepositoryTest {
 
         LocalDateTime orderedAt = LocalDateTime.of(2026, 9, 28, 10, 0);
 
-        Order order = new Order(
+        Order order = TestOrders.legacy(
                 user.getId(),
                 1000,
                 orderedAt,

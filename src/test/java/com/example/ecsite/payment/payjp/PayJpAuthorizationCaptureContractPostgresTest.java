@@ -1,5 +1,6 @@
 package com.example.ecsite.payment.payjp;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -125,7 +126,7 @@ class PayJpAuthorizationCaptureContractPostgresTest {
             AdminAccount admin=new AdminAccount();admin.setUsername("contract-admin-"+unique);admin.setPassword("test");admin.setEnabled(true);
             admin.setCreatedAt(now);admin.setUpdatedAt(now);admins.saveAndFlush(admin);com.example.ecsite.support.EmergencyShippingFixtures.grant(jdbc,admin.getId());
             var ordered=now.minusDays(1).toLocalDate().atTime(10,0);
-            Order order=orders.saveAndFlush(new Order(user.getId(),200,ordered,ordered.withHour(14)));
+            Order order=orders.saveAndFlush(TestOrders.legacy(user.getId(),200,ordered,ordered.withHour(14)));
             return new Seed(order.getId(),admin.getId(),admin.getUsername(),"pfw_contract_"+unique);
         });
         when(gateway.prepareAuthorization(any())).thenReturn(new AuthorizationPreparation(seed.provider(),"test-secret"));

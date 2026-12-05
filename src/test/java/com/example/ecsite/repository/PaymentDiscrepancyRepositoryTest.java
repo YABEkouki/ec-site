@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.LocalDateTime;
@@ -282,7 +283,7 @@ class PaymentDiscrepancyRepositoryTest {
     private Payment createPayment(User user) {
 
         Order order = orderRepository.saveAndFlush(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         10_000,
                         LocalDateTime.of(2026, 10, 6, 10, 0),

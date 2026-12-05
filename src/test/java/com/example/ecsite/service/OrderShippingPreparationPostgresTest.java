@@ -1,5 +1,6 @@
 package com.example.ecsite.service;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -119,7 +120,7 @@ class OrderShippingPreparationPostgresTest {
         assertThat(withoutPreparation(state(f))).isEqualTo(withoutPreparation(before));
         assertThat(orderRow(f)).containsEntry("status", card ? "ORDERED" : "PAID")
                 .containsEntry("shipment_capture_payment_id", null);
-        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(121);
+        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(122);
         assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
         assertThat(jdbc.queryForObject("select count(*) from pg_constraint where conrelid='orders'::regclass "
                 + "and conname in ('chk_orders_shipping_preparation_metadata','chk_orders_shipment_metadata') "
@@ -866,7 +867,7 @@ class OrderShippingPreparationPostgresTest {
             Category category = categories.saveAndFlush(new Category("preparation-" + unique));
             TaxCategory tax = taxes.findAll().getFirst();
             LocalDateTime orderedAt = now.minusDays(1).toLocalDate().atTime(10, 0);
-            Order order = new Order(user.getId(), 3000, orderedAt, orderedAt.withHour(14));
+            Order order = TestOrders.legacy(user.getId(), 3000, orderedAt, orderedAt.withHour(14));
             List<Long> productIds = new ArrayList<>();
             for (int price : List.of(1000, 500)) {
                 Product product = new Product(); product.setName("preparation fixture"); product.setPrice(price);

@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -842,7 +843,7 @@ class ProductRepositoryTest {
                 product.getPrice(),
                 quantity);
 
-        Order order = new Order(
+        Order order = TestOrders.legacy(
                 userId,
                 item.getSubtotal(),
                 LocalDateTime.of(2026, 9, 28, 10, 0),

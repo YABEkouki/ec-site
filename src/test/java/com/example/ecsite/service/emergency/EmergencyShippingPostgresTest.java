@@ -34,8 +34,8 @@ class EmergencyShippingPostgresTest {
     private long order() {
         long user = jdbc.queryForObject("insert into users(username,password,created_at,updated_at) "
                 + "values (?,'unused',localtimestamp,localtimestamp) returning id", Long.class, "f136-" + UUID.randomUUID());
-        return jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at,content_revision) "
-                + "values (?,1200,timezone('Asia/Tokyo',clock_timestamp())-interval '1 hour',2) returning id", Long.class, user);
+        return jdbc.queryForObject("insert into orders(acceptance_mode,user_id,total_amount,change_deadline_at,content_revision) "
+                + "values ('LEGACY',?,1200,timezone('Asia/Tokyo',clock_timestamp())-interval '1 hour',2) returning id", Long.class, user);
     }
 
     private long payment(long order, String status) {
@@ -169,9 +169,9 @@ class EmergencyShippingPostgresTest {
         // An order cannot be inserted already prepared by an administrator.
         long user = jdbc.queryForObject("select user_id from orders where id=?", Long.class, order);
         rejects("23514", "requires an emergency shipping record", () -> jdbc.update(
-                "insert into orders(user_id,total_amount,change_deadline_at,shipping_preparation_started_at,"
+                "insert into orders(acceptance_mode,user_id,total_amount,change_deadline_at,shipping_preparation_started_at,"
                 + "shipping_preparation_started_by_account_id,shipping_preparation_started_by_username) "
-                + "values (?,100,localtimestamp,localtimestamp,?,?)", user, admin.id(), admin.username()));
+                + "values ('LEGACY',?,100,localtimestamp,localtimestamp,?,?)", user, admin.id(), admin.username()));
     }
 
     @Test

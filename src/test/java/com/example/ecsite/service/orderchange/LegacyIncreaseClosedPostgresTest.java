@@ -1,4 +1,5 @@
 package com.example.ecsite.service.orderchange;
+import com.example.ecsite.support.TestOrders;
 import com.example.ecsite.entity.*;
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.repository.*;
@@ -45,12 +46,11 @@ class LegacyIncreaseClosedPostgresTest {
         var user=new User();user.setUsername("increase-"+key);user.setPassword("password");user.setEnabled(true);user.setCreatedAt(now);user.setUpdatedAt(now);users.saveAndFlush(user);
         var category=categories.saveAndFlush(new Category(key));var tax=taxes.findAll().getFirst();
         var product=new Product();product.setName("item");product.setPrice(900);product.setStock(10);product.setCategory(category);product.setTaxCategory(tax);products.saveAndFlush(product);
-        var order=new Order(user.getId(),750,now,now.plusHours(1));
+        var order=TestOrders.legacy(user.getId(),750,now,now.plusHours(1));
         order.addItem(new OrderItem(product.getId(),"ordered item",category.getId(),category.getName(),tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),100,2));
         order.addCharge(new OrderCharge(OrderChargeType.SHIPPING,"送料・梱包料",550,tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),10));orders.saveAndFlush(order);
         histories.record(order,null,OrderStatus.ORDERED,OrderStatusHistoryActorType.USER,user.getId(),user.getUsername(),null);
-        // Feature147: on purpose, this legacy fixture leaves the order without an active payment (like orders before V55),
-        // so the legacy increase also covers ActivePaymentService.initializeForOrderChange setting it.
+        // Feature147: on purpose, this legacy fixture leaves the order without an active payment (like orders before V55).
         var payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,750,now);payment.setProviderPaymentId("pfw_"+key,now);payment.markAuthorized(now);payments.saveAndFlush(payment);
         var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,750,0,key,now);auth.markSucceeded(payment.getProviderPaymentId(),now);transactions.saveAndFlush(auth);
         return new Fixture(order.getId(),user.getId(),order.getItems().getFirst().getId(),product.getId());

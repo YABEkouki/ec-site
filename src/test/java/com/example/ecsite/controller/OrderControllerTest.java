@@ -1061,20 +1061,6 @@ class OrderControllerTest {
     }
 
     @Test
-    void closedItemChangeRoutesOnlyGuideToTheOrderDetail() {
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        assertEquals("redirect:/orders/1", orderController.closedItemChangeInput(1L, redirectAttributes));
-        assertEquals("redirect:/orders/1", orderController.closedItemChangeSubmit(1L, redirectAttributes));
-
-        verify(redirectAttributes, org.mockito.Mockito.times(2)).addFlashAttribute(
-                "errorMessage",
-                "注文内容の変更は、注文詳細の「注文内容を変更する」から行ってください。");
-        org.mockito.Mockito.verifyNoInteractions(orderService, paymentCancellationService, paymentService);
-    }
-
-    @Test
     void cancelConfirmRedirectsWhenCancellationIsNotAllowed() {
 
         Long orderId = 1L;

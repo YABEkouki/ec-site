@@ -40,8 +40,8 @@ class AdminEmergencyShippingQueriesPostgresTest {
     private long order() {
         long user = jdbc.queryForObject("insert into users(username,password,created_at,updated_at) "
                 + "values (?,'unused',localtimestamp,localtimestamp) returning id", Long.class, "f136c3-" + UUID.randomUUID());
-        long order = jdbc.queryForObject("insert into orders(user_id,total_amount,change_deadline_at,content_revision) "
-                + "values (?,600,timezone('Asia/Tokyo',clock_timestamp())-interval '1 hour',0) returning id", Long.class, user);
+        long order = jdbc.queryForObject("insert into orders(acceptance_mode,user_id,total_amount,change_deadline_at,content_revision) "
+                + "values ('LEGACY',?,600,timezone('Asia/Tokyo',clock_timestamp())-interval '1 hour',0) returning id", Long.class, user);
         long tax = jdbc.queryForObject("select min(id) from tax_categories", Long.class);
         long category = jdbc.queryForObject("insert into categories(name) values (?) returning id", Long.class, "f136c3-" + UUID.randomUUID());
         long product = jdbc.queryForObject("insert into products(name,price,category_id,tax_category_id) values ('f136c3',600,?,?) returning id",
