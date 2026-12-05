@@ -101,7 +101,8 @@ wsl
 ```
 
 - `/etc/wsl.conf` には、もう `[user] default=kohki` と `[boot] systemd=true` が入っている（WSL と一緒に移る）。`whoami` が `kohki` になることを確かめる。ならないときは、`wsl --shutdown` してから入り直す。
-- Docker Desktop の Settings → Resources → WSL integration で、`Ubuntu` を有効にする。WSL の中で `docker version` が動くことを確かめる。
+- Docker Desktop の Settings → Resources → WSL integration で、「Enable integration with my default WSL distro」と、その下の `Ubuntu` の**両方**をオンにして「Apply & restart」を押す。WSL の中で `docker version` が動くことを確かめる。
+  - オンにしないと、WSL の中で「docker could not be found in this WSL 2 distro」と出る（12/05 の移行で実際に出た）。
 
 ### 5.2 DB を戻す（確認してから）
 
@@ -127,6 +128,7 @@ docker compose ps        # postgres が healthy になること
 クラスターは同じで、起動の時刻だけが変わる。DB の再起動と同じなので、**同じ世代**（`ea639833-26a5-4d04-812a-ebba38f86efe`）で承認し直す。新しい世代は作らない。
 
 1. `action=status`：状態・版・ID を読む。開いている受付やリースがないこと。
+   - 2.2 で止めた（STOPPED）あとは、status の世代が空（null）で表示される。世代がなくなったわけではないので、5 では上の世代をそのまま渡す。
 2. `action=probe -v expected_version=<版>`
 3. `action=check`
 4. `action=status` を読み直し、ID を確かめる。
@@ -171,11 +173,16 @@ tmux new-window -t ecsite -n test "~/.cache/ec-site-f134/drive.sh <plan> <result
 
 1. 設定 → システム → リモート デスクトップ → **オン**。「ネットワーク レベル認証を要求する」もオンのまま。
 2. Tailscale を入れてサインインする。
-   - Tailscale の設定で **Run unattended** をオンにする。Windows にサインインしていないとき（再起動の直後）にもつながるようにするため。
-   - Tailscale の管理画面で、デスクトップの **Key expiry を無効**にする。180 日ごとに切れて、外から入れなくなるのを防ぐ。
+   - **個人のアカウント**（Google・Microsoft・GitHub など）でサインインする。会社やプロバイダーのドメインのメールアドレスで入ると、そのドメインの他の人の tailnet に入ってしまうことがある。管理画面（`login.tailscale.com/admin/machines`）を開いて「You don't have access to the admin console」と出たら、それが起きている。両方の PC でログアウトし、個人のアカウントで入り直す（12/05 に実際に起きた）。
+   - 管理画面の Machines に、デスクトップとノート PC の 2 台が出ることを確かめる。
+   - **Run unattended** をオンにする。Windows にサインインしていないとき（再起動の直後）にもつながるようにするため。
+     - 新しい版（12/05 は 1.106.4）では、タスクトレイのメニューに Preferences がない。管理者の PowerShell で `tailscale set --unattended=true` を実行し、`tailscale debug prefs | Select-String ForceDaemon` が `"ForceDaemon": true` になることを確かめる。
+   - Tailscale の管理画面で、デスクトップの行の「…」→ **Disable key expiry** を選ぶ。名前の下に「Expiry disabled」と出れば済み。180 日ごとに切れて、外から入れなくなるのを防ぐ。
 3. サインインのアカウントが Microsoft アカウントで、PIN だけでサインインしている場合：
    - 設定 → アカウント → サインイン オプションの「セキュリティ向上のため、Windows Hello サインインのみを許可する」を**オフ**にする。
-   - リモートデスクトップでは、Microsoft アカウントのパスワードを使う。
+   - **Win+L でロック**し（サインアウトではない）、ロック画面の「サインイン オプション」からパスワードで一度サインインする。パスワードでのサインインが一度もないと、リモートデスクトップで認証できない。
+   - リモートデスクトップのユーザー名は `MicrosoftAccount\<Microsoft アカウントのメールアドレス>`、パスワードは Microsoft アカウントのパスワード。
+   - これをしないと、ノート PC 側で「証明機関に接続できなかったため認証されませんでした」（エラー コード 0x0）と出る。前に失敗した資格情報が残っているときは、ノート PC の資格情報マネージャーで `TERMSRV/<デスクトップの名前>` を消してからつなぎ直す。
 
 ノート PC：
 
@@ -218,6 +225,8 @@ tmux new-window -t ecsite -n test "~/.cache/ec-site-f134/drive.sh <plan> <result
 | 7 | リモートデスクトップを切り、もう一度つなぐ | 切る前と同じ画面に戻る。アプリは動いたまま |
 | 8 | （任意）7.5 のトンネルでもつながる | 予備の道が使える |
 | 9 | （できれば）デスクトップを再起動し、テザリングのまま待つ | 数分でリモートデスクトップのサインインの画面に入れる。サインインしたあと、7.3 の手順で戻せる（DB も再起動するので Feature125 の承認し直しが要る） |
+
+12/05 の結果：1〜5 と 7 は期待どおり。テザリングからは、デスクトップの Tailscale の名前でつながった。切ってつなぎ直したあとも、アプリ（tmux `ecsite`）と DB は止まらず、DB の起動の時刻も変わらなかった。6・8・9 は行っていない。
 
 - 9 を移行の日に一度試しておくと、外にいるときに慌てずに済む。
 
