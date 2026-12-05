@@ -51,6 +51,25 @@ public final class TestOrders {
         return order;
     }
 
+    /**
+     * Feature157-A: the pre-card manual "支払済み" (ORDERED → PAID). Production can no longer make a PAID order; the
+     * warehouse export, the shipment import and the emergency shipping still read PAID, so their tests use this.
+     */
+    public static Order markPaid(Order order) {
+        if (order.getStatus() != OrderStatus.ORDERED) throw new IllegalStateException("only an ORDERED order can be marked paid");
+        set(order, "status", OrderStatus.PAID);
+        set(order, "paidAt", LocalDateTime.now());
+        return order;
+    }
+
+    /** Feature157-A: the pre-card manual "発送済み" (PAID → SHIPPED) without a capture, for read-side tests. */
+    public static Order markShipped(Order order) {
+        if (order.getStatus() != OrderStatus.PAID) throw new IllegalStateException("only a PAID order can be marked shipped");
+        set(order, "status", OrderStatus.SHIPPED);
+        set(order, "shippedAt", LocalDateTime.now());
+        return order;
+    }
+
     private static void set(Order order, String field, Object value) {
         try {
             var f = Order.class.getDeclaredField(field);

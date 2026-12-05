@@ -42,12 +42,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Real services, locks and MVC/security. Only the isolated launcher supplies the PostgreSQL database. */
+/**
+ * Real services, locks and MVC/security. Only the isolated launcher supplies the PostgreSQL database.
+ * Feature157-A: the administrator's manual "支払済み" and "発送済み" are gone (404). A PAID order now ships only as the
+ * warehouse shipment import (system actor), which runs the same locked checks; these tests use that path.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ManualOrderShipmentPostgresTest {
     @Autowired OrderService service;
+    @Autowired ManualOrderShipmentService manualShipments;
     @Autowired OrderShippingPreparationService preparation;
     @MockitoSpyBean OrderRepository orders;
     @MockitoSpyBean OrderStatusHistoryService histories;
@@ -88,7 +93,9 @@ class ManualOrderShipmentPostgresTest {
     private <T> T tx(Supplier<T> call) { return new TransactionTemplate(manager).execute(s -> call.get()); }
     private LocalDateTime now() { return jdbc.queryForObject("select clock_timestamp() AT TIME ZONE 'Asia/Tokyo'",LocalDateTime.class); }
     private int pid() { return jdbc.queryForObject("select pg_backend_pid()",Integer.class); }
-    private void ship(Fixture f) { service.markAsShipped(f.id(),9L,"shipper","shipment-note"); }
+    private void ship(Fixture f) {
+        tx(() -> { manualShipments.shipAsWarehouseImport(f.id(),com.example.ecsite.service.warehouse.WarehouseShipmentActors.SYSTEM); return null; });
+    }
     private Fixture fixture(boolean prepared, String status, PaymentStatus paymentStatus) {
         return tx(() -> {
             var now=now(); String unique=UUID.randomUUID().toString();
@@ -101,7 +108,7 @@ class ManualOrderShipmentPostgresTest {
             Order order=TestOrders.legacy(user.getId(),200,ordered,ordered.withHour(14));
             order.addItem(new OrderItem(product.getId(),product.getName(),category.getId(),category.getName(),
                     tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),100,2));
-            if (!status.equals("ORDERED")) order.markAsPaid();
+            if (!status.equals("ORDERED")) com.example.ecsite.support.TestOrders.markPaid(order);
             boolean candidate=status.equals("ORDERED")||status.equals("PAID");
             if (candidate) ReflectionTestUtils.setField(order,"status",OrderStatus.valueOf(status));
             orders.saveAndFlush(order);
@@ -145,8 +152,8 @@ class ManualOrderShipmentPostgresTest {
         var after=state(f); var row=orderRow(f);
         LocalDateTime shipped=((java.sql.Timestamp)row.get("shipped_at")).toLocalDateTime();
         assertThat(shipped).isBetween(earliest,latest); assertThat(shipped.getNano()%1000).isZero();
-        assertThat(row).containsEntry("status","SHIPPED").containsEntry("shipped_by_account_id",9L)
-                .containsEntry("shipped_by_username","shipper").containsEntry("shipment_capture_payment_id",null);
+        assertThat(row).containsEntry("status","SHIPPED").containsEntry("shipped_by_account_id",null)
+                .containsEntry("shipped_by_username",Order.WAREHOUSE_SHIPMENT_IMPORTER).containsEntry("shipment_capture_payment_id",null);
         assertThat(row.get("paid_at")).isEqualTo(beforeOrder.get("paid_at"));
         assertThat(row.get("shipping_preparation_started_by_account_id")).isEqualTo(PREPARER.id());
         for (String key:List.of("status","shipped_at","shipped_by_account_id","shipped_by_username")) beforeOrder.put(key,row.get(key));
@@ -154,8 +161,8 @@ class ManualOrderShipmentPostgresTest {
         before.remove("order"); after.remove("order"); before.remove("order_status_histories"); after.remove("order_status_histories");
         assertThat(after).isEqualTo(before); assertThat(historyCount(f)).isEqualTo(1);
         assertThat(jdbc.queryForMap("select from_status,to_status,changed_by_account_id,changed_by_username,internal_note from order_status_histories where order_id=?",f.id()))
-                .containsEntry("from_status","PAID").containsEntry("to_status","SHIPPED").containsEntry("changed_by_account_id",9L)
-                .containsEntry("changed_by_username","shipper").containsEntry("internal_note","shipment-note");
+                .containsEntry("from_status","PAID").containsEntry("to_status","SHIPPED").containsEntry("changed_by_account_id",null)
+                .containsEntry("changed_by_username",Order.WAREHOUSE_SHIPMENT_IMPORTER).containsEntry("internal_note",null);
         tx(() -> { assertThat(orders.findById(f.id()).orElseThrow().getShippedAt()).isEqualTo(shipped); return null; });
     }
     @Test void unpreparedPaidIsRejected() { rejected(fixture(false,"PAID",null)); }
@@ -333,30 +340,18 @@ class ManualOrderShipmentPostgresTest {
         Fixture f=fixture(); var before=state(f); doThrow(new IllegalStateException("clock failure")).when(orders).findCurrentTimeInTokyo();
         assertThatIllegalStateException().isThrownBy(() -> ship(f)); assertThat(state(f)).isEqualTo(before);
     }
-    @Test void csrfAndAdminSecurityArePreservedWithoutMutationsOnRejection() throws Exception {
+    /** Feature157-A: the manual "支払済み" and "発送済み" routes are gone; login and CSRF are still required in front of them. */
+    @Test void manualPaidAndShippedRoutesAreGoneAndWriteNothing() throws Exception {
         SecurityContextHolder.clearContext();
-        Fixture f=fixture(); var before=state(f); String url="/admin/orders/"+f.id()+"/ship";
-        mvc.perform(post(url).with(csrf())).andExpect(status().isFound()).andExpect(redirectedUrl("/admin/login"));
-        mvc.perform(post(url).with(user("user").roles("USER")).with(csrf())).andExpect(status().isForbidden());
-        mvc.perform(post(url).with(user(actor(9,"shipper")))).andExpect(status().isForbidden());
-        assertThat(state(f)).isEqualTo(before);
-    }
-    @Test void adminPostPrgPreservesReturnUrlAndRecordsAuthenticatedActor() throws Exception {
-        Fixture f=fixture(); String returnUrl="/admin/orders?status=PAID&page=2&size=20&sort=id,desc";
-        var post=mvc.perform(post("/admin/orders/"+f.id()+"/ship").with(user(actor(9,"shipper"))).with(csrf())
-                        .param("returnUrl",returnUrl).param("internalNote","web-note").param("accountId","999").param("username","forged"))
-                .andExpect(status().isFound()).andExpect(flash().attribute("successMessage","注文を発送済みに変更しました。")).andReturn();
-        String html=mvc.perform(get(URI.create(post.getResponse().getRedirectedUrl())).with(user(actor(9,"shipper")))
-                        .session((MockHttpSession)post.getRequest().getSession(false)))
-                .andExpect(status().isOk()).andExpect(model().attribute("returnUrl",returnUrl)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(html).contains("注文を発送済みに変更しました。","shipper","web-note");
-        assertThat(orderRow(f)).containsEntry("shipped_by_account_id",9L); assertThat(historyCount(f)).isEqualTo(1);
-    }
-    @Test void adminUnpreparedPostKeepsExistingPrgErrorContract() throws Exception {
-        Fixture f=fixture(false,"PAID",null); var before=state(f);
-        mvc.perform(post("/admin/orders/"+f.id()+"/ship").with(user(actor(9,"shipper"))).with(csrf()))
-                .andExpect(status().isFound()).andExpect(flash().attribute("errorMessage","発送準備を開始してから発送してください。"));
-        assertThat(state(f)).isEqualTo(before);
+        Fixture paid=fixture(); Fixture ordered=fixture(false,"ORDERED",null);
+        var beforePaid=state(paid); var beforeOrdered=state(ordered);
+        for (String url:List.of("/admin/orders/"+paid.id()+"/ship","/admin/orders/"+ordered.id()+"/pay","/admin/orders/"+ordered.id()+"/ship","/admin/orders/"+paid.id()+"/pay")) {
+            mvc.perform(post(url).with(csrf())).andExpect(status().isFound()).andExpect(redirectedUrl("/admin/login"));
+            mvc.perform(post(url).with(user(actor(9,"shipper")))).andExpect(status().isForbidden());
+            mvc.perform(post(url).with(user(actor(9,"shipper"))).with(csrf()).param("internalNote","web-note"))
+                    .andExpect(status().isNotFound());
+        }
+        assertThat(state(paid)).isEqualTo(beforePaid); assertThat(state(ordered)).isEqualTo(beforeOrdered);
     }
     private void await(CountDownLatch latch) {
         try { assertThat(latch.await(15,TimeUnit.SECONDS)).isTrue(); }

@@ -16,7 +16,7 @@ class OrderShipmentTest {
         Order order = com.example.ecsite.support.TestOrders.accepted(1L, 200, NOW.withHour(10), NOW.withHour(14));
         order.addItem(new OrderItem(1L, "item", 1L, "category", 1L, "tax", "tax", BigDecimal.ZERO, 100, 2));
         order.incrementContentRevision();
-        if (manual) order.markAsPaid();
+        if (manual) com.example.ecsite.support.TestOrders.markPaid(order);
         if (prepared) order.beginShippingPreparation(NOW.minusHours(1), 7L, "preparer");
         return order;
     }

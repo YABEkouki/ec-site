@@ -164,7 +164,7 @@ class OrderRepositoryTest {
                 user.getId(),
                 LocalDateTime.of(2026, 8, 11, 10, 0));
 
-        paidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(paidOrder);
         entityManager.flush();
 
         Page<Order> result = orderRepository.search(
@@ -196,8 +196,8 @@ class OrderRepositoryTest {
                 otherUser.getId(),
                 LocalDateTime.of(2026, 8, 15, 12, 0));
 
-        target.markAsPaid();
-        paidOtherUser.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(target);
+        com.example.ecsite.support.TestOrders.markPaid(paidOtherUser);
         entityManager.flush();
 
         Page<Order> result = orderRepository.search(
@@ -407,10 +407,10 @@ class OrderRepositoryTest {
                 user.getId(),
                 LocalDateTime.of(2026, 8, 14, 0, 0));
 
-        paidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(paidOrder);
 
-        shippedOrder.markAsPaid();
-        shippedOrder.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(shippedOrder);
+        com.example.ecsite.support.TestOrders.markShipped(shippedOrder);
 
         cancelledOrder.cancel(cancelledOrder.getOrderedAt().plusMinutes(1));
 
@@ -448,10 +448,10 @@ class OrderRepositoryTest {
                 LocalDateTime.of(2026, 8, 13, 10, 0),
                 4000);
 
-        paidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(paidOrder);
 
-        shippedOrder.markAsPaid();
-        shippedOrder.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(shippedOrder);
+        com.example.ecsite.support.TestOrders.markShipped(shippedOrder);
 
         cancelledOrder.cancel(cancelledOrder.getOrderedAt().plusMinutes(1));
 
@@ -493,13 +493,13 @@ class OrderRepositoryTest {
                 user.getId(),
                 LocalDateTime.of(2026, 8, 14, 0, 0));
 
-        firstPaidOrder.markAsPaid();
-        secondPaidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(firstPaidOrder);
+        com.example.ecsite.support.TestOrders.markPaid(secondPaidOrder);
 
-        shippedOrder.markAsPaid();
-        shippedOrder.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(shippedOrder);
+        com.example.ecsite.support.TestOrders.markShipped(shippedOrder);
 
-        outsideRangeOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(outsideRangeOrder);
 
         entityManager.flush();
 
@@ -536,10 +536,10 @@ class OrderRepositoryTest {
                 LocalDateTime.of(2026, 8, 11, 18, 0),
                 4000);
 
-        paidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(paidOrder);
 
-        shippedOrder.markAsPaid();
-        shippedOrder.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(shippedOrder);
+        com.example.ecsite.support.TestOrders.markShipped(shippedOrder);
 
         cancelledOrder.cancel(cancelledOrder.getOrderedAt().plusMinutes(1));
 
@@ -607,11 +607,11 @@ class OrderRepositoryTest {
                 1000,
                 20);
 
-        firstPaidOrder.markAsPaid();
-        secondPaidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(firstPaidOrder);
+        com.example.ecsite.support.TestOrders.markPaid(secondPaidOrder);
 
-        shippedOrder.markAsPaid();
-        shippedOrder.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(shippedOrder);
+        com.example.ecsite.support.TestOrders.markShipped(shippedOrder);
 
         cancelledOrder.cancel(cancelledOrder.getOrderedAt().plusMinutes(1));
 
@@ -693,12 +693,12 @@ class OrderRepositoryTest {
                 1000,
                 20);
 
-        firstPaidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(firstPaidOrder);
 
-        shippedOrder.markAsPaid();
-        shippedOrder.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(shippedOrder);
+        com.example.ecsite.support.TestOrders.markShipped(shippedOrder);
 
-        secondUserPaidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(secondUserPaidOrder);
 
         cancelledOrder.cancel(cancelledOrder.getOrderedAt().plusMinutes(1));
 
@@ -809,10 +809,10 @@ class OrderRepositoryTest {
                 1000,
                 20);
 
-        firstPaidOrder.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(firstPaidOrder);
 
-        shippedOrder.markAsPaid();
-        shippedOrder.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(shippedOrder);
+        com.example.ecsite.support.TestOrders.markShipped(shippedOrder);
 
         cancelledOrder.cancel(cancelledOrder.getOrderedAt().plusMinutes(1));
 
@@ -2316,15 +2316,15 @@ class OrderRepositoryTest {
                 LocalDateTime.of(2026, 9, 2, 11, 0),
                 2000);
 
-        paid.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(paid);
 
         Order shipped = createOrder(
                 user.getId(),
                 LocalDateTime.of(2026, 9, 3, 12, 0),
                 3000);
 
-        shipped.markAsPaid();
-        shipped.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(shipped);
+        com.example.ecsite.support.TestOrders.markShipped(shipped);
 
         Order cancelled = createOrder(
                 user.getId(),

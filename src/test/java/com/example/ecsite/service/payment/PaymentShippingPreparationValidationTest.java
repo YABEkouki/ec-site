@@ -208,7 +208,7 @@ class PaymentShippingPreparationValidationTest {
     void rejectsOtherOrderStatesBeforeReadingPayments(OrderStatus status) {
         Order order = order(1000, 0);
         if (status == OrderStatus.CANCELLED) order.cancel(NOW);
-        else { order.markAsPaid(); if (status == OrderStatus.SHIPPED) order.markAsShipped(); }
+        else { com.example.ecsite.support.TestOrders.markPaid(order); if (status == OrderStatus.SHIPPED) com.example.ecsite.support.TestOrders.markShipped(order); }
         assertThatThrownBy(() -> service.validateCardPaymentForShippingPreparation(order)).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(payments, transactions, gateway);
     }

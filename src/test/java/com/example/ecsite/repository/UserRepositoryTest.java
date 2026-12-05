@@ -743,10 +743,10 @@ class UserRepositoryTest {
                 LocalDateTime.of(2026, 9, 28, 14, 0));
 
         if (status == OrderStatus.PAID) {
-            order.markAsPaid();
+            com.example.ecsite.support.TestOrders.markPaid(order);
         } else if (status == OrderStatus.SHIPPED) {
-            order.markAsPaid();
-            order.markAsShipped();
+            com.example.ecsite.support.TestOrders.markPaid(order);
+            com.example.ecsite.support.TestOrders.markShipped(order);
         } else if (status == OrderStatus.CANCELLED) {
             order.cancel(orderedAt.plusMinutes(1));
         }

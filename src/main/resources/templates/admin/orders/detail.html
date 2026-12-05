@@ -470,9 +470,9 @@
     <h2>注文操作</h2>
     <p>操作ボタンは表示時点の候補です。受付時に最新の注文・決済状態を再確認します。</p>
 
-    <div th:if="${paymentView.canMarkPaid() or paymentView.canCancel()}">
+    <div th:if="${paymentView.canCancel()}">
 
-        <form th:action="@{/admin/orders/{id}/pay(id=${order.id})}" method="post">
+        <form th:action="@{/admin/orders/{id}/cancel(id=${order.id})}" method="post">
 
             <p>
                 <label for="internalNoteOrdered">
@@ -484,13 +484,7 @@
                 <textarea id="internalNoteOrdered" name="internalNote" rows="3" maxlength="500"></textarea>
             </p>
 
-            <button th:if="${paymentView.canMarkPaid()}" type="submit" class="button-primary"
-                th:formaction="@{/admin/orders/{id}/pay(id=${order.id})}" onclick="return confirm('この注文を支払済みにしますか？');">
-                支払済みにする
-            </button>
-
-            <button th:if="${paymentView.canCancel()}" type="submit" class="button-danger"
-                th:formaction="@{/admin/orders/{id}/cancel(id=${order.id})}"
+            <button type="submit" class="button-danger"
                 onclick="return confirm('この注文をキャンセルしますか？');">
                 キャンセル
             </button>
@@ -872,30 +866,6 @@
             <button type="submit">売上確定結果を再照会</button>
         </form>
     </section>
-
-    <div th:if="${paymentView.canManualShip()}">
-
-        <form th:action="@{/admin/orders/{id}/ship(id=${order.id})}" method="post">
-
-            <p>
-                <label for="internalNoteShipped">
-                    変更理由・備考（任意）
-                </label>
-            </p>
-
-            <p>
-                <textarea id="internalNoteShipped" name="internalNote" rows="3" maxlength="500"></textarea>
-            </p>
-
-            <button type="submit" class="button-primary" onclick="return confirm('この注文を発送済みにしますか？');">
-                発送済みにする
-            </button>
-
-            <input type="hidden" name="returnUrl" th:value="${returnUrl}">
-
-        </form>
-
-    </div>
 
     <p th:if="${order.status == T(com.example.ecsite.entity.OrderStatus).SHIPPED}">
         この注文は発送済みです。

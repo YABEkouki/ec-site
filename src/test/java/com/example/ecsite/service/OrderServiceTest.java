@@ -546,7 +546,7 @@ class OrderServiceTest {
         String adminUsername = "admin";
 
         Order order = createOrder(10L, 1000);
-        order.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(order);
 
         when(orderRepository.findByIdForUpdate(orderId))
                 .thenReturn(Optional.of(order));
@@ -1617,81 +1617,6 @@ class OrderServiceTest {
                 "SPECIFIC",
                 30L,
                 Pageable.unpaged());
-    }
-
-    @Test
-    void markAsPaidRecordsAdminStatusHistoryWithInternalNote() {
-
-        Long orderId = 1L;
-        Long adminId = 20L;
-        String adminUsername = "admin";
-        String internalNote = "入金確認済み";
-
-        Order order = createOrder(10L, 1000);
-
-        when(orderRepository.findByIdForUpdate(orderId))
-                .thenReturn(Optional.of(order));
-
-        orderService.markAsPaid(
-                orderId,
-                adminId,
-                adminUsername,
-                internalNote);
-
-        assertEquals(
-                OrderStatus.PAID,
-                order.getStatus());
-
-        verify(orderStatusHistoryService)
-                .record(
-                        order,
-                        OrderStatus.ORDERED,
-                        OrderStatus.PAID,
-                        OrderStatusHistoryActorType.ADMIN,
-                        adminId,
-                        adminUsername,
-                        internalNote);
-    }
-
-    @Test
-    void markAsShippedRecordsAdminStatusHistoryWithInternalNote() {
-
-        Long orderId = 1L;
-        Long adminId = 20L;
-        String adminUsername = "admin";
-        String internalNote = "配送手配完了";
-
-        Order order = createOrder(10L, 1000);
-        order.markAsPaid();
-        order.beginShippingPreparation(LocalDateTime.of(2026,9,28,14,0),7L,"preparer");
-        var principal = new com.example.ecsite.security.AdminUserDetails(adminId, adminUsername, "password", true,
-                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(principal, "password", principal.getAuthorities()));
-        when(orderRepository.findCurrentTimeInTokyo()).thenReturn(LocalDateTime.of(2026,9,28,15,0));
-
-        when(orderRepository.findByIdForUpdate(orderId))
-                .thenReturn(Optional.of(order));
-
-        try {
-            orderService.markAsShipped(orderId, adminId, adminUsername, internalNote);
-        } finally {
-            org.springframework.security.core.context.SecurityContextHolder.clearContext();
-        }
-
-        assertEquals(
-                OrderStatus.SHIPPED,
-                order.getStatus());
-
-        verify(orderStatusHistoryService)
-                .record(
-                        order,
-                        OrderStatus.PAID,
-                        OrderStatus.SHIPPED,
-                        OrderStatusHistoryActorType.ADMIN,
-                        adminId,
-                        adminUsername,
-                        internalNote);
     }
 
     @Test
@@ -2924,7 +2849,7 @@ class OrderServiceTest {
                 userId,
                 1000);
 
-        order.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(order);
 
         when(orderRepository.findByIdAndUserIdForUpdate(
                 orderId,
@@ -2954,8 +2879,8 @@ class OrderServiceTest {
                 userId,
                 1000);
 
-        order.markAsPaid();
-        order.markAsShipped();
+        com.example.ecsite.support.TestOrders.markPaid(order);
+        com.example.ecsite.support.TestOrders.markShipped(order);
 
         when(orderRepository.findByIdAndUserIdForUpdate(
                 orderId,
@@ -3534,8 +3459,6 @@ class OrderServiceTest {
                 orderAmountCalculator,
                 orderPaymentGuard,
                 new OrderModificationGuard(orderRepository, new OrderModificationPolicy()),
-                new ManualOrderShipmentService(orderRepository, org.mockito.Mockito.mock(OrderWriteContext.class),
-                        new OrderShipmentGuard(), orderPaymentGuard, orderStatusHistoryService),
                 clock);
     }
 
