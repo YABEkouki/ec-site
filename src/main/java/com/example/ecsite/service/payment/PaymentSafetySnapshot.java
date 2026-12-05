@@ -1,5 +1,7 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.entity.Order;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +50,7 @@ public record PaymentSafetySnapshot(
     public record ShippingPreparationFacts(LocalDateTime startedAt, Long actorId, String actorUsername) {
         public boolean complete() {
             return startedAt != null
-                    && com.example.ecsite.entity.Order.isValidShippingPreparationActor(actorId, actorUsername);
+                    && Order.isValidShippingPreparationActor(actorId, actorUsername);
         }
         public boolean absent() { return startedAt == null && actorId == null && actorUsername == null; }
     }

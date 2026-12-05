@@ -1,5 +1,13 @@
 package com.example.ecsite.service.warehouse;
 
+import com.example.ecsite.security.AdminUserDetails;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
@@ -9,15 +17,8 @@ import java.time.format.ResolverStyle;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
-
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import com.example.ecsite.security.AdminUserDetails;
 
 /**
  * Feature132-B: accepts a shipped CSV uploaded by an administrator. Every row is judged in the upload transaction
@@ -68,7 +69,7 @@ public class WarehouseShipmentImportService {
         return new Accepted(importId, false);
     }
 
-    private void record(long importId, WarehouseShipmentCsvParser.Row row, LocalDate today, java.util.Set<Long> seen) {
+    private void record(long importId, WarehouseShipmentCsvParser.Row row, LocalDate today, Set<Long> seen) {
         List<String> f = row.fields();
         var emergency = f == null ? null : EMERGENCY_ID.matcher(f.get(0));
         boolean isEmergency = emergency != null && emergency.matches();

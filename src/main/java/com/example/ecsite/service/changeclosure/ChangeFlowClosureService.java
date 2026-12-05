@@ -1,18 +1,5 @@
 package com.example.ecsite.service.changeclosure;
 
-import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.Optional;
-import java.util.Set;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataAccessException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-
 import com.example.ecsite.payment.CancellationRequest;
 import com.example.ecsite.payment.CancellationResultStatus;
 import com.example.ecsite.payment.PaymentGateway;
@@ -25,6 +12,22 @@ import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.ReleaseRe
 import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Send;
 import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.SendStatus;
 import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Status;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Feature143-A/B: closes an order change whose re-authorization was never completed (docs/feature143/unfinished-change-closure.md).
@@ -216,7 +219,7 @@ public class ChangeFlowClosureService {
     }
 
     private static String evidence(PayJpPaymentFlowObservation flow) {
-        var metadata = flow.metadata() == null ? java.util.Map.<String, Object>of() : flow.metadata();
+        var metadata = flow.metadata() == null ? Map.<String, Object>of() : flow.metadata();
         var document = new LinkedHashMap<String, Object>();
         document.put("flow", flow.id());
         document.put("status", flow.status());
@@ -228,7 +231,7 @@ public class ChangeFlowClosureService {
         document.put("livemode", flow.livemode());
         document.put("order", metadata.get("order_id"));
         document.put("operation", metadata.get("order_change_operation_id"));
-        return tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(document);
+        return JsonMapper.builder().build().writeValueAsString(document);
     }
 
     /** False when V111 refuses the evidence or the change is no longer the one that was requested. */

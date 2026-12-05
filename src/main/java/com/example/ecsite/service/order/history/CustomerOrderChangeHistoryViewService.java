@@ -1,13 +1,21 @@
 package com.example.ecsite.service.order.history;
 
-import java.util.*;
-import org.springframework.stereotype.Service;
+import static com.example.ecsite.service.order.history.CustomerOrderChangeHistoryPage.*;
+
+import com.example.ecsite.exception.OrderNotFoundException;
+
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.QueryTimeoutException;
-import org.springframework.transaction.TransactionTimedOutException;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.CannotCreateTransactionException;
-import com.example.ecsite.exception.OrderNotFoundException;
-import static com.example.ecsite.service.order.history.CustomerOrderChangeHistoryPage.*;
+import org.springframework.transaction.TransactionTimedOutException;
+
+import java.sql.SQLException;
+import java.sql.SQLNonTransientConnectionException;
+import java.sql.SQLRecoverableException;
+import java.sql.SQLTimeoutException;
+import java.sql.SQLTransientConnectionException;
+import java.util.*;
 
 /** Authenticated read boundary owns its transaction. Verification and display mapping run after it returns. */
 @Service
@@ -56,10 +64,10 @@ public class CustomerOrderChangeHistoryViewService {
         var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable,Boolean>());
         for (var cause = failure.getCause(); cause != null && seen.add(cause); cause = cause.getCause()) {
             if (cause instanceof DataAccessResourceFailureException || cause instanceof QueryTimeoutException
-                    || cause instanceof java.sql.SQLTimeoutException || cause instanceof java.sql.SQLRecoverableException
-                    || cause instanceof java.sql.SQLTransientConnectionException || cause instanceof java.sql.SQLNonTransientConnectionException)
+                    || cause instanceof SQLTimeoutException || cause instanceof SQLRecoverableException
+                    || cause instanceof SQLTransientConnectionException || cause instanceof SQLNonTransientConnectionException)
                 return true;
-            if (cause instanceof java.sql.SQLException sql && sql.getSQLState() != null && sql.getSQLState().startsWith("08"))
+            if (cause instanceof SQLException sql && sql.getSQLState() != null && sql.getSQLState().startsWith("08"))
                 return true;
         }
         return false;

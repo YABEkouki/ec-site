@@ -1,11 +1,12 @@
 package com.example.ecsite.service.warehouse;
 
-import java.util.Objects;
+import com.example.ecsite.entity.Order;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import com.example.ecsite.entity.Order;
+import java.time.LocalDateTime;
+import java.util.Objects;
 
 /**
  * Feature131 C-2: an order prepared by the warehouse export ships only against what the warehouse received
@@ -25,7 +26,7 @@ public class WarehouseExportShipmentGuard {
     }
 
     /** The content and payment the warehouse received for an emergency-shipped order (V97 record). */
-    private record EmergencyRecord(long adminAccountId, String adminUsername, java.time.LocalDateTime preparedAt,
+    private record EmergencyRecord(long adminAccountId, String adminUsername, LocalDateTime preparedAt,
             String orderStatus, int contentRevision, int totalAmount, Long activePaymentId) {}
 
     /**
@@ -75,7 +76,7 @@ public class WarehouseExportShipmentGuard {
         return jdbc.query("""
             select admin_account_id,admin_username,prepared_at,order_status,content_revision,total_amount,active_payment_id
             from emergency_shipping_preparations where order_id=?
-            """, (r, n) -> new EmergencyRecord(r.getLong(1), r.getString(2), r.getObject(3, java.time.LocalDateTime.class),
+            """, (r, n) -> new EmergencyRecord(r.getLong(1), r.getString(2), r.getObject(3, LocalDateTime.class),
                 r.getString(4), r.getInt(5), r.getInt(6), r.getObject(7, Long.class)), order.getId())
                 .stream().findFirst().orElse(null);
     }

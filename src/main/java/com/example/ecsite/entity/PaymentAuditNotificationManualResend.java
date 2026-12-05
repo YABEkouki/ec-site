@@ -1,12 +1,17 @@
 package com.example.ecsite.entity;
 
-import java.time.Instant;
-import java.util.UUID;
 import jakarta.persistence.*;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** Independent request. Result reasons use existing failure/close enums or manual cancellation codes. */
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Independent request. Result reasons use existing failure/close enums or manual cancellation
+ * codes.
+ */
 @Entity
 @Table(name = "payment_audit_notification_manual_resends")
 public class PaymentAuditNotificationManualResend {
@@ -71,36 +76,131 @@ public class PaymentAuditNotificationManualResend {
 
     public PaymentAuditNotificationManualResend() {}
 
-    public Long getId() { return id; }
-    public Long getNotificationId() { return notificationId; }
-    public void setNotificationId(Long value) { notificationId = value; }
-    public int getRequestNo() { return requestNo; }
-    public void setRequestNo(int value) { requestNo = value; }
-    public UUID getRequestNonce() { return requestNonce; }
-    public void setRequestNonce(UUID value) { requestNonce = value; }
-    public Long getActorUserId() { return actorUserId; }
-    public void setActorUserId(Long value) { actorUserId = value; }
-    public String getActorUsername() { return actorUsername; }
-    public void setActorUsername(String value) { actorUsername = value; }
-    public String getReason() { return reason; }
-    public void setReason(String value) { reason = value; }
-    public boolean isRiskAcknowledged() { return riskAcknowledged; }
-    public void setRiskAcknowledged(boolean value) { riskAcknowledged = value; }
-    public PaymentAuditNotificationManualResendStatus getStatus() { return status; }
-    public void setStatus(PaymentAuditNotificationManualResendStatus value) { status = value; }
-    public String getResultReasonCode() { return resultReasonCode; }
-    public void setResultReasonCode(String value) { resultReasonCode = value; }
-    public UUID getClaimToken() { return claimToken; }
-    public void setClaimToken(UUID value) { claimToken = value; }
-    public UUID getClaimedBy() { return claimedBy; }
-    public void setClaimedBy(UUID value) { claimedBy = value; }
-    public Instant getLeaseUntil() { return leaseUntil; }
-    public void setLeaseUntil(Instant value) { leaseUntil = value; }
-    public long getVersion() { return version; }
-    public Instant getRequestedAt() { return requestedAt; }
-    public void setRequestedAt(Instant value) { requestedAt = value; }
-    public Instant getStartedAt() { return startedAt; }
-    public void setStartedAt(Instant value) { startedAt = value; }
-    public Instant getFinishedAt() { return finishedAt; }
-    public void setFinishedAt(Instant value) { finishedAt = value; }
+    public Long getId() {
+        return id;
+    }
+
+    public Long getNotificationId() {
+        return notificationId;
+    }
+
+    public void setNotificationId(Long value) {
+        notificationId = value;
+    }
+
+    public int getRequestNo() {
+        return requestNo;
+    }
+
+    public void setRequestNo(int value) {
+        requestNo = value;
+    }
+
+    public UUID getRequestNonce() {
+        return requestNonce;
+    }
+
+    public void setRequestNonce(UUID value) {
+        requestNonce = value;
+    }
+
+    public Long getActorUserId() {
+        return actorUserId;
+    }
+
+    public void setActorUserId(Long value) {
+        actorUserId = value;
+    }
+
+    public String getActorUsername() {
+        return actorUsername;
+    }
+
+    public void setActorUsername(String value) {
+        actorUsername = value;
+    }
+
+    public String getReason() {
+        return reason;
+    }
+
+    public void setReason(String value) {
+        reason = value;
+    }
+
+    public boolean isRiskAcknowledged() {
+        return riskAcknowledged;
+    }
+
+    public void setRiskAcknowledged(boolean value) {
+        riskAcknowledged = value;
+    }
+
+    public PaymentAuditNotificationManualResendStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(PaymentAuditNotificationManualResendStatus value) {
+        status = value;
+    }
+
+    public String getResultReasonCode() {
+        return resultReasonCode;
+    }
+
+    public void setResultReasonCode(String value) {
+        resultReasonCode = value;
+    }
+
+    public UUID getClaimToken() {
+        return claimToken;
+    }
+
+    public void setClaimToken(UUID value) {
+        claimToken = value;
+    }
+
+    public UUID getClaimedBy() {
+        return claimedBy;
+    }
+
+    public void setClaimedBy(UUID value) {
+        claimedBy = value;
+    }
+
+    public Instant getLeaseUntil() {
+        return leaseUntil;
+    }
+
+    public void setLeaseUntil(Instant value) {
+        leaseUntil = value;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public Instant getRequestedAt() {
+        return requestedAt;
+    }
+
+    public void setRequestedAt(Instant value) {
+        requestedAt = value;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public void setStartedAt(Instant value) {
+        startedAt = value;
+    }
+
+    public Instant getFinishedAt() {
+        return finishedAt;
+    }
+
+    public void setFinishedAt(Instant value) {
+        finishedAt = value;
+    }
 }

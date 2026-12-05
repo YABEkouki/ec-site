@@ -1,16 +1,5 @@
 package com.example.ecsite.service.savedcard;
 
-import java.time.Duration;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Supplier;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-
 import com.example.ecsite.config.PayJpSafetyProperties;
 import com.example.ecsite.payment.AuthorizationResult;
 import com.example.ecsite.payment.PaymentGatewayException;
@@ -23,6 +12,18 @@ import com.example.ecsite.service.savedcard.CheckoutCardSendStore.Purpose;
 import com.example.ecsite.service.savedcard.CheckoutCardSendStore.Send;
 import com.example.ecsite.service.savedcard.CheckoutCardSendStore.SendType;
 import com.example.ecsite.service.savedcard.CheckoutCardSendStore.Status;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Feature139-B (docs/feature139/saved-cards.md ch.6): saved cards on the checkout Payment Flow.
@@ -201,7 +202,7 @@ public class CheckoutSavedCardService {
             String customerId, String paymentMethodId) {
         try {
             return sends.begin(userId, orderId, paymentId, transactionId, type, Purpose.SAVED_CARD, flowId, customerId, paymentMethodId);
-        } catch (org.springframework.dao.DataIntegrityViolationException refused) {
+        } catch (DataIntegrityViolationException refused) {
             if (currentTarget(userId, orderId, paymentId, transactionId)) throw refused;
             return null;
         }

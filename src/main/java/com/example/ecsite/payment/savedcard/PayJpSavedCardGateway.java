@@ -1,11 +1,9 @@
 package com.example.ecsite.payment.savedcard;
 
-import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import com.example.ecsite.config.PayJpProperties;
+import com.example.ecsite.config.PayJpSafetyProperties;
+
+import jakarta.annotation.PreDestroy;
 
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -21,12 +19,18 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import com.example.ecsite.config.PayJpProperties;
-import com.example.ecsite.config.PayJpSafetyProperties;
-
-import jakarta.annotation.PreDestroy;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /** Feature139: PAY.JP v2 customers, PaymentMethods and Setup Flows (field names from docs.pay.jp/v2/openapi.json). */
 @Component
@@ -64,7 +68,7 @@ public class PayJpSavedCardGateway implements SavedCardGateway {
     }
 
     @PreDestroy
-    public void close() throws java.io.IOException {
+    public void close() throws IOException {
         if (httpClient != null) httpClient.close();
     }
 
@@ -235,7 +239,7 @@ public class PayJpSavedCardGateway implements SavedCardGateway {
             throw SavedCardGatewayPayJpSupport.classify(failure);
         } catch (RestClientException failure) {
             throw SavedCardGatewayPayJpSupport.classify(failure);
-        } catch (tools.jackson.core.JacksonException failure) {
+        } catch (JacksonException failure) {
             throw invalid();
         }
     }
@@ -249,7 +253,7 @@ public class PayJpSavedCardGateway implements SavedCardGateway {
             return response;
         } catch (RestClientException failure) {
             throw SavedCardGatewayPayJpSupport.classify(failure);
-        } catch (tools.jackson.core.JacksonException failure) {
+        } catch (JacksonException failure) {
             throw invalid();
         }
     }
@@ -298,7 +302,7 @@ public class PayJpSavedCardGateway implements SavedCardGateway {
         if (value == null) return null;
         try {
             return OffsetDateTime.parse(value);
-        } catch (java.time.format.DateTimeParseException failure) {
+        } catch (DateTimeParseException failure) {
             throw invalid();
         }
     }

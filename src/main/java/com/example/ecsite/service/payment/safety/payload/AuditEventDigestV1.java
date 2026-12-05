@@ -1,5 +1,7 @@
 package com.example.ecsite.service.payment.safety.payload;
 
+import tools.jackson.databind.node.ObjectNode;
+
 import java.time.Instant;
 import java.util.*;
 
@@ -34,8 +36,8 @@ public final class AuditEventDigestV1 {
     public static boolean sameContent(Record left,Record right) {
         Objects.requireNonNull(left);Objects.requireNonNull(right);
         var engine=new PayloadEncodingV1(PaymentSafetyPayloadCodecV1.Limits.event());
-        var a=(tools.jackson.databind.node.ObjectNode)engine.encode(left,Record.class);
-        var b=(tools.jackson.databind.node.ObjectNode)engine.encode(right,Record.class);
+        var a=(ObjectNode)engine.encode(left,Record.class);
+        var b=(ObjectNode)engine.encode(right,Record.class);
         a.set("payloadJson",engine.parse(left.payloadJson()));
         b.set("payloadJson",engine.parse(right.payloadJson()));
         return a.equals(b);

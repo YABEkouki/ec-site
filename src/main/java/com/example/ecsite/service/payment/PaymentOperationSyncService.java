@@ -1,14 +1,19 @@
 package com.example.ecsite.service.payment;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import com.example.ecsite.entity.Order;
 import com.example.ecsite.entity.PaymentProvider;
+import com.example.ecsite.entity.PaymentTransaction;
 import com.example.ecsite.entity.PaymentTransactionInitiatorType;
 import com.example.ecsite.entity.PaymentTransactionStatus;
 import com.example.ecsite.payment.*;
+import com.example.ecsite.service.orderchange.OrderReauthorizationService;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Shared GET orchestration; each result proxy commits before classification/logging. */
 @Service
@@ -20,12 +25,12 @@ public class PaymentOperationSyncService {
     private final PaymentCaptureResultService capture;
     private final PaymentCancellationResultService userCancellation;
     private final AdminPaymentCancellationResultService adminCancellation;
-    private com.example.ecsite.service.orderchange.OrderReauthorizationService orderChanges;
+    private OrderReauthorizationService orderChanges;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public PaymentOperationSyncService(PaymentGateway gateway,PaymentAuthorizationResultService authorization,
             PaymentCaptureResultService capture,PaymentCancellationResultService userCancellation,AdminPaymentCancellationResultService adminCancellation,
-            com.example.ecsite.service.orderchange.OrderReauthorizationService orderChanges){
+            OrderReauthorizationService orderChanges){
         this(gateway,authorization,capture,userCancellation,adminCancellation);this.orderChanges=orderChanges;
     }
 
@@ -40,7 +45,7 @@ public class PaymentOperationSyncService {
     }
 
     public PaymentSynchronizationOutcome synchronize(PaymentOperationSnapshot snapshot) {
-        if(com.example.ecsite.entity.PaymentTransaction.isOrderChangePurpose(snapshot.type(),snapshot.purpose()))
+        if(PaymentTransaction.isOrderChangePurpose(snapshot.type(),snapshot.purpose()))
             return orderChanges==null?PaymentSynchronizationOutcome.SKIPPED:orderChanges.synchronize(snapshot);
         if (snapshot.status() != PaymentTransactionStatus.PENDING
                 || snapshot.provider() != PaymentProvider.PAYJP
@@ -61,7 +66,7 @@ public class PaymentOperationSyncService {
                     // Feature132-A: the warehouse shipment import starts shipment captures as the system.
                     if (snapshot.initiatorType() != PaymentTransactionInitiatorType.ADMIN
                             && !(snapshot.initiatorType() == PaymentTransactionInitiatorType.SYSTEM
-                                && com.example.ecsite.entity.Order.isWarehouseShipmentImportActor(
+                                && Order.isWarehouseShipmentImportActor(
                                         snapshot.initiatorId(), snapshot.initiatorUsername())))
                         yield PaymentSynchronizationOutcome.SKIPPED;
                     PaymentFlowState state = gateway.retrievePaymentFlow(snapshot.providerPaymentId());

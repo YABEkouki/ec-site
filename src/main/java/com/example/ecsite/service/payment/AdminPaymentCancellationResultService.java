@@ -1,13 +1,18 @@
 package com.example.ecsite.service.payment;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.entity.PaymentTransactionInitiatorType;
 import com.example.ecsite.exception.OrderNotFoundException;
 import com.example.ecsite.payment.*;
 import com.example.ecsite.repository.OrderRepository;
 import com.example.ecsite.service.OrderService;
+import com.example.ecsite.service.shippingstop.ShippingStopRecords;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
 
 @Service
 public class AdminPaymentCancellationResultService {
@@ -29,7 +34,7 @@ public class AdminPaymentCancellationResultService {
         PaymentResultApplication outcome = paymentService.applyCancellationResult(order, snapshot, result);
         if (outcome == PaymentResultApplication.APPLIED && result.status() == CancellationResultStatus.CANCELLED) {
             // Feature146-B: the cancellation of a shipping stop completes the stop before the prepared order is cancelled.
-            var stopReason = shippingStops == null ? java.util.Optional.<String>empty() : shippingStops.requestedReason(snapshot.transactionId());
+            var stopReason = shippingStops == null ? Optional.<String>empty() : shippingStops.requestedReason(snapshot.transactionId());
             if (stopReason.isPresent()) {
                 shippingStops.complete(snapshot.transactionId());
                 orderService.cancelOrderForShippingStop(order, snapshot.initiatorId(), snapshot.initiatorUsername(), "出荷中止：" + stopReason.get());
@@ -40,10 +45,10 @@ public class AdminPaymentCancellationResultService {
         return outcome;
     }
 
-    private com.example.ecsite.service.shippingstop.ShippingStopRecords shippingStops;
+    private ShippingStopRecords shippingStops;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setShippingStops(com.example.ecsite.service.shippingstop.ShippingStopRecords shippingStops) {
+    @Autowired(required = false)
+    void setShippingStops(ShippingStopRecords shippingStops) {
         this.shippingStops = shippingStops;
     }
 }

@@ -1,5 +1,6 @@
 package com.example.ecsite.service.order.evidence;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,6 @@ public class OrderEditNotAdoptedReconciliationScheduler {
     @Scheduled(fixedDelayString="${app.payment.reconciliation.fixed-delay}")
     public void reconcileDue(){
         try{service.reconcileDue(100);}
-        catch(RuntimeException failure){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Order edit not-adopted reconciliation scan deferred");}
+        catch(RuntimeException failure){LoggerFactory.getLogger(getClass()).warn("Order edit not-adopted reconciliation scan deferred");}
     }
 }

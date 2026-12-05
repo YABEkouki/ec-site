@@ -1,16 +1,17 @@
 package com.example.ecsite.service.savedcard;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Feature139 (V105): saved card operation records. Each method is its own short transaction; PAY.JP is always
@@ -122,7 +123,7 @@ public class SavedCardOperationStore {
     }
 
     /** True when the PENDING row is old enough that its request can no longer be running. */
-    public boolean pendingOlderThan(long operationId, java.time.Duration age) {
+    public boolean pendingOlderThan(long operationId, Duration age) {
         return Boolean.TRUE.equals(jdbc.queryForObject("select created_at < timezone('Asia/Tokyo', clock_timestamp()) - ?::interval "
                 + "from saved_card_operations where id=?", Boolean.class, age.toMillis() + " milliseconds", operationId));
     }

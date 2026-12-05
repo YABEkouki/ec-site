@@ -1,12 +1,14 @@
 package com.example.ecsite.web;
 
-import org.springframework.stereotype.Component;
-import com.example.ecsite.entity.PaymentAuditNotificationStatus;
-import com.example.ecsite.entity.PaymentAuditNotificationCloseReason;
-import com.example.ecsite.entity.PaymentAuditNotificationItemStatus;
-import com.example.ecsite.entity.PaymentAuditNotificationAttemptResult;
-import com.example.ecsite.entity.PaymentAuditNotificationWarningType;
 import com.example.ecsite.dto.AdminPaymentDiscrepancyAuditWarning;
+import com.example.ecsite.entity.PaymentAuditNotificationAttemptResult;
+import com.example.ecsite.entity.PaymentAuditNotificationCloseReason;
+import com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus;
+import com.example.ecsite.entity.PaymentAuditNotificationItemStatus;
+import com.example.ecsite.entity.PaymentAuditNotificationStatus;
+import com.example.ecsite.entity.PaymentAuditNotificationWarningType;
+
+import org.springframework.stereotype.Component;
 
 /** Fixed, safe labels shared by the history view. */
 @Component("notificationDisplay")
@@ -56,7 +58,7 @@ public class AdminPaymentAuditNotificationDisplay {
         };
     }
 
-    public String handlingLabel(com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus status) {
+    public String handlingLabel(PaymentAuditNotificationHandlingStatus status) {
         return switch(status) { case UNREVIEWED -> "未確認"; case IN_PROGRESS -> "対応中"; case RESOLVED -> "対応完了"; };
     }
 }

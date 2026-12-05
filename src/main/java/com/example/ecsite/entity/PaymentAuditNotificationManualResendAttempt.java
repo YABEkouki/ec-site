@@ -1,10 +1,12 @@
 package com.example.ecsite.entity;
 
-import java.time.Instant;
-import java.util.UUID;
 import jakarta.persistence.*;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import java.time.Instant;
+import java.util.UUID;
 
 /** One SMTP attempt per request; message snapshots are never included in toString(). */
 @Entity
@@ -52,25 +54,87 @@ public class PaymentAuditNotificationManualResendAttempt {
 
     public PaymentAuditNotificationManualResendAttempt() {}
 
-    public Long getId() { return id; }
-    public Long getManualResendId() { return manualResendId; }
-    public void setManualResendId(Long value) { manualResendId = value; }
-    public Long getNotificationId() { return notificationId; }
-    public void setNotificationId(Long value) { notificationId = value; }
-    public PaymentAuditNotificationAttemptResult getResult() { return result; }
-    public void setResult(PaymentAuditNotificationAttemptResult value) { result = value; }
-    public UUID getClaimToken() { return claimToken; }
-    public void setClaimToken(UUID value) { claimToken = value; }
-    public Instant getStartedAt() { return startedAt; }
-    public void setStartedAt(Instant value) { startedAt = value; }
-    public Instant getFinishedAt() { return finishedAt; }
-    public void setFinishedAt(Instant value) { finishedAt = value; }
-    public PaymentAuditNotificationFailureCode getResultReasonCode() { return resultReasonCode; }
-    public void setResultReasonCode(PaymentAuditNotificationFailureCode value) { resultReasonCode = value; }
-    public String[] getRecipients() { return recipients == null ? null : recipients.clone(); }
-    public void setRecipients(String[] value) { recipients = value == null ? null : value.clone(); }
-    public String getSubject() { return subject; }
-    public void setSubject(String value) { subject = value; }
-    public String getBody() { return body; }
-    public void setBody(String value) { body = value; }
+    public Long getId() {
+        return id;
+    }
+
+    public Long getManualResendId() {
+        return manualResendId;
+    }
+
+    public void setManualResendId(Long value) {
+        manualResendId = value;
+    }
+
+    public Long getNotificationId() {
+        return notificationId;
+    }
+
+    public void setNotificationId(Long value) {
+        notificationId = value;
+    }
+
+    public PaymentAuditNotificationAttemptResult getResult() {
+        return result;
+    }
+
+    public void setResult(PaymentAuditNotificationAttemptResult value) {
+        result = value;
+    }
+
+    public UUID getClaimToken() {
+        return claimToken;
+    }
+
+    public void setClaimToken(UUID value) {
+        claimToken = value;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public void setStartedAt(Instant value) {
+        startedAt = value;
+    }
+
+    public Instant getFinishedAt() {
+        return finishedAt;
+    }
+
+    public void setFinishedAt(Instant value) {
+        finishedAt = value;
+    }
+
+    public PaymentAuditNotificationFailureCode getResultReasonCode() {
+        return resultReasonCode;
+    }
+
+    public void setResultReasonCode(PaymentAuditNotificationFailureCode value) {
+        resultReasonCode = value;
+    }
+
+    public String[] getRecipients() {
+        return recipients == null ? null : recipients.clone();
+    }
+
+    public void setRecipients(String[] value) {
+        recipients = value == null ? null : value.clone();
+    }
+
+    public String getSubject() {
+        return subject;
+    }
+
+    public void setSubject(String value) {
+        subject = value;
+    }
+
+    public String getBody() {
+        return body;
+    }
+
+    public void setBody(String value) {
+        body = value;
+    }
 }

@@ -1,11 +1,13 @@
 package com.example.ecsite.service.emergency;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * Feature136: emergency shipping records (V97) and the administrator permission flag.
@@ -59,7 +61,7 @@ public class EmergencyShippingStore {
                 """, (r, n) -> record(r), orderId).stream().findFirst();
     }
 
-    private static Record record(java.sql.ResultSet r) throws java.sql.SQLException {
+    private static Record record(ResultSet r) throws SQLException {
         return new Record(r.getLong("id"), r.getLong("order_id"), r.getLong("admin_account_id"),
                 r.getString("admin_username"), r.getString("reason"), r.getObject("prepared_at", LocalDateTime.class),
                 r.getString("order_status"), r.getInt("content_revision"), r.getInt("total_amount"),

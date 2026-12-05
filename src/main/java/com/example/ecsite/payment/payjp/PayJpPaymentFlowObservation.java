@@ -1,9 +1,13 @@
 package com.example.ecsite.payment.payjp;
 
-import java.time.OffsetDateTime;
-import java.util.Map;
 import com.fasterxml.jackson.annotation.*;
+
 import tools.jackson.databind.JsonNode;
+
+import java.time.OffsetDateTime;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** Nullable provider observations, never an authorization to Capture/Cancel or switch an order.
  * expired_at semantics are not assumed to be an authorization-valid-until guarantee. */
@@ -17,7 +21,7 @@ public record PayJpPaymentFlowObservation(String id,String status,Long amount,St
     @JsonIgnore boolean amountReceivedPresent,
     @JsonIgnore OldAuthorizationCancellationEvidence oldCancellationEvidence){
     public PayJpPaymentFlowObservation{
-        if(metadata!=null)metadata=java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(metadata));
+        if(metadata!=null)metadata=Collections.unmodifiableMap(new LinkedHashMap<>(metadata));
     }
     /** A Java caller supplying the received value explicitly also supplies its presence. */
     public PayJpPaymentFlowObservation(String id,String status,Long amount,String currency,Long amountReceived,

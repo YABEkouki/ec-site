@@ -1,9 +1,6 @@
 package com.example.ecsite.entity;
 
-import java.time.Instant;
 import jakarta.persistence.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "payment_audit_notification_handling_history_unknowns")
@@ -22,10 +19,27 @@ public class PaymentAuditNotificationHandlingHistoryUnknown {
 
     public PaymentAuditNotificationHandlingHistoryUnknown() {}
 
-    public Long getHistoryId() { return historyId; }
-    public void setHistoryId(Long historyId) { this.historyId = historyId; }
-    public Long getNotificationId() { return notificationId; }
-    public void setNotificationId(Long notificationId) { this.notificationId = notificationId; }
-    public int getAttemptNo() { return attemptNo; }
-    public void setAttemptNo(int attemptNo) { this.attemptNo = attemptNo; }
+    public Long getHistoryId() {
+        return historyId;
+    }
+
+    public void setHistoryId(Long historyId) {
+        this.historyId = historyId;
+    }
+
+    public Long getNotificationId() {
+        return notificationId;
+    }
+
+    public void setNotificationId(Long notificationId) {
+        this.notificationId = notificationId;
+    }
+
+    public int getAttemptNo() {
+        return attemptNo;
+    }
+
+    public void setAttemptNo(int attemptNo) {
+        this.attemptNo = attemptNo;
+    }
 }
