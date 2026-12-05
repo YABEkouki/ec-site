@@ -63,7 +63,7 @@ class BusinessCalendarPostgresTest {
     void orderDueOn(LocalDate date, String status) {
         long user = jdbc.queryForObject("insert into users(username,password,enabled,created_at,updated_at) values (?,'unused',true,localtimestamp,localtimestamp) returning id",
                 Long.class, "calendar-" + UUID.randomUUID());
-        jdbc.update("insert into orders(user_id,total_amount,status,ordered_at,change_deadline_at) values (?,100,?,?,?)",
+        jdbc.update("insert into orders(acceptance_mode,user_id,total_amount,status,ordered_at,change_deadline_at) values ('LEGACY',?,100,?,?,?)",
                 user, status, date.minusDays(1).atTime(15, 0), date.atTime(14, 0));
     }
 
@@ -105,7 +105,7 @@ class BusinessCalendarPostgresTest {
     boolean closed(LocalDate date) { return jdbc.queryForObject("select f150_is_closed(?)", Boolean.class, date); }
 
     @Test void anEmptyCalendarKeepsEveryDayABusinessDay() {
-        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(121);
+        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(122);
         var view = calendar.view(allowed.id());
         assertThat(view.today()).isEqualTo(today);
         assertThat(view.closedWeekdays()).isEmpty();

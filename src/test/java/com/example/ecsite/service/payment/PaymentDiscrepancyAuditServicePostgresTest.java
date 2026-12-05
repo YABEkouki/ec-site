@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -209,7 +210,7 @@ class PaymentDiscrepancyAuditServicePostgresTest {
         return tx(() -> {
             String unique=UUID.randomUUID().toString(); var u=new User();
             u.setUsername("f114-"+unique); u.setPassword("test"); u.setEnabled(true); u.setCreatedAt(CREATED); u.setUpdatedAt(CREATED); users.saveAndFlush(u);
-            var o=orders.saveAndFlush(new Order(u.getId(),1000,CREATED,CREATED.plusHours(4)));
+            var o=orders.saveAndFlush(TestOrders.legacy(u.getId(),1000,CREATED,CREATED.plusHours(4)));
             var p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,1000,CREATED);
             p.setProviderPaymentId("pfw_"+unique,CREATED); p.markAuthorized(CREATED); payments.saveAndFlush(p);
             // Feature147: checkout binds the authorization as the order's active payment at once.

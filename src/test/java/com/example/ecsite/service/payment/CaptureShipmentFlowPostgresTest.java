@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -83,7 +84,7 @@ class CaptureShipmentFlowPostgresTest {
             var cat=categories.saveAndFlush(new Category(unique));var tax=taxes.findAll().getFirst();
             Product product=new Product();product.setName("capture product");product.setPrice(100);product.setStock(10);product.setCategory(cat);product.setTaxCategory(tax);products.saveAndFlush(product);
             var ordered=now.minusDays(1).toLocalDate().atTime(10,0);
-            Order order=new Order(user.getId(),200,ordered,ordered.withHour(14));
+            Order order=TestOrders.legacy(user.getId(),200,ordered,ordered.withHour(14));
             order.addItem(new OrderItem(product.getId(),product.getName(),cat.getId(),cat.getName(),tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),100,2));orders.saveAndFlush(order);
             beforePreparation.accept(order);orders.saveAndFlush(order);
             // Feature147: as at checkout, the authorization exists and is the active payment before the preparation.

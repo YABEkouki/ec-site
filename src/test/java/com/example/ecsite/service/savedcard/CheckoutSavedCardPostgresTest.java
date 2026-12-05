@@ -1,5 +1,6 @@
 package com.example.ecsite.service.savedcard;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.allOf;
@@ -131,7 +132,7 @@ class CheckoutSavedCardPostgresTest {
             } else {
                 customer = users.findById(existingUser).orElseThrow();
             }
-            var order = new Order(customer.getId(), 750, now, now.plusHours(1));
+            var order = TestOrders.legacy(customer.getId(), 750, now, now.plusHours(1));
             orders.saveAndFlush(order);
             histories.record(order, null, OrderStatus.ORDERED, OrderStatusHistoryActorType.USER, customer.getId(), customer.getUsername(), null);
             var payment = new Payment(order, PaymentProvider.PAYJP, PaymentMethod.CARD, 750, now);

@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
@@ -513,7 +514,7 @@ class PaymentDiscrepancyAuditRetryPostgresTest {
             user.setUsername("v113-" + unique); user.setPassword("test"); user.setEnabled(true);
             user.setCreatedAt(CREATED); user.setUpdatedAt(CREATED);
             users.saveAndFlush(user);
-            Order order = orders.saveAndFlush(new Order(user.getId(), 1000, CREATED, CREATED.plusHours(4)));
+            Order order = orders.saveAndFlush(TestOrders.legacy(user.getId(), 1000, CREATED, CREATED.plusHours(4)));
             Payment payment = new Payment(order, PaymentProvider.PAYJP, PaymentMethod.CARD, 1000, CREATED);
             payment.setProviderPaymentId("pfw_" + unique, CREATED); payment.markAuthorized(CREATED);
             payments.saveAndFlush(payment);

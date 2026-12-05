@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestOrders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -175,7 +176,7 @@ class PaymentRepositoryTest {
         user = userRepository.save(user);
 
         return orderRepository.save(
-                new Order(
+                TestOrders.legacy(
                         user.getId(),
                         10_000,
                         LocalDateTime.of(2026, 10, 1, 9, 0),

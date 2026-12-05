@@ -3,6 +3,8 @@ package com.example.ecsite.support;
 import java.time.LocalDateTime;
 
 import com.example.ecsite.entity.Order;
+import com.example.ecsite.entity.OrderAcceptanceMode;
+import com.example.ecsite.entity.OrderStatus;
 
 /**
  * Feature154-B: orders for tests that do not touch the database.
@@ -13,6 +15,9 @@ import com.example.ecsite.entity.Order;
  * {@link #legacy} is the pre-V81 shape whose change deadline may be any time. Database tests still need it to create
  * an order whose deadline has already passed, because V81 only lets the database clock of the current transaction be
  * the acceptance time. Use it only for that, or to test behaviour that is specific to it.
+ *
+ * Feature154-D3a: production code can no longer create the LEGACY shape (no entity or column default, no public
+ * constructor), so this helper sets its fields directly. Feature154-D3b moves these tests to the accepted shape.
  */
 public final class TestOrders {
     private TestOrders() {}
@@ -36,6 +41,23 @@ public final class TestOrders {
 
     /** The pre-V81 shape. Only for a deadline that has already passed in a database test, or for its own behaviour. */
     public static Order legacy(Long userId, int totalAmount, LocalDateTime orderedAt, LocalDateTime changeDeadlineAt) {
-        return new Order(userId, totalAmount, orderedAt, changeDeadlineAt);
+        Order order = new Order();
+        set(order, "userId", userId);
+        set(order, "totalAmount", totalAmount);
+        set(order, "status", OrderStatus.ORDERED);
+        set(order, "orderedAt", orderedAt);
+        set(order, "changeDeadlineAt", changeDeadlineAt);
+        set(order, "acceptanceMode", OrderAcceptanceMode.LEGACY);
+        return order;
+    }
+
+    private static void set(Order order, String field, Object value) {
+        try {
+            var f = Order.class.getDeclaredField(field);
+            f.setAccessible(true);
+            f.set(order, value);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Order field " + field, e);
+        }
     }
 }

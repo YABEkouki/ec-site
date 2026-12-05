@@ -32,13 +32,12 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** Feature141-A on the latest schema: /orders/{id}/items only guides, and V109 refuses its rows. */
+/** Feature141-A closed /orders/{id}/items, Feature154-D3a removed it; V109 still refuses its rows. */
 @SpringBootTest(properties = {"logging.level.root=WARN", "spring.jpa.show-sql=false"})
 @AutoConfigureMockMvc
 @CaptureConnectionTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class LegacyItemsClosedPostgresTest {
-    private static final String MESSAGE = "注文内容の変更は、注文詳細の「注文内容を変更する」から行ってください。";
     private static PostgreSQLContainer database;
     @DynamicPropertySource
     static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
@@ -65,29 +64,27 @@ class LegacyItemsClosedPostgresTest {
     enum Content { UNENROLLED, ENROLLED, CHANGE_PENDING }
 
     @ParameterizedTest @EnumSource(Content.class)
-    void everyRouteOnlyGuidesToTheOrderDetail(Content content) throws Exception {
+    void everyRouteIsGoneAndWritesNothing(Content content) throws Exception {
         var order = order(content);
         var before = saved();
+        // Feature154-D3a removed the route: GET is 404, POST is refused before any controller runs.
+        mvc.perform(get("/orders/{id}/items", order.order()).with(customer(order.owner())))
+                .andExpect(status().isNotFound());
         for (var request : requests(order))
             mvc.perform(request.with(customer(order.owner())).with(csrf()))
-                    .andExpect(status().isFound()).andExpect(redirectedUrl("/orders/" + order.order()))
-                    .andExpect(flash().attribute("errorMessage", MESSAGE));
+                    .andExpect(status().is4xxClientError());
         assertThat(saved()).isEqualTo(before);
         verifyNoInteractions(gateway);
-        mvc.perform(get("/orders/" + order.order()).flashAttr("errorMessage", MESSAGE).with(customer(order.owner())))
-                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString(MESSAGE)));
     }
 
-    @Test void loginCsrfAndOwnershipAreStillRequired() throws Exception {
+    @Test void loginAndCsrfAreStillRequired() throws Exception {
         var order = order(Content.UNENROLLED);
         var before = saved();
         mvc.perform(get("/orders/{id}/items", order.order())).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
         for (String path : List.of("/items", "/items/confirm", "/items/back"))
             mvc.perform(post("/orders/" + order.order() + path).with(customer(order.owner()))).andExpect(status().isForbidden());
-        // The guide reads nothing, so ownership is checked by the page it leads to.
         mvc.perform(get("/orders/{id}/items", order.order()).with(customer(order.owner() + 1000000)))
-                .andExpect(redirectedUrl("/orders/" + order.order()));
-        mvc.perform(get("/orders/{id}", order.order()).with(customer(order.owner() + 1000000))).andExpect(status().isNotFound());
+                .andExpect(status().isNotFound());
         assertThat(saved()).isEqualTo(before);
         verifyNoInteractions(gateway);
     }

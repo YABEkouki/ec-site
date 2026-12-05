@@ -1,5 +1,6 @@
 package com.example.ecsite.service.warehouse;
 
+import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -462,7 +463,7 @@ class WarehouseShipmentImportPostgresTest {
             var product = new Product(); product.setName("item"); product.setPrice(900); product.setStock(20);
             product.setCategory(category); product.setTaxCategory(tax); products.saveAndFlush(product);
             int price = 100, quantity = 2, total = price * quantity + 550;
-            var order = new Order(user.getId(), total, now, now.plusHours(1));
+            var order = TestOrders.legacy(user.getId(), total, now, now.plusHours(1));
             order.setShippingAddress("山田 太郎", "100-0001", "東京都", "千代田区", "千代田1-1", "0312345678");
             order.addItem(new OrderItem(product.getId(), "ordered", category.getId(), category.getName(), tax.getId(), tax.getCode(),
                     tax.getName(), tax.getTaxRate(), price, quantity));

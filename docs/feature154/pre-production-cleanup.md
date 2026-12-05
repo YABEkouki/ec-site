@@ -598,3 +598,31 @@ LEGACY の注文に頼るテストは、`new Order(` の 54 ファイルだけ�
 1. 進め方：案 B（D3a を今、D3b はリファクタで）でよいか。11.8 の決定 4（LEGACY を拒む）は、D3b に移すことになる。
 2. `/orders/{id}/items` を消して 404 にする（決定 2 のとおり）でよいか。
 3. `ActivePaymentService.initializeForOrderChange` を消してよいか。
+
+### 14.6 D3a の結果（2026-12-05）
+
+決めたこと：14.5 の 1〜3 はおすすめどおり（案 B。D3a を今、D3b はリファクタで）。
+
+ブランチ `feature/154-d3a-legacy-defaults`（`feature/154-d3-legacy-shapes` の 18c76f7 から）、コミット `8847ad5`（65 ファイル、212 行追加・367 行削除）。
+
+**アプリ**
+
+- `OrderController`：`/orders/{id}/items` の GET と POST（`/items`・`/items/confirm`・`/items/back`）を消した。どれも 404 になる。
+- `ActivePaymentService`（`initializeForOrderChange`）とその単体テストを消した。
+- `Order`：`acceptanceMode` のフィールドの既定値と、公開のコンストラクタ `Order(userId, total, orderedAt, deadline)` を消した。`isFormallyAccepted()` の「LEGACY は受付済み」は D3b まで残す。
+- V122：`orders.acceptance_mode` の列の既定値をなくした（`DROP DEFAULT`）。LEGACY を拒む制約はまだ足していない。
+
+**テスト**
+
+- `new Order(` の 42 ファイルは `TestOrders.legacy(...)` に置き換えた（LEGACY をはっきり書く）。
+- 最新のスキーマに入れる SQL の `insert into orders` は、`acceptance_mode` に `'LEGACY'` をはっきり書いた（7 クラス）。V81 より前のスキーマ（V52・V55・V56）に入れるもの（5 か所）は、列がないので書かない。`PaymentSafetyExpandPostgresTest.order()` は、列があるかどうかを見て書き分ける（古い版へマイグレーションするクラスがあるため）。
+- `LegacyItemsClosedPostgresTest`：すべての URL が 404（POST は 4xx）で、何も書かず、PAY.JP を呼ばないこと。ログインと CSRF はまだ必要なこと。
+- `PaymentBusinessConnectionPostgresTest`：`initializeForOrderChange` の 4 件を消した。`LegacyOrderIncreaseFixture` は与信済みの決済を SQL で選ぶ。
+- `OrderFormalAcceptancePostgresTest`：受付の形を書かない insert が拒まれること、列の既定値が空であることを足した。
+- マイグレーションの版を固定して確かめる 6 クラスは、121 を 122 にした。
+
+**確認**
+
+- 対象のクラス：22 クラス中 21 成功。失敗は `PaymentSafetyExpandPostgresTest`（古い版のスキーマに `acceptance_mode` を書いていた）。上のとおり書き分けて、13 クラス 239 件で成功。
+- 全体の回帰（387 クラス、5,527 件、テストの実行時間の合計 約 71 分、12:45〜14:28）：**すべて成功**（失敗 0・エラー 0・スキップ 4）。
+- `src/main/resources/db/sample/development_seed.sql` は使われていない古い見本（V1〜V42 が前提）なので、触っていない。

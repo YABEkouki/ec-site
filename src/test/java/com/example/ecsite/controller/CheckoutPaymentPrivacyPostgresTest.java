@@ -1,5 +1,6 @@
 package com.example.ecsite.controller;
 
+import com.example.ecsite.support.TestOrders;
 import com.example.ecsite.entity.*;
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.payment.*;
@@ -47,7 +48,7 @@ class CheckoutPaymentPrivacyPostgresTest {
     Fixture fixture(){return new TransactionTemplate(manager).execute(s->{
         var now=orders.findCurrentTimeInTokyo();String key=UUID.randomUUID().toString();
         var customer=new User();customer.setUsername("privacy-"+key);customer.setPassword("unused");customer.setEnabled(true);customer.setCreatedAt(now);customer.setUpdatedAt(now);users.saveAndFlush(customer);
-        var order=new Order(customer.getId(),750,now,now.plusHours(1));orders.saveAndFlush(order);
+        var order=TestOrders.legacy(customer.getId(),750,now,now.plusHours(1));orders.saveAndFlush(order);
         histories.record(order,null,OrderStatus.ORDERED,OrderStatusHistoryActorType.USER,customer.getId(),customer.getUsername(),null);
         var payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,750,now);payment.setProviderPaymentId("pfw_"+key,now);payments.saveAndFlush(payment);order.bindActivePayment(payment);orders.flush();
         var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,750,0,key,now,PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION);transactions.saveAndFlush(auth);

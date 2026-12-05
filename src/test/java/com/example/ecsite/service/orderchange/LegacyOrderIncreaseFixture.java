@@ -35,7 +35,8 @@ public final class LegacyOrderIncreaseFixture {
         for(var item:order.getItems())pricing.addItem(item.getPrice(),quantities.getOrDefault(item.getId(),item.getQuantity()),
             item.getTaxCategoryId(),item.getTaxCategoryCode(),item.getTaxCategoryName(),item.getTaxRate());
         var amount=context.getBean(OrderAmountCalculator.class).calculate(pricing,ChargeTaxSnapshot.from(order.getCharges().getFirst()));
-        long payment=context.getBean(ActivePaymentService.class).initializeForOrderChange(orderId);
+        // Feature154-D3a: the removed ActivePaymentService bound it here; the fixture order has exactly one authorized payment.
+        long payment=jdbc.queryForObject("select id from payments where order_id=? and status='AUTHORIZED'",Long.class,orderId);
         var changed=order.getItems().stream().filter(i->quantities.containsKey(i.getId()))
             .sorted(Comparator.comparing(OrderItem::getProductId).thenComparing(OrderItem::getId)).toList();
         for(long product:changed.stream().map(OrderItem::getProductId).distinct().toList())products.findByIdForUpdate(product).orElseThrow();
