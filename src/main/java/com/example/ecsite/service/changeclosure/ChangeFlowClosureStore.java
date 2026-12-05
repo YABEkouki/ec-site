@@ -1,10 +1,7 @@
 package com.example.ecsite.service.changeclosure;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import com.example.ecsite.service.flowcancel.FlowCancelSends;
+import com.example.ecsite.service.flowcancel.SendStatus;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -13,6 +10,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
 /** Feature143-A/B: the records of closing an unfinished order change (V111). Sends and state changes commit before any HTTP. */
 @Repository
 public class ChangeFlowClosureStore {
@@ -20,8 +23,6 @@ public class ChangeFlowClosureStore {
     public enum Status { REQUESTED, SENDING, CLOSED, RELEASED, REJECTED }
 
     public enum ReleaseReason { AUTHORIZED, PROCESSING, UNREADABLE, CHANGED, STALE }
-
-    public enum SendStatus { PENDING, ACCEPTED, REJECTED, UNCONFIRMED, ERROR, EXPIRED }
 
     /** accountId is null for the system. */
     public record Actor(Long accountId, String username, String note) {
@@ -107,7 +108,7 @@ public class ChangeFlowClosureStore {
         });
     }
 
-    private static String millis(Duration value) { return value.toMillis() + " milliseconds"; }
+    private static String millis(Duration value) { return FlowCancelSends.interval(value); }
 
     private Optional<Closure> requestLocked(long orderId, UUID operationId, Actor actor) {
         if (open(orderId).isPresent() || !closable(operationId)) return Optional.<Closure>empty();
@@ -160,7 +161,7 @@ public class ChangeFlowClosureStore {
 
     /** Records an answer unless another worker already recorded a final one. */
     public void finishSend(long sendId, SendStatus status, String errorCode) {
-        String code = errorCode != null && errorCode.matches("[A-Za-z0-9_]{1,100}") ? errorCode : null;
+        String code = FlowCancelSends.storableErrorCode(errorCode);
         tx.executeWithoutResult(s -> jdbc.update("update order_change_flow_closure_sends set status=?, error_code=? where id=? "
                 + "and (status='PENDING' or (status='UNCONFIRMED' and ?<>'UNCONFIRMED'))",
                 status.name(), code, sendId, status.name()));
@@ -205,17 +206,13 @@ public class ChangeFlowClosureStore {
     }
 
     public boolean closureOlderThan(long closureId, Duration age) {
-        return olderThan("order_change_flow_closures", "created_at", closureId, age);
+        return FlowCancelSends.olderThan(jdbc, "order_change_flow_closures", "created_at", closureId, age);
     }
 
     public boolean sendOlderThan(long sendId, Duration age) {
-        return olderThan("order_change_flow_closure_sends", "created_at", sendId, age);
+        return FlowCancelSends.olderThan(jdbc, "order_change_flow_closure_sends", "created_at", sendId, age);
     }
 
-    private boolean olderThan(String table, String column, long id, Duration age) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("select " + column + " <= timezone('Asia/Tokyo', clock_timestamp()) - ?::interval "
-                + "from " + table + " where id=?", Boolean.class, age.toMillis() + " milliseconds", id));
-    }
 
     /** The canonical Feature125 order: runtime, order, operations, payments by id, transactions, admission, control. */
     private void lock(long orderId, UUID operationId) {

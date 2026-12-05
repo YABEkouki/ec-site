@@ -1,10 +1,7 @@
 package com.example.ecsite.service.unpaidclosure;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import com.example.ecsite.service.flowcancel.FlowCancelSends;
+import com.example.ecsite.service.flowcancel.SendStatus;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -15,6 +12,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
 /** Feature142-A: the records of closing an unpaid order (V110). Sends and state changes commit before any HTTP. */
 @Repository
 public class UnpaidOrderClosureStore {
@@ -22,8 +25,6 @@ public class UnpaidOrderClosureStore {
     public enum Status { REQUESTED, SENDING, CLOSED, RELEASED, REJECTED }
 
     public enum ReleaseReason { AUTHORIZED, PROCESSING, UNREADABLE, CHANGED, STALE }
-
-    public enum SendStatus { PENDING, ACCEPTED, REJECTED, UNCONFIRMED, ERROR, EXPIRED }
 
     /** accountId is null for the system. */
     public record Actor(Long accountId, String username, String note) {
@@ -93,7 +94,7 @@ public class UnpaidOrderClosureStore {
             + "and not exists(select 1 from unpaid_order_closures c where c.order_id=o.id and (c.completed_at is null "
             + "or c.completed_at > timezone('Asia/Tokyo', clock_timestamp()) - ?::interval))";
 
-    private static String millis(Duration value) { return value.toMillis() + " milliseconds"; }
+    private static String millis(Duration value) { return FlowCancelSends.interval(value); }
 
     private Optional<Closure> requestLocked(long orderId, Actor actor) {
         lock(orderId);
@@ -137,7 +138,7 @@ public class UnpaidOrderClosureStore {
 
     /** Records an answer unless another worker already recorded a final one. */
     public void finishSend(long sendId, SendStatus status, String errorCode) {
-        String code = errorCode != null && errorCode.matches("[A-Za-z0-9_]{1,100}") ? errorCode : null;
+        String code = FlowCancelSends.storableErrorCode(errorCode);
         tx.executeWithoutResult(s -> jdbc.update("update unpaid_order_closure_sends set status=?, error_code=? where id=? "
                 + "and (status='PENDING' or (status='UNCONFIRMED' and ?<>'UNCONFIRMED'))",
                 status.name(), code, sendId, status.name()));
@@ -192,17 +193,13 @@ public class UnpaidOrderClosureStore {
     }
 
     public boolean closureOlderThan(long closureId, Duration age) {
-        return olderThan("unpaid_order_closures", "created_at", closureId, age);
+        return FlowCancelSends.olderThan(jdbc, "unpaid_order_closures", "created_at", closureId, age);
     }
 
     public boolean sendOlderThan(long sendId, Duration age) {
-        return olderThan("unpaid_order_closure_sends", "created_at", sendId, age);
+        return FlowCancelSends.olderThan(jdbc, "unpaid_order_closure_sends", "created_at", sendId, age);
     }
 
-    private boolean olderThan(String table, String column, long id, Duration age) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("select " + column + " <= timezone('Asia/Tokyo', clock_timestamp()) - ?::interval "
-                + "from " + table + " where id=?", Boolean.class, millis(age), id));
-    }
 
     /** Order first, then its payments in id order. */
     private void lock(long orderId) {
