@@ -1,5 +1,6 @@
 package com.example.ecsite.form;
 
+import com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus;
 import com.example.ecsite.entity.PaymentAuditNotificationStatus;
 import com.example.ecsite.entity.PaymentAuditNotificationWarningType;
 
@@ -12,16 +13,16 @@ import java.time.LocalDate;
 
 /** Typed binding leaves malformed dates/enums/IDs as binding errors for the future controller. */
 public class AdminPaymentAuditNotificationSearchForm {
-    private com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus handlingStatus;
+    private PaymentAuditNotificationHandlingStatus handlingStatus;
     private boolean actionableOnly;
     private boolean requiresRecheck;
 
-    public com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus getHandlingStatus() {
+    public PaymentAuditNotificationHandlingStatus getHandlingStatus() {
         return handlingStatus;
     }
 
     public void setHandlingStatus(
-            com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus value) {
+            PaymentAuditNotificationHandlingStatus value) {
         handlingStatus = value;
     }
 

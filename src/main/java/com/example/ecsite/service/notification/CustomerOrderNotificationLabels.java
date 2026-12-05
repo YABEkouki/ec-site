@@ -1,5 +1,6 @@
 package com.example.ecsite.service.notification;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -17,7 +18,7 @@ public final class CustomerOrderNotificationLabels {
         events.put("CHANGE_LATE_ADOPTION", "変更手続きの継続（遅延成立）");
         events.put("ORDER_CANCELLED", "注文取消");
         events.put("ORDER_SHIPPED", "発送完了");
-        EVENTS = java.util.Collections.unmodifiableMap(events);
+        EVENTS = Collections.unmodifiableMap(events);
     }
 
     public static boolean isEvent(String type) {

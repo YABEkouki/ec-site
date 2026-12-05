@@ -1,12 +1,20 @@
 package com.example.ecsite.controller;
 
+import com.example.ecsite.security.CustomUserDetails;
 import com.example.ecsite.service.order.evidence.OrderEditBrowserService;
+import com.example.ecsite.service.order.evidence.OrderEditFailureClosureService;
+import com.example.ecsite.service.orderchange.OrderChangeCard;
+import com.example.ecsite.service.savedcard.OrderChangeSavedCardService;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -16,20 +24,19 @@ import java.util.UUID;
 @RequestMapping("/orders/{id}/edit/{admission}/payment")
 public class OrderEditPaymentController {
     private final OrderEditBrowserService browser;
-    private final org.springframework.beans.factory.ObjectProvider<
-                    com.example.ecsite.service.order.evidence.OrderEditFailureClosureService>
+    private final ObjectProvider<
+                    OrderEditFailureClosureService>
             closures;
 
     public OrderEditPaymentController(OrderEditBrowserService browser) {
         this(browser, null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public OrderEditPaymentController(
             OrderEditBrowserService browser,
-            org.springframework.beans.factory.ObjectProvider<
-                            com.example.ecsite.service.order.evidence
-                                    .OrderEditFailureClosureService>
+            ObjectProvider<
+                            OrderEditFailureClosureService>
                     closures) {
         this.browser = browser;
         this.closures = closures;
@@ -42,7 +49,7 @@ public class OrderEditPaymentController {
         browser.admission(id, admission);
         var outcome = closures.getObject().terminate(admission);
         if (outcome
-                != com.example.ecsite.service.order.evidence.OrderEditFailureClosureService.Outcome
+                != OrderEditFailureClosureService.Outcome
                         .CLOSED_UNAPPLIED) {
             flash.addFlashAttribute(
                     "errorMessage", "この変更の終了を確認できません。再認証や新しい変更をせず、保存済みの結果をご確認ください。");
@@ -56,11 +63,11 @@ public class OrderEditPaymentController {
      * Feature139-C: saved cards for the reauthorization. Absent (feature not wired) keeps the card
      * entry screen.
      */
-    private com.example.ecsite.service.savedcard.OrderChangeSavedCardService savedCards;
+    private OrderChangeSavedCardService savedCards;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setSavedCards(
-            com.example.ecsite.service.savedcard.OrderChangeSavedCardService savedCards) {
+            OrderChangeSavedCardService savedCards) {
         this.savedCards = savedCards;
     }
 
@@ -72,8 +79,8 @@ public class OrderEditPaymentController {
     public String start(
             @PathVariable long id,
             @PathVariable UUID admission,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal
-                    com.example.ecsite.security.CustomUserDetails user,
+            @AuthenticationPrincipal
+                    CustomUserDetails user,
             Model model,
             RedirectAttributes flash) {
         if (savedCards != null
@@ -106,8 +113,8 @@ public class OrderEditPaymentController {
             @PathVariable long id,
             @PathVariable UUID admission,
             @RequestParam(required = false) String paymentMethodId,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal
-                    com.example.ecsite.security.CustomUserDetails user,
+            @AuthenticationPrincipal
+                    CustomUserDetails user,
             Model model,
             RedirectAttributes flash) {
         browser.admission(id, admission);
@@ -146,15 +153,15 @@ public class OrderEditPaymentController {
     public String authenticate(
             @PathVariable long id,
             @PathVariable UUID admission,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal
-                    com.example.ecsite.security.CustomUserDetails user,
+            @AuthenticationPrincipal
+                    CustomUserDetails user,
             Model model,
             RedirectAttributes flash) {
         browser.admission(id, admission);
         var card =
                 savedCards == null
-                        ? java.util.Optional
-                                .<com.example.ecsite.service.orderchange.OrderChangeCard>empty()
+                        ? Optional
+                                .<OrderChangeCard>empty()
                         : savedCards.authenticate(user.getId(), id, admission);
         if (card.isEmpty()) {
             flash.addFlashAttribute("errorMessage", "本人認証を開始できません。サーバーで結果をご確認ください。");

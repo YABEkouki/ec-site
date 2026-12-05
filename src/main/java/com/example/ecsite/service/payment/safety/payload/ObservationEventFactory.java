@@ -2,6 +2,8 @@ package com.example.ecsite.service.payment.safety.payload;
 
 import com.example.ecsite.service.payment.safety.payload.ObservationRunRequest.Actor;
 
+import tools.jackson.databind.node.ObjectNode;
+
 import java.time.Instant;
 import java.util.*;
 
@@ -224,7 +226,7 @@ public final class ObservationEventFactory {
         var payload = engine.parse(r.payloadJson());
         if (!payload.isObject() || payload.has("lifecycleContext"))
             throw PayloadEncodingV1.invalid();
-        ((tools.jackson.databind.node.ObjectNode) payload)
+        ((ObjectNode) payload)
                 .set(
                         "lifecycleContext",
                         engine.encode(context, ObservationLifecycleContextV1.class));
@@ -293,7 +295,7 @@ public final class ObservationEventFactory {
                                 request.requestId(), r.targetOrderId(), r.attemptNo())
                         .equals(context.startedUuid())) throw PayloadEncodingV1.invalid();
         var engine = new PayloadEncodingV1(PaymentSafetyPayloadCodecV1.Limits.event());
-        var payload = (tools.jackson.databind.node.ObjectNode) engine.parse(r.payloadJson());
+        var payload = (ObjectNode) engine.parse(r.payloadJson());
         if (payload.has("orderContext")) throw PayloadEncodingV1.invalid();
         if (!started)
             context.validateFinished(

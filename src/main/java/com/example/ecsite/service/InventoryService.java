@@ -7,7 +7,10 @@ import com.example.ecsite.repository.ProductRepository;
 import com.example.ecsite.repository.StockMovementRepository;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -94,9 +97,9 @@ public class InventoryService {
         stockMovementRepository.save(movement);
     }
 
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY)
     public long releaseForOrderChange(
-            Long productId, int quantity, Long orderId, java.util.UUID operationId, Long itemId) {
+            Long productId, int quantity, Long orderId, UUID operationId, Long itemId) {
         if (quantity <= 0) throw new IllegalArgumentException("Positive release required");
         Product product =
                 productRepository
@@ -106,7 +109,7 @@ public class InventoryService {
     }
 
     private long changeReservation(
-            Product product, int delta, Long orderId, java.util.UUID operationId, Long itemId) {
+            Product product, int delta, Long orderId, UUID operationId, Long itemId) {
         int before = product.getStock();
         product.adjustStock(delta);
         return stockMovementRepository

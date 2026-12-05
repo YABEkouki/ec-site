@@ -1,16 +1,5 @@
 package com.example.ecsite.service.shippingstop;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Objects;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.entity.OrderStatus;
 import com.example.ecsite.entity.PaymentTransactionInitiator;
@@ -33,10 +22,22 @@ import com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore;
 import com.example.ecsite.service.payment.PaymentCancellationCompletionService;
 import com.example.ecsite.service.payment.PaymentCancellationStart;
 import com.example.ecsite.service.payment.PaymentOperationSnapshot;
+import com.example.ecsite.service.payment.PaymentOperationSnapshotService;
 import com.example.ecsite.service.payment.PaymentOperationSyncService;
 import com.example.ecsite.service.payment.PaymentPostGuardService;
 import com.example.ecsite.service.payment.PaymentResultApplication;
 import com.example.ecsite.service.payment.PaymentService;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * Feature146: an administrator allowed to ship urgently stops the shipment of a prepared, unshipped order
@@ -204,13 +205,13 @@ public class ShippingStopService {
         private final PaymentAuthorizationExpiryStore expiries;
         private final PaymentRepository paymentRepository;
         private final PaymentTransactionRepository paymentTransactions;
-        private final com.example.ecsite.service.payment.PaymentOperationSnapshotService snapshots;
+        private final PaymentOperationSnapshotService snapshots;
         private final JdbcTemplate jdbc;
 
         public Transactions(OrderRepository orders, PaymentService payments, OrderService orderService,
                 OrderPaymentGuard guard, PaymentAuthorizationExpiryStore expiries, PaymentRepository paymentRepository,
                 PaymentTransactionRepository paymentTransactions,
-                com.example.ecsite.service.payment.PaymentOperationSnapshotService snapshots, JdbcTemplate jdbc) {
+                PaymentOperationSnapshotService snapshots, JdbcTemplate jdbc) {
             this.snapshots = snapshots;
             this.orders = orders; this.payments = payments; this.orderService = orderService;
             this.guard = guard; this.expiries = expiries; this.paymentRepository = paymentRepository;

@@ -3,6 +3,7 @@ package com.example.ecsite.service.order.evidence;
 import static com.example.ecsite.service.order.evidence.OrderChangeRoutePolicy.Route;
 import static com.example.ecsite.service.order.evidence.OrderEditCandidate.*;
 
+import com.example.ecsite.entity.OrderChargeType;
 import com.example.ecsite.service.pricing.*;
 
 import java.math.BigDecimal;
@@ -101,7 +102,7 @@ public final class OrderEditCandidateCalculator {
             var historicalCharges =
                     List.of(
                             new OrderChargeAmount(
-                                    com.example.ecsite.entity.OrderChargeType.SHIPPING,
+                                    OrderChargeType.SHIPPING,
                                     shipping.name(),
                                     shipping.amount(),
                                     shipping.taxCategoryId(),

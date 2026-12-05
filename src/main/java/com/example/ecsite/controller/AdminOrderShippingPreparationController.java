@@ -1,7 +1,11 @@
 package com.example.ecsite.controller;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import com.example.ecsite.exception.InvalidOrderStatusException;
+import com.example.ecsite.service.OrderShippingPreparationService;
+import com.example.ecsite.service.ShippingPreparationStartResult;
+import com.example.ecsite.service.emergency.EmergencyShippingRejectedException;
+import com.example.ecsite.service.payment.AuthorizationExpiryException;
+import com.example.ecsite.util.AdminReturnUrlHelper;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -13,10 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import com.example.ecsite.exception.InvalidOrderStatusException;
-import com.example.ecsite.service.OrderShippingPreparationService;
-import com.example.ecsite.service.ShippingPreparationStartResult;
-import com.example.ecsite.util.AdminReturnUrlHelper;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 /** Feature136 emergency shipping POST adapter; authentication, permission and business decisions belong to the service. */
 @Controller
@@ -45,8 +47,8 @@ public class AdminOrderShippingPreparationController {
         ShippingPreparationStartResult result;
         try {
             result = shippingPreparationService.start(orderId, reason, expectedContentRevision);
-        } catch (com.example.ecsite.service.payment.AuthorizationExpiryException
-                | com.example.ecsite.service.emergency.EmergencyShippingRejectedException e) {
+        } catch (AuthorizationExpiryException
+                | EmergencyShippingRejectedException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
             return redirectToDetail(orderId, returnUrl);
         } catch (IllegalStateException | InvalidOrderStatusException e) {

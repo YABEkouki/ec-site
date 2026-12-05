@@ -1,25 +1,30 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.entity.PaymentAuditNotification;
 import com.example.ecsite.entity.PaymentAuditNotificationHandling;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.List;
+import java.util.Optional;
 
 public interface PaymentAuditNotificationHandlingRepository
         extends JpaRepository<PaymentAuditNotificationHandling, Long> {
-    @org.springframework.data.jpa.repository.Query(
+    @Query(
             value = "select * from payment_audit_notifications where id=:id for update",
             nativeQuery = true)
-    java.util.Optional<com.example.ecsite.entity.PaymentAuditNotification> lockNotification(
+    Optional<PaymentAuditNotification> lockNotification(
             long id);
 
-    @org.springframework.data.jpa.repository.Query(
+    @Query(
             value =
                     "select attempt_no from payment_audit_notification_attempts where"
                         + " notification_id=:id and result='UNKNOWN' order by attempt_no",
             nativeQuery = true)
-    java.util.List<Integer> findUnknownAttemptNumbers(long id);
+    List<Integer> findUnknownAttemptNumbers(long id);
 
-    @org.springframework.data.jpa.repository.Query(
+    @Query(
             value =
                     """
                     select exists(select 1 from payment_audit_notification_handlings h

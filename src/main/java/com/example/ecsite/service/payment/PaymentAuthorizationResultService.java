@@ -1,15 +1,17 @@
 package com.example.ecsite.service.payment;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import com.example.ecsite.entity.Order;
-import com.example.ecsite.entity.PaymentTransactionInitiatorType;
+import com.example.ecsite.entity.PaymentTransactionPurpose;
 import com.example.ecsite.exception.OrderNotFoundException;
 import com.example.ecsite.payment.*;
 import com.example.ecsite.repository.OrderRepository;
-import com.example.ecsite.entity.PaymentTransactionPurpose;
 import com.example.ecsite.service.OrderAcceptanceService;
 import com.example.ecsite.service.OrderService;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PaymentAuthorizationResultService {
@@ -17,11 +19,11 @@ public class PaymentAuthorizationResultService {
     private final PaymentService paymentService;
     private final OrderService orderService;
     private final OrderAcceptanceService acceptance;
-    private com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore closures;
+    private UnpaidOrderClosureStore closures;
 
     /** Feature142-A: Spring always injects it; hand-built unit fixtures predate V110, which still guards the database. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void setUnpaidOrderClosures(com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore closures) {
+    @Autowired
+    void setUnpaidOrderClosures(UnpaidOrderClosureStore closures) {
         this.closures = closures;
     }
 

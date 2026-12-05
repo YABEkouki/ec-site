@@ -8,6 +8,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.*;
+import java.time.DateTimeException;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
@@ -81,7 +83,7 @@ public final class OrderAuthorizationObservation {
 
     static OrderAuthorizationObservation retrieve(
             Expected e, RestClient client, Clock clock, LongSupplier ticker) {
-        Instant start = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant start = clock.instant().truncatedTo(ChronoUnit.MICROS);
         long a = ticker.getAsLong();
         var response =
                 client.get()
@@ -89,7 +91,7 @@ public final class OrderAuthorizationObservation {
                         .retrieve()
                         .toEntity(JsonNode.class);
         var body = response.getBody();
-        Instant finish = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant finish = clock.instant().truncatedTo(ChronoUnit.MICROS);
         long b = ticker.getAsLong();
         if (response.getStatusCode().value() != 200
                 || body == null
@@ -126,7 +128,7 @@ public final class OrderAuthorizationObservation {
             if (!expiry.isString()) throw invalid();
             try {
                 expiresAt = OffsetDateTime.parse(expiry.stringValue()).toInstant();
-            } catch (java.time.DateTimeException badTime) {
+            } catch (DateTimeException badTime) {
                 throw invalid();
             }
             if (!expiresAt.isAfter(finish)) throw invalid();
@@ -184,7 +186,7 @@ public final class OrderAuthorizationObservation {
 
     private void fresh() {
         long elapsed = ticker.getAsLong() - startNanos, duration = finishNanos - startNanos;
-        Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         if ((expiresAt != null && !expiresAt.isAfter(now))
                 || duration < 0
                 || elapsed < duration

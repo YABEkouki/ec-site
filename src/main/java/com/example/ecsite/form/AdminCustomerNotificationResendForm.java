@@ -4,6 +4,8 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.util.UUID;
+
 /** Feature133-C: manual resend request (input -> confirm -> submit). */
 public class AdminCustomerNotificationResendForm {
     @NotBlank(message = "再送理由を入力してください。")
@@ -23,7 +25,7 @@ public class AdminCustomerNotificationResendForm {
     @AssertTrue(message = "画面を開き直してから、もう一度操作してください。")
     public boolean isNonceValid() {
         try {
-            java.util.UUID.fromString(nonce);
+            UUID.fromString(nonce);
             return true;
         } catch (RuntimeException invalid) {
             return false;

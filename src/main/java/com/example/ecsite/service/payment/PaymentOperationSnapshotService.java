@@ -1,22 +1,26 @@
 package com.example.ecsite.service.payment;
 
-import java.util.Optional;
-import java.util.Objects;
+import com.example.ecsite.entity.*;
+import com.example.ecsite.repository.PaymentRepository;
+import com.example.ecsite.repository.PaymentTransactionRepository;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.example.ecsite.entity.*;
-import com.example.ecsite.repository.PaymentTransactionRepository;
-import com.example.ecsite.repository.PaymentRepository;
+
+import java.util.Objects;
+import java.util.Optional;
 
 @Service
 public class PaymentOperationSnapshotService {
     private final PaymentTransactionRepository transactions;
     private final PaymentRepository payments;
-    private com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore closures;
+    private UnpaidOrderClosureStore closures;
 
     /** Feature142-A: Spring always injects it; hand-built unit fixtures predate it. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void setUnpaidOrderClosures(com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore closures) {
+    @Autowired
+    void setUnpaidOrderClosures(UnpaidOrderClosureStore closures) {
         this.closures = closures;
     }
     public PaymentOperationSnapshotService(PaymentTransactionRepository transactions, PaymentRepository payments) {

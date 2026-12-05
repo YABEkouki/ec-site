@@ -1,6 +1,13 @@
 package com.example.ecsite.service;
 
 import com.example.ecsite.dto.*;
+import com.example.ecsite.entity.PaymentAuditNotificationAttemptResult;
+import com.example.ecsite.entity.PaymentAuditNotificationHandling;
+import com.example.ecsite.entity.PaymentAuditNotificationHandlingHistory;
+import com.example.ecsite.entity.PaymentAuditNotificationHandlingHistoryManualUnknown;
+import com.example.ecsite.entity.PaymentAuditNotificationHandlingHistoryUnknown;
+import com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus;
+import com.example.ecsite.entity.PaymentAuditNotificationStatus;
 import com.example.ecsite.exception.PaymentAuditNotificationNotFoundException;
 import com.example.ecsite.form.AdminPaymentAuditNotificationSearchForm;
 import com.example.ecsite.repository.*;
@@ -9,8 +16,10 @@ import com.example.ecsite.repository.projection.AdminPaymentAuditNotificationIte
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +29,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /** Admin history reader. No dependency on notification settings, observation, delivery or SMTP. */
@@ -54,7 +64,7 @@ public class AdminPaymentAuditNotificationService {
             PaymentAuditNotificationHandlingRepository handlings,
             PaymentAuditNotificationHandlingHistoryRepository histories,
             PaymentAuditNotificationHandlingHistoryUnknownRepository unknowns,
-            @org.springframework.lang.Nullable PaymentAuditNotificationHandlingToken tokens) {
+            @Nullable PaymentAuditNotificationHandlingToken tokens) {
         this(
                 notifications,
                 items,
@@ -68,7 +78,7 @@ public class AdminPaymentAuditNotificationService {
                 null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public AdminPaymentAuditNotificationService(
             PaymentAuditNotificationRepository notifications,
             PaymentAuditNotificationItemRepository items,
@@ -77,7 +87,7 @@ public class AdminPaymentAuditNotificationService {
             PaymentAuditNotificationHandlingRepository handlings,
             PaymentAuditNotificationHandlingHistoryRepository histories,
             PaymentAuditNotificationHandlingHistoryUnknownRepository unknowns,
-            @org.springframework.lang.Nullable PaymentAuditNotificationHandlingToken tokens,
+            @Nullable PaymentAuditNotificationHandlingToken tokens,
             PaymentAuditNotificationManualResendAttemptRepository manualAttempts,
             PaymentAuditNotificationHandlingHistoryManualUnknownRepository manualUnknowns) {
         this.notifications = notifications;
@@ -161,12 +171,10 @@ public class AdminPaymentAuditNotificationService {
                             tokyo(n.getNextAttemptAt()),
                             n.getDeliveryUncertain(),
                             n.getStatus()
-                                            == com.example.ecsite.entity
-                                                    .PaymentAuditNotificationStatus.EXHAUSTED
+                                            == PaymentAuditNotificationStatus.EXHAUSTED
                                     || n.getDeliveryUncertain(),
                             n.getHandlingStatus() == null
-                                    ? com.example.ecsite.entity
-                                            .PaymentAuditNotificationHandlingStatus.UNREVIEWED
+                                    ? PaymentAuditNotificationHandlingStatus.UNREVIEWED
                                     : n.getHandlingStatus(),
                             Boolean.TRUE.equals(n.getRequiresRecheck()),
                             tokyo(n.getHandlingUpdatedAt()));
@@ -245,19 +253,18 @@ public class AdminPaymentAuditNotificationService {
     private AdminPaymentAuditNotificationHandlingDetail handlingDetail(
             Long id,
             Long administratorId,
-            com.example.ecsite.entity.PaymentAuditNotificationStatus deliveryStatus,
+            PaymentAuditNotificationStatus deliveryStatus,
             boolean uncertain,
             List<AdminPaymentAuditNotificationAttemptItem> attempts) {
         boolean actionable =
-                deliveryStatus == com.example.ecsite.entity.PaymentAuditNotificationStatus.EXHAUSTED
+                deliveryStatus == PaymentAuditNotificationStatus.EXHAUSTED
                         || uncertain;
         var current =
                 attempts.stream()
                         .filter(
                                 a ->
                                         a.result()
-                                                == com.example.ecsite.entity
-                                                        .PaymentAuditNotificationAttemptResult
+                                                == PaymentAuditNotificationAttemptResult
                                                         .UNKNOWN)
                         .map(AdminPaymentAuditNotificationAttemptItem::attemptNo)
                         .distinct()
@@ -265,18 +272,18 @@ public class AdminPaymentAuditNotificationService {
                         .toList();
         var h =
                 handlings == null
-                        ? java.util.Optional
-                                .<com.example.ecsite.entity.PaymentAuditNotificationHandling>empty()
+                        ? Optional
+                                .<PaymentAuditNotificationHandling>empty()
                         : handlings.findById(id);
         var status =
-                h.map(com.example.ecsite.entity.PaymentAuditNotificationHandling::getHandlingStatus)
+                h.map(PaymentAuditNotificationHandling::getHandlingStatus)
                         .orElse(
-                                com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus
+                                PaymentAuditNotificationHandlingStatus
                                         .UNREVIEWED);
         var histories =
                 handlingHistories == null
                         ? List
-                                .<com.example.ecsite.entity.PaymentAuditNotificationHandlingHistory>
+                                .<PaymentAuditNotificationHandlingHistory>
                                         of()
                         : handlingHistories.findByNotificationIdOrderByChangedAtAscIdAsc(id);
         var rows =
@@ -295,7 +302,7 @@ public class AdminPaymentAuditNotificationService {
         var last = histories.isEmpty() ? null : histories.getLast();
         var resolvedId =
                 h.map(
-                                com.example.ecsite.entity.PaymentAuditNotificationHandling
+                                PaymentAuditNotificationHandling
                                         ::getLastResolvedHistoryId)
                         .orElse(null);
         List<Integer> confirmed =
@@ -303,8 +310,7 @@ public class AdminPaymentAuditNotificationService {
                         ? List.of()
                         : handlingUnknowns.findByHistoryIdOrderByAttemptNoAsc(resolvedId).stream()
                                 .map(
-                                        com.example.ecsite.entity
-                                                        .PaymentAuditNotificationHandlingHistoryUnknown
+                                        PaymentAuditNotificationHandlingHistoryUnknown
                                                 ::getAttemptNo)
                                 .toList();
         List<Long> currentManual =
@@ -321,14 +327,13 @@ public class AdminPaymentAuditNotificationService {
                                 .findByHistoryIdOrderByManualAttemptIdAsc(resolvedId)
                                 .stream()
                                 .map(
-                                        com.example.ecsite.entity
-                                                        .PaymentAuditNotificationHandlingHistoryManualUnknown
+                                        PaymentAuditNotificationHandlingHistoryManualUnknown
                                                 ::getManualAttemptId)
                                 .distinct()
                                 .sorted()
                                 .toList();
         boolean recheck =
-                status == com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus.RESOLVED
+                status == PaymentAuditNotificationHandlingStatus.RESOLVED
                         && (current.stream().anyMatch(number -> !confirmed.contains(number))
                                 || currentManual.stream()
                                         .anyMatch(number -> !confirmedManual.contains(number)));
@@ -341,8 +346,7 @@ public class AdminPaymentAuditNotificationService {
                                 administratorId,
                                 h.isPresent(),
                                 h.map(
-                                                com.example.ecsite.entity
-                                                                .PaymentAuditNotificationHandling
+                                                PaymentAuditNotificationHandling
                                                         ::getVersion)
                                         .orElse(0L),
                                 status,

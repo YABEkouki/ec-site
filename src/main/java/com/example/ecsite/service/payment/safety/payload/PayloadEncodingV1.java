@@ -17,6 +17,7 @@ import java.nio.charset.*;
 import java.security.*;
 import java.time.*;
 import java.time.format.*;
+import java.time.temporal.ChronoField;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -51,7 +52,7 @@ final class PayloadEncodingV1 {
     private static final DateTimeFormatter LOCAL =
             new DateTimeFormatterBuilder()
                     .appendPattern("uuuu-MM-dd'T'HH:mm:ss")
-                    .appendFraction(java.time.temporal.ChronoField.NANO_OF_SECOND, 0, 9, true)
+                    .appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true)
                     .toFormatter(Locale.ROOT)
                     .withResolverStyle(ResolverStyle.STRICT);
     private final PaymentSafetyPayloadCodecV1.Limits limits;

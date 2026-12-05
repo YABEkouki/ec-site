@@ -2,12 +2,15 @@ package com.example.ecsite.controller;
 
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.entity.PaymentTransaction;
+import com.example.ecsite.payment.OrderPaymentEvidenceGuard;
 import com.example.ecsite.repository.PaymentRepository;
 import com.example.ecsite.service.orderchange.OrderChangeStore;
 
 import jakarta.persistence.EntityManager;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -32,16 +35,16 @@ public class OrderPaymentViewReadService {
         this.changes = changes;
     }
 
-    private com.example.ecsite.payment.OrderPaymentEvidenceGuard evidence;
+    private OrderPaymentEvidenceGuard evidence;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void setEvidence(com.example.ecsite.payment.OrderPaymentEvidenceGuard evidence) {
+    @Autowired
+    void setEvidence(OrderPaymentEvidenceGuard evidence) {
         this.evidence = evidence;
     }
 
     @Transactional(
             readOnly = true,
-            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+            isolation = Isolation.REPEATABLE_READ)
     public OrderPaymentViewFactory.View read(Order order) {
         if (changes.unresolved(order.getId())) return OrderPaymentViewFactory.unavailable();
         var current = payments.findByOrderIdOrderByCreatedAtAscIdAsc(order.getId());

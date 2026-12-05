@@ -1,8 +1,11 @@
 package com.example.ecsite.payment.orderchange;
 
+import com.example.ecsite.payment.PaymentGateway;
 import com.example.ecsite.payment.payjp.*;
+import com.example.ecsite.service.order.evidence.OrderEditApplicationPlan;
 
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.support.*;
 
@@ -13,7 +16,7 @@ import org.springframework.transaction.support.*;
  */
 public class OrderChangeRequestSender {
     private final OrderChangeFinancialRequestStore store;
-    private final com.example.ecsite.payment.PaymentGateway gateway;
+    private final PaymentGateway gateway;
     private final TransactionTemplate start;
 
     /**
@@ -39,13 +42,13 @@ public class OrderChangeRequestSender {
 
     public OrderChangeRequestSender(
             OrderChangeFinancialRequestStore store,
-            com.example.ecsite.payment.PaymentGateway gateway,
+            PaymentGateway gateway,
             PlatformTransactionManager manager) {
         this.store = store;
         this.gateway = gateway;
         start = new TransactionTemplate(manager);
         start.setPropagationBehavior(
-                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Transactional(propagation = Propagation.NEVER)
@@ -56,7 +59,7 @@ public class OrderChangeRequestSender {
     @Transactional(propagation = Propagation.NEVER)
     public PayJpPaymentFlowObservation send(
             long requestId,
-            com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner) {
+            OrderEditApplicationPlan.Ownership owner) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Sender requires no transaction");
         // A lost/failed commit response throws here: no dispatch token and no provider call.

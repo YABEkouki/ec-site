@@ -2,11 +2,15 @@ package com.example.ecsite.service.order.history;
 
 import static com.example.ecsite.service.order.history.OrderChangeEvidenceBundle.*;
 
+import com.example.ecsite.exception.OrderNotFoundException;
+
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.sql.*;
 import java.time.*;
 import java.util.*;
+
+import javax.sql.DataSource;
 
 /**
  * Fixed, SELECT-only query catalogue. No caller-controlled SQL identifiers or workflow functions.
@@ -251,7 +255,7 @@ final class OrderChangeEvidenceQueries {
                             ""));
     private final NamedParameterJdbcTemplate jdbc;
 
-    OrderChangeEvidenceQueries(javax.sql.DataSource source) {
+    OrderChangeEvidenceQueries(DataSource source) {
         jdbc = new NamedParameterJdbcTemplate(source);
         jdbc.getJdbcTemplate().setQueryTimeout(5);
     }
@@ -279,7 +283,7 @@ final class OrderChangeEvidenceQueries {
                                     r.getString("current_evidence_epoch_id"),
                                     r.getObject("evidence_head_history_id", Long.class));
                         });
-        if (rows.size() != 1) throw new com.example.ecsite.exception.OrderNotFoundException(order);
+        if (rows.size() != 1) throw new OrderNotFoundException(order);
         return rows.getFirst();
     }
 

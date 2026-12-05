@@ -5,6 +5,7 @@ import com.example.ecsite.config.PaymentDiscrepancyAuditNotificationProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -24,7 +25,7 @@ public class PaymentAuditNotificationManualResendScheduler implements SmartLifec
     private final PaymentDiscrepancyAuditNotificationProperties properties;
     private final ObjectProvider<ScheduledAnnotationBeanPostProcessor> scheduling;
 
-    @org.springframework.beans.factory.annotation.Value(
+    @Value(
             "${app.payment.discrepancy-audit.notification.manual-resend-scheduler-enabled:true}")
     private boolean enabled = true;
 

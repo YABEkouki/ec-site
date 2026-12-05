@@ -4,6 +4,7 @@ import com.example.ecsite.security.CustomUserDetails;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.*;
@@ -110,7 +111,7 @@ public final class OrderEditFailureIntentService {
                         requireOwner(c, actor);
                         return observe(c, actor, Outcome.OBSERVED);
                     });
-        } catch (org.springframework.security.access.AccessDeniedException denied) {
+        } catch (AccessDeniedException denied) {
             throw denied;
         } catch (RuntimeException unavailable) {
             return new Result(Outcome.COMMIT_UNKNOWN, c.id(), null);
@@ -152,7 +153,7 @@ public final class OrderEditFailureIntentService {
                         c.admission(),
                         actor.getId(),
                         actor.getUsername())))
-            throw new org.springframework.security.access.AccessDeniedException(
+            throw new AccessDeniedException(
                     "Closure owner mismatch");
     }
 
@@ -163,7 +164,7 @@ public final class OrderEditFailureIntentService {
                 || !(a.getPrincipal() instanceof CustomUserDetails p)
                 || !p.isEnabled()
                 || a.getAuthorities().stream().noneMatch(x -> x.getAuthority().equals("ROLE_USER")))
-            throw new org.springframework.security.access.AccessDeniedException(
+            throw new AccessDeniedException(
                     "Customer authentication required");
         return p;
     }

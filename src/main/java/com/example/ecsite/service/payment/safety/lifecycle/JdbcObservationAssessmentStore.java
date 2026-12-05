@@ -8,6 +8,7 @@ import com.example.ecsite.service.payment.safety.payload.*;
 import com.example.ecsite.service.payment.safety.payload.ObservationLedgerSnapshot.*;
 import com.example.ecsite.service.payment.safety.payload.ObservationOrderContextV1.*;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.*;
 
@@ -265,9 +266,9 @@ final class JdbcObservationAssessmentStore {
     }
 
     private long size(PaymentSafetyPayloadCodecV1.Payloads p) {
-        return (long) p.input().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                + p.classification().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                + p.evidence().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        return (long) p.input().getBytes(StandardCharsets.UTF_8).length
+                + p.classification().getBytes(StandardCharsets.UTF_8).length
+                + p.evidence().getBytes(StandardCharsets.UTF_8).length;
     }
 
     void insert(Connection c, Candidate candidate) throws SQLException {

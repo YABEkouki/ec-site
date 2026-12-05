@@ -7,6 +7,7 @@ import com.example.ecsite.payment.capture.CaptureConnectionIdentity;
 import com.example.ecsite.payment.payjp.OrderAuthorizationObservation;
 import com.example.ecsite.service.order.evidence.JdbcOrderPaymentEvidenceReader.Read;
 
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -198,7 +199,7 @@ public final class LegacyOrderEvidenceEnrollment {
                                 });
                         return new Result(Status.ENROLLED, id);
                     });
-        } catch (org.springframework.dao.ConcurrencyFailureException e) {
+        } catch (ConcurrencyFailureException e) {
             return result(Status.CONFLICT);
         } catch (RuntimeException e) {
             return result(Status.COMMIT_UNKNOWN);

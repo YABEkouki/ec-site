@@ -4,11 +4,16 @@ import com.example.ecsite.exception.*;
 import com.example.ecsite.form.OrderEditForm;
 import com.example.ecsite.security.CustomUserDetails;
 import com.example.ecsite.service.order.evidence.*;
+import com.example.ecsite.service.savedcard.OrderChangeSavedCardService;
 
 import jakarta.servlet.http.*;
 import jakarta.validation.Valid;
 
+import org.springframework.beans.InvalidPropertyException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -16,6 +21,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Customer preview, explicit receipt submission and read-only result routes. */
@@ -42,11 +48,11 @@ public class OrderEditController {
      * Feature139-C: display hints for a saved card payment of the change (saved rows only, no
      * provider call).
      */
-    private com.example.ecsite.service.savedcard.OrderChangeSavedCardService savedCards;
+    private OrderChangeSavedCardService savedCards;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setSavedCards(
-            com.example.ecsite.service.savedcard.OrderChangeSavedCardService savedCards) {
+            OrderChangeSavedCardService savedCards) {
         this.savedCards = savedCards;
     }
 
@@ -244,7 +250,7 @@ public class OrderEditController {
                         .encodeToString(
                                 UUID.randomUUID()
                                         .toString()
-                                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                                        .getBytes(StandardCharsets.US_ASCII));
         model.addAttribute("resultScriptNonce", nonce);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
@@ -270,7 +276,7 @@ public class OrderEditController {
             if (savedCards != null && user != null && result != null) {
                 var step = savedCards.nextStep(user.getId(), id, admission);
                 if (step
-                        != com.example.ecsite.service.savedcard.OrderChangeSavedCardService.NextStep
+                        != OrderChangeSavedCardService.NextStep
                                 .NONE) {
                     model.addAttribute("savedCardStep", step.name());
                     savedCards
@@ -329,10 +335,10 @@ public class OrderEditController {
         // Feature155: an unfinished edit blocks this one; link to its result page.
         if (!page.editable()
                 && model.getAttribute("orderId") instanceof Long order
-                && org.springframework.security.core.context.SecurityContextHolder.getContext()
+                && SecurityContextHolder.getContext()
                                 .getAuthentication()
                         != null
-                && org.springframework.security.core.context.SecurityContextHolder.getContext()
+                && SecurityContextHolder.getContext()
                                 .getAuthentication()
                                 .getPrincipal()
                         instanceof CustomUserDetails user
@@ -391,7 +397,7 @@ public class OrderEditController {
     }
 
     @ExceptionHandler(InvalidOrderStatusException.class)
-    @ResponseStatus(org.springframework.http.HttpStatus.CONFLICT)
+    @ResponseStatus(HttpStatus.CONFLICT)
     public String unavailable(InvalidOrderStatusException error, Model model) {
         model.addAttribute("errorMessage", error.getMessage());
         return "orders/edit";
@@ -399,9 +405,9 @@ public class OrderEditController {
 
     @ExceptionHandler({
         IllegalArgumentException.class,
-        org.springframework.beans.InvalidPropertyException.class
+        InvalidPropertyException.class
     })
-    @ResponseStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     public String invalid(Model model) {
         model.addAttribute("errorMessage", "入力内容を確認してください。");
         return "orders/edit";

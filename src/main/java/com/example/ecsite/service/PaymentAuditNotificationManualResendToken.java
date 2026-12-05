@@ -1,9 +1,11 @@
 package com.example.ecsite.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.util.*;
@@ -18,7 +20,7 @@ public class PaymentAuditNotificationManualResendToken {
     private final byte[] key;
     private final Clock clock;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public PaymentAuditNotificationManualResendToken(
             @Value("${PAYMENT_AUDIT_MANUAL_RESEND_HMAC_KEY:}") String encoded) {
         this(encoded, Clock.systemUTC());
@@ -133,7 +135,7 @@ public class PaymentAuditNotificationManualResendToken {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
             return mac.doFinal(payload);
-        } catch (java.security.GeneralSecurityException failure) {
+        } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("Manual resend signature unavailable");
         }
     }

@@ -8,10 +8,12 @@ import com.example.ecsite.payment.capture.*;
 import com.example.ecsite.repository.*;
 import com.example.ecsite.security.AdminUserDetails;
 import com.example.ecsite.service.*;
+import com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard;
 import com.example.ecsite.service.warehouse.WarehouseShipmentActor;
 
 import jakarta.persistence.EntityManager;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Shared, transaction-bound shipment operation for synchronous, webhook and reconciliation callers.
@@ -44,15 +47,15 @@ public class CaptureShipmentOperations {
     private final PayJpSafetyProperties safety;
     private final OrderStatusHistoryRepository shipmentHistory;
     private static final ZoneId JST = ZoneId.of("Asia/Tokyo");
-    private com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard exportGuard;
+    private WarehouseExportShipmentGuard exportGuard;
 
     /**
      * Spring always injects it; hand-built unit fixtures predate Feature131 and V87 still guards
      * the database.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setExportGuard(
-            com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard exportGuard) {
+            WarehouseExportShipmentGuard exportGuard) {
         this.exportGuard = exportGuard;
     }
 
@@ -62,7 +65,7 @@ public class CaptureShipmentOperations {
      * Feature135: Spring always injects it; hand-built unit fixtures predate V93, which still
      * guards the database.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setAuthorizationExpiries(PaymentAuthorizationExpiryStore expiries) {
         this.expiries = expiries;
     }
@@ -265,8 +268,8 @@ public class CaptureShipmentOperations {
      */
     public static final class InitialPost {
         private final long requestId;
-        private final java.util.concurrent.atomic.AtomicBoolean claimed =
-                new java.util.concurrent.atomic.AtomicBoolean();
+        private final AtomicBoolean claimed =
+                new AtomicBoolean();
         private final PaymentOperationSnapshot snapshot;
 
         private InitialPost(long requestId, PaymentOperationSnapshot snapshot) {

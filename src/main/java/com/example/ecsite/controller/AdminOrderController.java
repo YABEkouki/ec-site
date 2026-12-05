@@ -8,11 +8,13 @@ import com.example.ecsite.entity.OrderStatus;
 import com.example.ecsite.exception.InvalidOrderStatusException;
 import com.example.ecsite.form.ActionRequiredOrderSort;
 import com.example.ecsite.form.AdminActionRequiredOrderSearchForm;
+import com.example.ecsite.form.AdminAuthorizationExpiryFilter;
 import com.example.ecsite.form.AdminOrderAssigneeFilter;
 import com.example.ecsite.form.AdminOrderHandlingStatusForm;
 import com.example.ecsite.form.AdminOrderNoteForm;
 import com.example.ecsite.form.AdminOrderSearchForm;
 import com.example.ecsite.form.AdminOrderStatusChangeForm;
+import com.example.ecsite.form.AdminShippingPreparationFilter;
 import com.example.ecsite.payment.CancellationResult;
 import com.example.ecsite.payment.CancellationResultStatus;
 import com.example.ecsite.payment.CaptureResult;
@@ -29,17 +31,40 @@ import com.example.ecsite.service.OrderNoteService;
 import com.example.ecsite.service.OrderService;
 import com.example.ecsite.service.OrderShippingAddressHistoryService;
 import com.example.ecsite.service.OrderStatusHistoryService;
+import com.example.ecsite.service.changeclosure.AbortCancelConfirmationService;
+import com.example.ecsite.service.changeclosure.ChangeFlowClosureException;
+import com.example.ecsite.service.changeclosure.ChangeFlowClosureService;
+import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore;
+import com.example.ecsite.service.changeclosure.ExpiredChangeClosureService;
+import com.example.ecsite.service.emergency.EmergencyShippingCsvService;
+import com.example.ecsite.service.emergency.EmergencyShippingStore;
+import com.example.ecsite.service.notification.AdminCustomerNotificationQueries;
+import com.example.ecsite.service.orderchange.AdminOrderHoldViewService;
+import com.example.ecsite.service.payment.AdminAuthorizationExpiryQueries;
 import com.example.ecsite.service.payment.AdminPaymentCancellationService;
+import com.example.ecsite.service.payment.AuthorizationExpiryException;
+import com.example.ecsite.service.payment.ExpiredAuthorizationCancellationService;
 import com.example.ecsite.service.payment.PaymentCaptureService;
 import com.example.ecsite.service.payment.PaymentSafetyStopException;
+import com.example.ecsite.service.shippingstop.ShippingStopException;
+import com.example.ecsite.service.shippingstop.ShippingStopService;
+import com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureException;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureService;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore;
+import com.example.ecsite.service.warehouse.OrderShipmentTrackingReader;
+import com.example.ecsite.service.warehouse.WarehouseFileOutputStore;
 import com.example.ecsite.util.AdminReturnUrlHelper;
 
 import jakarta.validation.Valid;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -54,7 +79,10 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 @Controller
 @RequestMapping("/admin/orders")
@@ -74,7 +102,7 @@ public class AdminOrderController {
 
     private final OrderShippingPreparationViewFactory shippingPreparationViewFactory;
     private final OrderPaymentViewReadService paymentViewReader;
-    private final com.example.ecsite.service.orderchange.AdminOrderHoldViewService orderHoldViews;
+    private final AdminOrderHoldViewService orderHoldViews;
 
     public AdminOrderController(
             OrderService orderService,
@@ -90,7 +118,7 @@ public class AdminOrderController {
             AdminPaymentCancellationService adminPaymentCancellationService,
             OrderShippingPreparationViewFactory shippingPreparationViewFactory,
             OrderPaymentViewReadService paymentViewReader,
-            com.example.ecsite.service.orderchange.AdminOrderHoldViewService orderHoldViews) {
+            AdminOrderHoldViewService orderHoldViews) {
 
         this.paymentViewReader = paymentViewReader;
         this.orderHoldViews = orderHoldViews;
@@ -109,92 +137,92 @@ public class AdminOrderController {
         this.adminPaymentCancellationService = adminPaymentCancellationService;
     }
 
-    private com.example.ecsite.service.warehouse.OrderShipmentTrackingReader shipmentTracking;
+    private OrderShipmentTrackingReader shipmentTracking;
 
     /**
      * Feature132-C. Spring always injects it; hand-built unit fixtures predate it and show no
      * tracking.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setShipmentTracking(
-            com.example.ecsite.service.warehouse.OrderShipmentTrackingReader shipmentTracking) {
+            OrderShipmentTrackingReader shipmentTracking) {
         this.shipmentTracking = shipmentTracking;
     }
 
-    private com.example.ecsite.service.notification.AdminCustomerNotificationQueries
+    private AdminCustomerNotificationQueries
             customerNotifications;
 
     /**
      * Feature133-C. Spring always injects it; hand-built unit fixtures predate it and show no
      * notifications.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setCustomerNotifications(
-            com.example.ecsite.service.notification.AdminCustomerNotificationQueries
+            AdminCustomerNotificationQueries
                     customerNotifications) {
         this.customerNotifications = customerNotifications;
     }
 
-    private List<com.example.ecsite.service.notification.AdminCustomerNotificationQueries.Row>
+    private List<AdminCustomerNotificationQueries.Row>
             customerNotifications(Order order) {
         return customerNotifications == null
                 ? List.of()
                 : customerNotifications.byOrder(order.getId());
     }
 
-    private com.example.ecsite.service.emergency.EmergencyShippingStore emergencyShipping;
+    private EmergencyShippingStore emergencyShipping;
 
     /**
      * Feature136-A. Spring always injects it; hand-built unit fixtures predate it and show no
      * emergency shipping.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setEmergencyShipping(
-            com.example.ecsite.service.emergency.EmergencyShippingStore emergencyShipping) {
+            EmergencyShippingStore emergencyShipping) {
         this.emergencyShipping = emergencyShipping;
     }
 
-    private com.example.ecsite.service.emergency.EmergencyShippingCsvService emergencyShippingCsv;
+    private EmergencyShippingCsvService emergencyShippingCsv;
 
     /**
      * Feature136-C2. Spring always injects it; hand-built unit fixtures predate it and show no CSV
      * downloads.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setEmergencyShippingCsv(
-            com.example.ecsite.service.emergency.EmergencyShippingCsvService emergencyShippingCsv) {
+            EmergencyShippingCsvService emergencyShippingCsv) {
         this.emergencyShippingCsv = emergencyShippingCsv;
     }
 
-    private com.example.ecsite.service.warehouse.WarehouseFileOutputStore warehouseFileOutputs;
+    private WarehouseFileOutputStore warehouseFileOutputs;
 
     /**
      * Feature137-C: the warehouse file output of an emergency-shipped order. Hand-built fixtures
      * show none.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setWarehouseFileOutputs(
-            com.example.ecsite.service.warehouse.WarehouseFileOutputStore warehouseFileOutputs) {
+            WarehouseFileOutputStore warehouseFileOutputs) {
         this.warehouseFileOutputs = warehouseFileOutputs;
     }
 
-    private com.example.ecsite.service.payment.AdminAuthorizationExpiryQueries
+    private AdminAuthorizationExpiryQueries
             authorizationExpiries;
 
     /**
      * Feature135-A2. Spring always injects it; hand-built unit fixtures predate it and show no
      * expiry.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setAuthorizationExpiries(
-            com.example.ecsite.service.payment.AdminAuthorizationExpiryQueries
+            AdminAuthorizationExpiryQueries
                     authorizationExpiries) {
         this.authorizationExpiries = authorizationExpiries;
     }
 
     private static Long currentAdminId() {
         var authentication =
-                org.springframework.security.core.context.SecurityContextHolder.getContext()
+                SecurityContextHolder.getContext()
                         .getAuthentication();
         return authentication != null
                         && authentication.getPrincipal() instanceof AdminUserDetails admin
@@ -202,7 +230,7 @@ public class AdminOrderController {
                 : null;
     }
 
-    private com.example.ecsite.service.warehouse.OrderShipmentTrackingReader.Tracking
+    private OrderShipmentTrackingReader.Tracking
             shipmentTracking(Order order) {
         return shipmentTracking == null ? null : shipmentTracking.find(order.getId()).orElse(null);
     }
@@ -288,14 +316,14 @@ public class AdminOrderController {
 
         model.addAttribute(
                 "authorizationExpiryFilters",
-                com.example.ecsite.form.AdminAuthorizationExpiryFilter.values());
+                AdminAuthorizationExpiryFilter.values());
         model.addAttribute(
                 "shippingPreparationFilters",
-                com.example.ecsite.form.AdminShippingPreparationFilter.values());
+                AdminShippingPreparationFilter.values());
         model.addAttribute(
                 "expiryBadges",
                 authorizationExpiries == null
-                        ? java.util.Map.of()
+                        ? Map.of()
                         : authorizationExpiries.badges(
                                 orderPage.getContent().stream().map(Order::getId).toList()));
 
@@ -385,7 +413,7 @@ public class AdminOrderController {
         }
 
         List<AdminAccount> assignableAdmins =
-                new java.util.ArrayList<>(adminAccountService.findAllEnabled());
+                new ArrayList<>(adminAccountService.findAllEnabled());
 
         AdminAccount currentAssignedAdmin = order.getAssignedAdminAccount();
 
@@ -403,7 +431,7 @@ public class AdminOrderController {
 
         try {
             model.addAttribute("orderHoldItems", orderHoldViews.listForOrder(id));
-        } catch (org.springframework.dao.DataAccessException unavailable) {
+        } catch (DataAccessException unavailable) {
             model.addAttribute("orderHoldUnavailable", true);
         }
         return "admin/orders/detail";
@@ -464,7 +492,7 @@ public class AdminOrderController {
         } catch (PaymentSafetyStopException e) {
             redirectAttributes.addFlashAttribute(
                     "errorMessage", "決済状態を安全に確認できないため、自動処理を停止しています。管理者による確認が必要です。");
-        } catch (com.example.ecsite.service.payment.AuthorizationExpiryException e) {
+        } catch (AuthorizationExpiryException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         } catch (InvalidOrderStatusException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute(
@@ -477,25 +505,25 @@ public class AdminOrderController {
         return redirectToDetail(id, returnUrl);
     }
 
-    private com.example.ecsite.service.changeclosure.ChangeFlowClosureStore changeClosures;
-    private com.example.ecsite.service.changeclosure.ChangeFlowClosureService changeClosureService;
+    private ChangeFlowClosureStore changeClosures;
+    private ChangeFlowClosureService changeClosureService;
 
     /**
      * Feature143-A. Spring always injects them; hand-built unit fixtures predate them and never
      * offer it.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setChangeClosures(
-            com.example.ecsite.service.changeclosure.ChangeFlowClosureStore changeClosures,
-            com.example.ecsite.service.changeclosure.ChangeFlowClosureService
+            ChangeFlowClosureStore changeClosures,
+            ChangeFlowClosureService
                     changeClosureService) {
         this.changeClosures = changeClosures;
         this.changeClosureService = changeClosureService;
     }
 
     public record ChangeClosureRow(
-            com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Closure closure,
-            List<com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Send> sends) {}
+            ChangeFlowClosureStore.Closure closure,
+            List<ChangeFlowClosureStore.Send> sends) {}
 
     private void addChangeClosure(long orderId, Model model) {
         if (changeClosures == null) return;
@@ -535,11 +563,11 @@ public class AdminOrderController {
             var outcome =
                     changeClosureService.close(
                             id,
-                            new com.example.ecsite.service.changeclosure.ChangeFlowClosureStore
+                            new ChangeFlowClosureStore
                                     .Actor(loginUser.getId(), loginUser.getUsername(), note));
             boolean success =
                     outcome
-                            == com.example.ecsite.service.changeclosure.ChangeFlowClosureService
+                            == ChangeFlowClosureService
                                     .Outcome.CLOSED;
             redirectAttributes.addFlashAttribute(
                     success ? "successMessage" : "errorMessage",
@@ -553,36 +581,36 @@ public class AdminOrderController {
                         case REJECTED -> "PAY.JPが決済の取消を受け付けなかったため、終了しませんでした。最新の状態をご確認ください。";
                         case UNCONFIRMED -> "決済の取消結果を確認中です。注文変更はまだ終了していません。自動で確認を続けます。";
                     });
-        } catch (com.example.ecsite.service.changeclosure.ChangeFlowClosureException e) {
+        } catch (ChangeFlowClosureException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
-        } catch (org.springframework.dao.DataAccessException | IllegalStateException e) {
+        } catch (DataAccessException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute(
                     "errorMessage", "終了処理の結果を確認できませんでした。最新の注文変更・決済の状態をご確認ください。");
         }
         return redirectToDetail(id, returnUrl);
     }
 
-    private com.example.ecsite.service.changeclosure.ExpiredChangeClosureService
+    private ExpiredChangeClosureService
             expiredChangeClosures;
 
     /**
      * Feature144. Spring always injects it; hand-built unit fixtures predate it and never offer it.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setExpiredChangeClosures(
-            com.example.ecsite.service.changeclosure.ExpiredChangeClosureService
+            ExpiredChangeClosureService
                     expiredChangeClosures) {
         this.expiredChangeClosures = expiredChangeClosures;
     }
 
-    private com.example.ecsite.service.shippingstop.ShippingStopService shippingStops;
+    private ShippingStopService shippingStops;
 
     /**
      * Feature146. Spring always injects it; hand-built unit fixtures predate it and never offer it.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setShippingStops(
-            com.example.ecsite.service.shippingstop.ShippingStopService shippingStops) {
+            ShippingStopService shippingStops) {
         this.shippingStops = shippingStops;
     }
 
@@ -651,8 +679,8 @@ public class AdminOrderController {
             Long id,
             String returnUrl,
             RedirectAttributes redirectAttributes,
-            java.util.function.Supplier<
-                            com.example.ecsite.service.shippingstop.ShippingStopService.Outcome>
+            Supplier<
+                            ShippingStopService.Outcome>
                     action) {
         if (shippingStops == null) {
             redirectAttributes.addFlashAttribute("errorMessage", "この操作は利用できません。");
@@ -673,23 +701,23 @@ public class AdminOrderController {
                     };
             boolean done =
                     outcome
-                                    == com.example.ecsite.service.shippingstop.ShippingStopService
+                                    == ShippingStopService
                                             .Outcome.STOPPED
                             || outcome
-                                    == com.example.ecsite.service.shippingstop.ShippingStopService
+                                    == ShippingStopService
                                             .Outcome.ALREADY_CANCELLED
                             || outcome
-                                    == com.example.ecsite.service.shippingstop.ShippingStopService
+                                    == ShippingStopService
                                             .Outcome.WITHDRAWN;
             redirectAttributes.addFlashAttribute(done ? "successMessage" : "errorMessage", message);
-        } catch (com.example.ecsite.service.shippingstop.ShippingStopException e) {
+        } catch (ShippingStopException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         } catch (PaymentGatewayException e) {
             redirectAttributes.addFlashAttribute(
                     "errorMessage", "PAY.JPで与信の状態を確認できませんでした。注文は変更していません。時間をおいて再度お試しください。");
         } catch (InvalidOrderStatusException
                 | IllegalStateException
-                | org.springframework.dao.DataAccessException e) {
+                | DataAccessException e) {
             redirectAttributes.addFlashAttribute(
                     "errorMessage", "出荷中止の操作ができませんでした。注文・決済・出荷の状態をご確認ください。");
         }
@@ -731,7 +759,7 @@ public class AdminOrderController {
                             id, loginUser.getId(), loginUser.getUsername(), note);
             boolean success =
                     outcome
-                            == com.example.ecsite.service.changeclosure.ExpiredChangeClosureService
+                            == ExpiredChangeClosureService
                                     .Outcome.CLOSED;
             redirectAttributes.addFlashAttribute(
                     success ? "successMessage" : "errorMessage",
@@ -742,25 +770,25 @@ public class AdminOrderController {
                         case UNREADABLE -> "PAY.JPで決済の状態を確認できませんでした。注文変更は変わっていません。時間をおいて再度お試しください。";
                         case CHANGED -> "確認中に注文変更または決済の状態が変わったため、終了しませんでした。最新の状態をご確認ください。";
                     });
-        } catch (com.example.ecsite.service.changeclosure.ChangeFlowClosureException e) {
+        } catch (ChangeFlowClosureException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
-        } catch (org.springframework.dao.DataAccessException | IllegalStateException e) {
+        } catch (DataAccessException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute(
                     "errorMessage", "終了処理の結果を確認できませんでした。最新の注文変更・決済の状態をご確認ください。");
         }
         return redirectToDetail(id, returnUrl);
     }
 
-    private com.example.ecsite.service.changeclosure.AbortCancelConfirmationService
+    private AbortCancelConfirmationService
             abortCancelConfirmations;
 
     /**
      * Feature156-C. Spring always injects it; hand-built unit fixtures predate it and never offer
      * it.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setAbortCancelConfirmations(
-            com.example.ecsite.service.changeclosure.AbortCancelConfirmationService
+            AbortCancelConfirmationService
                     abortCancelConfirmations) {
         this.abortCancelConfirmations = abortCancelConfirmations;
     }
@@ -800,8 +828,7 @@ public class AdminOrderController {
                             id, loginUser.getId(), loginUser.getUsername(), note);
             boolean success =
                     outcome
-                            == com.example.ecsite.service.changeclosure
-                                    .AbortCancelConfirmationService.Outcome.CONFIRMED;
+                            == AbortCancelConfirmationService.Outcome.CONFIRMED;
             redirectAttributes.addFlashAttribute(
                     success ? "successMessage" : "errorMessage",
                     switch (outcome) {
@@ -813,40 +840,40 @@ public class AdminOrderController {
                         case CHANGED ->
                                 "確認中に注文変更または決済の状態が変わったか、確認した内容がこの注文変更と一致しなかったため、何も変更しませんでした。最新の状態をご確認ください。";
                     });
-        } catch (com.example.ecsite.service.changeclosure.ChangeFlowClosureException e) {
+        } catch (ChangeFlowClosureException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
-        } catch (org.springframework.dao.DataAccessException | IllegalStateException e) {
+        } catch (DataAccessException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute(
                     "errorMessage", "確認の結果を確認できませんでした。最新の注文変更・決済の状態をご確認ください。");
         }
         return redirectToDetail(id, returnUrl);
     }
 
-    private com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore unpaidClosures;
-    private com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureService unpaidClosureService;
+    private UnpaidOrderClosureStore unpaidClosures;
+    private UnpaidOrderClosureService unpaidClosureService;
 
     /**
      * Feature142-A. Spring always injects them; hand-built unit fixtures predate them and never
      * offer it.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setUnpaidClosures(
-            com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore unpaidClosures,
-            com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureService
+            UnpaidOrderClosureStore unpaidClosures,
+            UnpaidOrderClosureService
                     unpaidClosureService) {
         this.unpaidClosures = unpaidClosures;
         this.unpaidClosureService = unpaidClosureService;
     }
 
-    private com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore
+    private ThreeDsFlowCancellationStore
             threeDsFlowCancellations;
 
     /**
      * Feature153-B. Spring always injects it; hand-built unit fixtures predate it and show nothing.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setThreeDsFlowCancellations(
-            com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore
+            ThreeDsFlowCancellationStore
                     threeDsFlowCancellations) {
         this.threeDsFlowCancellations = threeDsFlowCancellations;
     }
@@ -858,8 +885,8 @@ public class AdminOrderController {
     }
 
     public record UnpaidClosureRow(
-            com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Closure closure,
-            List<com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Send> sends) {}
+            UnpaidOrderClosureStore.Closure closure,
+            List<UnpaidOrderClosureStore.Send> sends) {}
 
     private void addUnpaidClosure(long orderId, Model model) {
         if (unpaidClosures == null) return;
@@ -898,11 +925,11 @@ public class AdminOrderController {
             var outcome =
                     unpaidClosureService.close(
                             id,
-                            new com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore
+                            new UnpaidOrderClosureStore
                                     .Actor(loginUser.getId(), loginUser.getUsername(), note));
             boolean success =
                     outcome
-                            == com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureService
+                            == UnpaidOrderClosureService
                                     .Outcome.CLOSED;
             redirectAttributes.addFlashAttribute(
                     success ? "successMessage" : "errorMessage",
@@ -915,25 +942,25 @@ public class AdminOrderController {
                         case REJECTED -> "PAY.JPが決済の取消を受け付けなかったため、終了しませんでした。最新の状態をご確認ください。";
                         case UNCONFIRMED -> "決済の取消結果を確認中です。注文はまだ終了していません。自動で確認を続けます。";
                     });
-        } catch (com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureException e) {
+        } catch (UnpaidOrderClosureException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
-        } catch (org.springframework.dao.DataAccessException | IllegalStateException e) {
+        } catch (DataAccessException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute(
                     "errorMessage", "終了処理の結果を確認できませんでした。最新の注文・決済の状態をご確認ください。");
         }
         return redirectToDetail(id, returnUrl);
     }
 
-    private com.example.ecsite.service.payment.ExpiredAuthorizationCancellationService
+    private ExpiredAuthorizationCancellationService
             expiredCancellations;
 
     /**
      * Feature135-B1. Spring always injects it; hand-built unit fixtures predate it and never offer
      * it.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setExpiredCancellations(
-            com.example.ecsite.service.payment.ExpiredAuthorizationCancellationService
+            ExpiredAuthorizationCancellationService
                     expiredCancellations) {
         this.expiredCancellations = expiredCancellations;
     }
@@ -962,12 +989,11 @@ public class AdminOrderController {
             redirectAttributes.addFlashAttribute(
                     "successMessage",
                     outcome
-                                    == com.example.ecsite.service.payment
-                                            .ExpiredAuthorizationCancellationService.Outcome
+                                    == ExpiredAuthorizationCancellationService.Outcome
                                             .CANCELLED
                             ? "与信期限切れのため、注文を取り消しました（PAY.JPでは与信は取消済みです）。"
                             : "この注文は既に取り消されています。");
-        } catch (com.example.ecsite.service.payment.AuthorizationExpiryException e) {
+        } catch (AuthorizationExpiryException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         } catch (PaymentGatewayException e) {
             redirectAttributes.addFlashAttribute(

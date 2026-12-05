@@ -1,5 +1,7 @@
 package com.example.ecsite.service.emergency;
 
+import com.example.ecsite.entity.Order;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -120,7 +122,7 @@ public class AdminEmergencyShippingQueries {
          * name.
          */
         public String getShipperLabel() {
-            if (com.example.ecsite.entity.Order.isWarehouseShipmentImportActor(
+            if (Order.isWarehouseShipmentImportActor(
                     shippedByAccountId, shippedByUsername)) return "倉庫出荷取込み";
             return shippedByUsername == null ? "" : shippedByUsername;
         }

@@ -2,12 +2,16 @@ package com.example.ecsite.payment.orderchange;
 
 import com.example.ecsite.entity.PaymentTransactionPurpose;
 import com.example.ecsite.payment.capture.CaptureConnectionIdentity;
+import com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard;
+import com.example.ecsite.service.order.evidence.OrderEditApplicationPlan;
+import com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.security.MessageDigest;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -30,7 +34,7 @@ public class OrderChangeFinancialRequestStore {
         if (TransactionSynchronizationManager.isCurrentTransactionReadOnly())
             throw new IllegalStateException("Writable transaction required");
         var bridge =
-                new com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge(jdbc);
+                new OrderEditReauthorizationBridge(jdbc);
         if (bridge.isOwned(request.orderId(), request.operationId()))
             bridge.canonicalLock(request.orderId(), request.operationId());
         // Order -> operation -> Payment ascending -> Transaction, including calls outside Spring
@@ -97,7 +101,7 @@ public class OrderChangeFinancialRequestStore {
             var saved = existing.getFirst();
             if (saved.paymentId() != paymentId
                     || saved.transactionId() != transactionId
-                    || !java.security.MessageDigest.isEqual(
+                    || !MessageDigest.isEqual(
                             saved.httpRequest().fingerprint(), request.fingerprint()))
                 throw new IllegalArgumentException("Order change request content conflict");
             return saved;
@@ -203,12 +207,12 @@ public class OrderChangeFinancialRequestStore {
 
     public StoredOrderChangeRequest findForDispatch(
             long id,
-            com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner) {
+            OrderEditApplicationPlan.Ownership owner) {
         requireTransaction();
         var saved = find(id);
         var request = saved.httpRequest();
         var bridge =
-                new com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge(jdbc);
+                new OrderEditReauthorizationBridge(jdbc);
         boolean orderEdit = bridge.isOwned(request.orderId(), request.operationId());
         if (orderEdit) {
             if (owner == null) throw new IllegalStateException("Order edit ownership required");
@@ -219,7 +223,7 @@ public class OrderChangeFinancialRequestStore {
         jdbc.queryForObject(
                 "select id from orders where id=? for update", Long.class, request.orderId());
         if ("CREATE".equals(request.kind()) && !orderEdit)
-            new com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard(jdbc)
+            new OrderEditAdmissionGuard(jdbc)
                     .requireClear(request.orderId());
         var op =
                 jdbc.queryForMap(

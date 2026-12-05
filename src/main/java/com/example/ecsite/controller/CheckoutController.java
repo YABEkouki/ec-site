@@ -16,11 +16,15 @@ import com.example.ecsite.service.ShippingAddressService;
 import com.example.ecsite.service.payment.PaymentAuthorizationPreparation;
 import com.example.ecsite.service.payment.PaymentAuthorizationService;
 import com.example.ecsite.service.payment.PaymentOperationSnapshotService;
+import com.example.ecsite.service.payment.PaymentSafetyStopException;
 import com.example.ecsite.service.pricing.OrderAmount;
+import com.example.ecsite.service.savedcard.CheckoutSavedCardService;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -31,10 +35,13 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.SessionAttributes;
 import org.springframework.web.bind.support.SessionStatus;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Controller
@@ -63,11 +70,11 @@ public class CheckoutController {
     }
 
     /** Feature139-B: optional (null in unit tests and when not wired): saved cards at checkout. */
-    private com.example.ecsite.service.savedcard.CheckoutSavedCardService savedCards;
+    private CheckoutSavedCardService savedCards;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setSavedCards(
-            com.example.ecsite.service.savedcard.CheckoutSavedCardService savedCards) {
+            CheckoutSavedCardService savedCards) {
         this.savedCards = savedCards;
     }
 
@@ -334,8 +341,8 @@ public class CheckoutController {
         var pair = checkoutPair(session);
         if (pair == null) return "redirect:/";
         if (savedCards == null
-                || !java.util.Objects.equals(expectedOrderId, pair.order())
-                || !java.util.Objects.equals(expectedPaymentId, pair.payment())
+                || !Objects.equals(expectedOrderId, pair.order())
+                || !Objects.equals(expectedPaymentId, pair.payment())
                 || expectedTransactionId == null) return "redirect:/checkout/payment/wait";
         orderService.findOrderByIdAndUserId(pair.order(), loginUser.getId());
         var outcome =
@@ -388,8 +395,8 @@ public class CheckoutController {
      * wants to register.
      */
     @PostMapping("/payment/register-intent")
-    @org.springframework.web.bind.annotation.ResponseBody
-    public org.springframework.http.ResponseEntity<java.util.Map<String, Object>>
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>>
             paymentRegisterIntent(
                     @AuthenticationPrincipal CustomUserDetails loginUser,
                     HttpSession session,
@@ -398,27 +405,27 @@ public class CheckoutController {
                     @RequestParam(required = false) Long expectedTransactionId) {
         var pair = checkoutPair(session);
         var refused =
-                org.springframework.http.ResponseEntity.status(409)
-                        .<java.util.Map<String, Object>>body(
-                                java.util.Map.of(
+                ResponseEntity.status(409)
+                        .<Map<String, Object>>body(
+                                Map.of(
                                         "ready",
                                         false,
                                         "message",
                                         "カードを登録する準備ができませんでした。登録しない場合はチェックを外してお支払いください。"));
         if (pair == null
                 || savedCards == null
-                || !java.util.Objects.equals(expectedOrderId, pair.order())
-                || !java.util.Objects.equals(expectedPaymentId, pair.payment())
+                || !Objects.equals(expectedOrderId, pair.order())
+                || !Objects.equals(expectedPaymentId, pair.payment())
                 || expectedTransactionId == null) return refused;
         orderService.findOrderByIdAndUserId(pair.order(), loginUser.getId());
         return switch (savedCards.prepareRegistration(
                 loginUser.getId(), pair.order(), pair.payment(), expectedTransactionId)) {
             case READY ->
-                    org.springframework.http.ResponseEntity.ok(java.util.Map.of("ready", true));
+                    ResponseEntity.ok(Map.of("ready", true));
             case LIMIT ->
-                    org.springframework.http.ResponseEntity.status(409)
+                    ResponseEntity.status(409)
                             .body(
-                                    java.util.Map.of(
+                                    Map.of(
                                             "ready",
                                             false,
                                             "message",
@@ -490,8 +497,8 @@ public class CheckoutController {
 
         var pair = checkoutPair(session);
         if (pair == null) return "redirect:/";
-        if (!java.util.Objects.equals(expectedOrderId, pair.order())
-                || !java.util.Objects.equals(expectedPaymentId, pair.payment()))
+        if (!Objects.equals(expectedOrderId, pair.order())
+                || !Objects.equals(expectedPaymentId, pair.payment()))
             return "redirect:/checkout/payment/wait";
         orderService.findOrderByIdAndUserId(pair.order(), loginUser.getId());
         var target =
@@ -499,7 +506,7 @@ public class CheckoutController {
                         .checkoutTarget(pair.order(), pair.payment(), loginUser.getId())
                         .orElse(null);
         if (target == null
-                || !java.util.Objects.equals(expectedTransactionId, target.transactionId()))
+                || !Objects.equals(expectedTransactionId, target.transactionId()))
             return "redirect:/checkout/payment/wait";
         long orderId = pair.order(), paymentId = pair.payment();
 
@@ -511,7 +518,7 @@ public class CheckoutController {
             result = paymentAuthorizationService.refreshAuthorization(orderId, paymentId);
 
         } catch (PaymentGatewayException
-                | com.example.ecsite.service.payment.PaymentSafetyStopException e) {
+                | PaymentSafetyStopException e) {
 
             redirectAttributes.addFlashAttribute(
                     "errorMessage", PaymentSafetyMessages.customer(orderId, e));

@@ -6,6 +6,8 @@ import static com.example.ecsite.service.order.evidence.OrderEditExecution.*;
 import com.example.ecsite.payment.PaymentGateway;
 import com.example.ecsite.payment.capture.CaptureConnectionIdentity;
 import com.example.ecsite.payment.payjp.OrderAuthorizationObservation;
+import com.example.ecsite.service.orderchange.OrderReauthorizationService;
+import com.example.ecsite.service.orderchange.OrderReauthorizationTransactions;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -33,7 +35,7 @@ public final class OrderEditExecutionService {
     private final OrderEditExecutionCoordinator control;
     private final OrderEditApplicationTransactions applications;
     private final PaymentGateway gateway;
-    private final com.example.ecsite.service.orderchange.OrderReauthorizationService
+    private final OrderReauthorizationService
             reauthorization;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate read;
@@ -55,7 +57,7 @@ public final class OrderEditExecutionService {
             DataSource source,
             PaymentGateway gateway,
             CaptureConnectionIdentity connection,
-            com.example.ecsite.service.orderchange.OrderReauthorizationService reauthorization) {
+            OrderReauthorizationService reauthorization) {
         this(
                 source,
                 gateway,
@@ -69,7 +71,7 @@ public final class OrderEditExecutionService {
             PaymentGateway gateway,
             CaptureConnectionIdentity connection,
             PlatformTransactionManager manager,
-            com.example.ecsite.service.orderchange.OrderReauthorizationService reauthorization) {
+            OrderReauthorizationService reauthorization) {
         this.reauthorization = reauthorization;
         this.gateway = Objects.requireNonNull(gateway);
         jdbc = new JdbcTemplate(source);
@@ -249,7 +251,7 @@ public final class OrderEditExecutionService {
                     hold(owner, Disposition.UNKNOWN, "REAUTHORIZATION_INITIALIZATION_UNCONFIRMED"),
                     owner.admissionId());
         }
-        final com.example.ecsite.service.orderchange.OrderReauthorizationTransactions.View finance;
+        final OrderReauthorizationTransactions.View finance;
         try {
             finance = reauthorization.advanceForOrderEdit(order, operation, owner);
         } catch (RuntimeException unconfirmed) {

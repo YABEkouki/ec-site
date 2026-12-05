@@ -1,9 +1,13 @@
 package com.example.ecsite.service;
 
+import com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
@@ -17,7 +21,7 @@ public class PaymentAuditNotificationHandlingToken {
     private final byte[] key;
     private final Clock clock;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public PaymentAuditNotificationHandlingToken(
             @Value("${PAYMENT_AUDIT_HANDLING_HMAC_KEY:}") String encoded) {
         this(encoded, Clock.systemUTC());
@@ -44,14 +48,14 @@ public class PaymentAuditNotificationHandlingToken {
             long version,
             List<Integer> unknowns,
             List<Long> manualUnknowns,
-            com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus handlingStatus) {
+            PaymentAuditNotificationHandlingStatus handlingStatus) {
         public Snapshot(boolean exists, long version, List<Integer> unknowns) {
             this(
                     exists,
                     version,
                     unknowns,
                     List.of(),
-                    com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus.UNREVIEWED);
+                    PaymentAuditNotificationHandlingStatus.UNREVIEWED);
         }
 
         public Snapshot {
@@ -81,7 +85,7 @@ public class PaymentAuditNotificationHandlingToken {
                 administratorId,
                 exists,
                 version,
-                com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus.UNREVIEWED,
+                PaymentAuditNotificationHandlingStatus.UNREVIEWED,
                 unknowns,
                 manualUnknowns);
     }
@@ -91,14 +95,14 @@ public class PaymentAuditNotificationHandlingToken {
             long administratorId,
             boolean exists,
             long version,
-            com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus status,
+            PaymentAuditNotificationHandlingStatus status,
             Collection<Integer> unknowns,
             Collection<Long> manualUnknowns) {
         requireKey();
         if (status == null
                 || !exists
                         && status
-                                != com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus
+                                != PaymentAuditNotificationHandlingStatus
                                         .UNREVIEWED) throw invalid();
         if (notificationId <= 0 || administratorId <= 0 || version < 0 || !exists && version != 0)
             throw invalid();
@@ -167,10 +171,10 @@ public class PaymentAuditNotificationHandlingToken {
             if (numbers.stream().anyMatch(n -> n < 1 || n > 10)
                     || !numbers.equals(new ArrayList<>(new TreeSet<>(numbers)))) throw invalid();
             var status =
-                    com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus.valueOf(f[5]);
+                    PaymentAuditNotificationHandlingStatus.valueOf(f[5]);
             if (!exists
                     && status
-                            != com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus
+                            != PaymentAuditNotificationHandlingStatus
                                     .UNREVIEWED) throw invalid();
             List<Long> manualNumbers =
                     f[7].isEmpty()
@@ -198,7 +202,7 @@ public class PaymentAuditNotificationHandlingToken {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
             return mac.doFinal(payload);
-        } catch (java.security.GeneralSecurityException e) {
+        } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Handling signature unavailable");
         }
     }

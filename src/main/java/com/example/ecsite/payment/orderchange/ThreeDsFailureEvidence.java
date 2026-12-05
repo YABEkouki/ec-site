@@ -2,6 +2,7 @@ package com.example.ecsite.payment.orderchange;
 
 import com.example.ecsite.payment.capture.CaptureConnectionIdentity;
 
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.*;
 
@@ -95,7 +96,7 @@ public final class ThreeDsFailureEvidence {
             historyDigest = historyDigest.clone();
             require(
                     state != State.REQUESTED
-                            || java.security.MessageDigest.isEqual(
+                            || MessageDigest.isEqual(
                                     intentHistoryDigest, historyDigest));
         }
 

@@ -4,6 +4,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -123,7 +125,7 @@ public class WarehouseShipmentImportQueries {
                 importId);
     }
 
-    private static Import importRecord(java.sql.ResultSet r) throws java.sql.SQLException {
+    private static Import importRecord(ResultSet r) throws SQLException {
         return new Import(
                 r.getLong("id"),
                 r.getString("file_name"),

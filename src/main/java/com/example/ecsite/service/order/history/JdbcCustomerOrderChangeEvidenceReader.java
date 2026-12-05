@@ -5,10 +5,12 @@ import static com.example.ecsite.service.order.history.OrderChangeEvidenceBundle
 import com.example.ecsite.exception.OrderNotFoundException;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.sql.Connection;
 import java.util.*;
 
 import javax.sql.DataSource;
@@ -43,8 +45,8 @@ public class JdbcCustomerOrderChangeEvidenceReader implements CustomerOrderChang
                 Boolean.TRUE.equals(
                         new JdbcTemplate(source)
                                 .execute(
-                                        (org.springframework.jdbc.core.ConnectionCallback<Boolean>)
-                                                java.sql.Connection::getAutoCommit));
+                                        (ConnectionCallback<Boolean>)
+                                                Connection::getAutoCommit));
         if (autoCommit) throw new IllegalStateException("Transactional connection required");
         var order = queries.owned(orderId, customerId);
         long rows = 0, bytes = 0;

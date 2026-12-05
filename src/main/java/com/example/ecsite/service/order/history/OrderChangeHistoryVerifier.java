@@ -4,6 +4,10 @@ import static com.example.ecsite.service.order.history.OrderChangeEvidenceBundle
 import static com.example.ecsite.service.order.history.OrderChangeEvidenceChecks.*;
 import static com.example.ecsite.service.order.history.OrderChangeHistoryVerificationResult.*;
 
+import tools.jackson.core.JacksonException;
+
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.*;
 
 /**
@@ -70,8 +74,8 @@ public final class OrderChangeHistoryVerifier {
                 } catch (IllegalArgumentException
                         | ArithmeticException
                         | NullPointerException
-                        | tools.jackson.core.JacksonException
-                        | java.time.DateTimeException malformed) {
+                        | JacksonException
+                        | DateTimeException malformed) {
                     decisions.add(unverified(id, Reason.UNKNOWN_FORMAT));
                     issues.add(
                             new Issue(
@@ -101,10 +105,10 @@ public final class OrderChangeHistoryVerifier {
                                     : Displayability.NONE)
                             : Displayability.ALL;
             decisions.sort(
-                    Comparator.<HistoryDecision, java.time.Instant>comparing(
+                    Comparator.<HistoryDecision, Instant>comparing(
                                     d ->
                                             d.change() == null
-                                                    ? java.time.Instant.MAX
+                                                    ? Instant.MAX
                                                     : d.change().sortInstant())
                             .thenComparingLong(HistoryDecision::historyId));
             return result(evidence, display, decisions, issues);
@@ -113,8 +117,8 @@ public final class OrderChangeHistoryVerifier {
         } catch (IllegalArgumentException
                 | ArithmeticException
                 | NullPointerException
-                | tools.jackson.core.JacksonException
-                | java.time.DateTimeException malformed) {
+                | JacksonException
+                | DateTimeException malformed) {
             issues.add(new Issue(Reason.UNKNOWN_FORMAT, null, null));
         }
         return result(evidence, Displayability.NONE, allUnverified(evidence), issues);

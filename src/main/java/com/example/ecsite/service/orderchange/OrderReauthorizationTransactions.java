@@ -9,19 +9,26 @@ import com.example.ecsite.payment.payjp.PayJpPaymentFlowObservation;
 import com.example.ecsite.repository.*;
 import com.example.ecsite.service.*;
 import com.example.ecsite.service.order.*;
+import com.example.ecsite.service.order.evidence.OrderEditApplicationPlan;
+import com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge;
+import com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore;
 import com.example.ecsite.service.payment.PaymentOperationSnapshot;
 import com.example.ecsite.service.pricing.*;
 
 import jakarta.persistence.EntityManager;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.*;
 import java.security.*;
 import java.time.*;
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * Short Order -> operation -> all Payments -> transactions -> reservations -> Products
@@ -61,14 +68,14 @@ public class OrderReauthorizationTransactions {
     private final OrderWriteContext context;
     private final CaptureConnectionProperties connection;
     private final PayJpProperties provider;
-    private com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore expiries;
+    private PaymentAuthorizationExpiryStore expiries;
 
     /**
      * Feature135: Spring always injects it; V93 still records a conservative estimate without it.
      */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setAuthorizationExpiries(
-            com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore expiries) {
+            PaymentAuthorizationExpiryStore expiries) {
         this.expiries = expiries;
     }
 
@@ -216,10 +223,9 @@ public class OrderReauthorizationTransactions {
                                 target.operationVersion())
                         == 1;
         if (issued)
-            org.springframework.transaction.support.TransactionSynchronizationManager
+            TransactionSynchronizationManager
                     .registerSynchronization(
-                            new org.springframework.transaction.support
-                                    .TransactionSynchronization() {
+                            new TransactionSynchronization() {
                                 @Override
                                 public void beforeCommit(boolean readOnly) {
                                     if (!freshBrowserObservation(observationStarted))
@@ -239,7 +245,7 @@ public class OrderReauthorizationTransactions {
             BrowserTarget target,
             PayJpPaymentFlowObservation observed,
             long observationStarted,
-            java.util.function.Function<BrowserTarget, T> record) {
+            Function<BrowserTarget, T> record) {
         Objects.requireNonNull(record);
         if (!issueOrderEditBrowser(target, observed, observationStarted)) return Optional.empty();
         return Optional.of(Objects.requireNonNull(record.apply(target)));
@@ -254,7 +260,7 @@ public class OrderReauthorizationTransactions {
     public View prepareForOrderEdit(
             long orderId,
             UUID operationId,
-            com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner) {
+            OrderEditApplicationPlan.Ownership owner) {
         bridge().canonicalLock(orderId, operationId);
         bridge().requireOwner(orderId, operationId, owner);
         return prepareLocked(orderId, operationId);
@@ -683,7 +689,7 @@ public class OrderReauthorizationTransactions {
             UUID operationId,
             PayJpPaymentFlowObservation newObservation,
             PayJpPaymentFlowObservation oldObservation,
-            com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner) {
+            OrderEditApplicationPlan.Ownership owner) {
         bridge().canonicalLock(orderId, operationId);
         bridge().requireOwner(orderId, operationId, owner);
         return decideLocked(orderId, operationId, newObservation, oldObservation);
@@ -1121,8 +1127,8 @@ public class OrderReauthorizationTransactions {
                 .contains(data.operation().get("state"));
     }
 
-    private com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge bridge() {
-        return new com.example.ecsite.service.order.evidence.OrderEditReauthorizationBridge(jdbc);
+    private OrderEditReauthorizationBridge bridge() {
+        return new OrderEditReauthorizationBridge(jdbc);
     }
 
     private boolean expired(Locked data) {

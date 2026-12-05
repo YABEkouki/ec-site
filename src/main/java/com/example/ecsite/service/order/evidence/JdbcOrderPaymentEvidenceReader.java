@@ -3,7 +3,15 @@ package com.example.ecsite.service.order.evidence;
 import static com.example.ecsite.service.order.evidence.OrderContentSnapshotFactory.*;
 import static com.example.ecsite.service.order.evidence.OrderPaymentEvidence.*;
 
+import com.example.ecsite.entity.PaymentTransactionPurpose;
+import com.example.ecsite.payment.capture.CaptureConnectionIdentity;
+import com.example.ecsite.payment.capture.CaptureHttpRequest;
+import com.example.ecsite.payment.orderchange.OrderChangeHttpRequest;
+
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -11,6 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.*;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Standalone; not a Spring bean. Caller owns a consistent transaction. Read-only RR for candidates,
@@ -99,7 +110,7 @@ public final class JdbcOrderPaymentEvidenceReader {
 
     private Read readData(
             long orderId,
-            java.util.function.Function<Facts, OrderPaymentEvidenceDecision> validation) {
+            Function<Facts, OrderPaymentEvidenceDecision> validation) {
         try {
             var g = groups(orderId);
             var orders = g.get("orders");
@@ -275,7 +286,7 @@ public final class JdbcOrderPaymentEvidenceReader {
                     OrderCheckpointReceiptCodec.hash(assessment),
                     o,
                     observation);
-        } catch (org.springframework.dao.ConcurrencyFailureException e) {
+        } catch (ConcurrencyFailureException e) {
             return failure(State.CONFLICT);
         } catch (IllegalArgumentException | NoSuchElementException | ArithmeticException e) {
             return failure(State.INVALID);
@@ -340,7 +351,7 @@ public final class JdbcOrderPaymentEvidenceReader {
     private Map<String, List<JsonNode>> groups(long id) {
         var g = new TreeMap<String, List<JsonNode>>();
         int[] remaining = {MAX_READ_BYTES};
-        java.util.function.BiFunction<String, String, List<JsonNode>> read =
+        BiFunction<String, String, List<JsonNode>> read =
                 (table, where) -> rows(table, where, id, "id", remaining);
         g.put("orders", read.apply("orders", "id=?"));
         g.put("items", read.apply("order_items", "order_id=?"));
@@ -398,19 +409,19 @@ public final class JdbcOrderPaymentEvidenceReader {
     private void validateRequests(Map<String, List<JsonNode>> g) {
         for (var r : g.get("requests")) {
             var connection =
-                    new com.example.ecsite.payment.capture.CaptureConnectionIdentity(
+                    new CaptureConnectionIdentity(
                             t(r, "connection_id"),
                             t(r, "provider_account_ref"),
                             t(r, "mode"),
                             t(r, "api_origin"));
             var request =
-                    com.example.ecsite.payment.orderchange.OrderChangeHttpRequest.restore(
+                    OrderChangeHttpRequest.restore(
                             connection,
                             uuid(r, "operation_id"),
                             l(r, "order_id"),
                             i(r, "amount"),
                             t(r, "idempotency_key"),
-                            com.example.ecsite.entity.PaymentTransactionPurpose.valueOf(
+                            PaymentTransactionPurpose.valueOf(
                                     t(r, "purpose")),
                             nullableText(r, "provider_flow_id"),
                             t(r, "http_method"),
@@ -448,12 +459,12 @@ public final class JdbcOrderPaymentEvidenceReader {
         }
         for (var r : g.get("captureRequests")) {
             var c =
-                    new com.example.ecsite.payment.capture.CaptureConnectionIdentity(
+                    new CaptureConnectionIdentity(
                             t(r, "connection_id"),
                             t(r, "provider_account_ref"),
                             t(r, "mode"),
                             t(r, "api_origin"));
-            com.example.ecsite.payment.capture.CaptureHttpRequest.restore(
+            CaptureHttpRequest.restore(
                     c,
                     t(r, "provider_flow_id"),
                     i(r, "amount_to_capture"),
@@ -519,17 +530,17 @@ public final class JdbcOrderPaymentEvidenceReader {
     }
 
     private boolean ownsTransaction() {
-        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+        if (!TransactionSynchronizationManager
                         .isActualTransactionActive()
-                || !org.springframework.transaction.support.TransactionSynchronizationManager
+                || !TransactionSynchronizationManager
                         .hasResource(jdbc.getDataSource())) return false;
         return Boolean.TRUE.equals(
                 jdbc.execute(
-                        (org.springframework.jdbc.core.ConnectionCallback<Boolean>)
+                        (ConnectionCallback<Boolean>)
                                 c -> !c.getAutoCommit()));
     }
 
-    private static <T> T unique(List<T> rows, java.util.function.Predicate<T> predicate) {
+    private static <T> T unique(List<T> rows, Predicate<T> predicate) {
         var a = rows.stream().filter(predicate).toList();
         if (a.size() != 1) throw invalid();
         return a.getFirst();

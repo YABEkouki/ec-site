@@ -8,9 +8,11 @@ import com.example.ecsite.entity.PaymentProvider;
 import com.example.ecsite.entity.PaymentStatus;
 import com.example.ecsite.entity.PaymentTransaction;
 import com.example.ecsite.entity.PaymentTransactionInitiator;
+import com.example.ecsite.entity.PaymentTransactionInitiatorType;
 import com.example.ecsite.entity.PaymentTransactionPurpose;
 import com.example.ecsite.entity.PaymentTransactionStatus;
 import com.example.ecsite.entity.PaymentTransactionType;
+import com.example.ecsite.exception.InvalidOrderStatusException;
 import com.example.ecsite.payment.AuthorizationResult;
 import com.example.ecsite.payment.AuthorizationResultStatus;
 import com.example.ecsite.payment.CancellationResult;
@@ -23,6 +25,7 @@ import com.example.ecsite.service.OrderModificationGuard;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -433,7 +436,7 @@ public class PaymentService {
         if (order == null
                 || initiator == null
                 || initiator.type()
-                        != com.example.ecsite.entity.PaymentTransactionInitiatorType.ADMIN)
+                        != PaymentTransactionInitiatorType.ADMIN)
             throw new IllegalArgumentException("管理者による発送操作が必要です。");
         return captureOperations.start(
                 order.getId(), initiator.id(), initiator.username(), initiator.internalNote());
@@ -465,7 +468,7 @@ public class PaymentService {
             Order order, PaymentTransactionInitiator initiator) {
         if (initiator == null
                 || initiator.type()
-                        != com.example.ecsite.entity.PaymentTransactionInitiatorType.ADMIN) {
+                        != PaymentTransactionInitiatorType.ADMIN) {
             throw new IllegalStateException("与信期限切れによる取消は管理者だけが実行できます。");
         }
         return startCancellation(order, initiator, true, false);
@@ -484,7 +487,7 @@ public class PaymentService {
             Order order, PaymentTransactionInitiator initiator) {
         if (initiator == null
                 || initiator.type()
-                        != com.example.ecsite.entity.PaymentTransactionInitiatorType.ADMIN) {
+                        != PaymentTransactionInitiatorType.ADMIN) {
             throw new IllegalStateException("出荷中止による取消は管理者だけが実行できます。");
         }
         return startCancellation(order, initiator, false, true);
@@ -590,7 +593,7 @@ public class PaymentService {
         if (!expiredAuthorization
                 && !currentPurposeMatches(
                         order, payment, transaction, snapshot, payments, history(payments))) {
-            throw new com.example.ecsite.exception.InvalidOrderStatusException(
+            throw new InvalidOrderStatusException(
                     "注文内容とカード決済の内容を確認できないため、キャンセルを受け付けられません。"
                             + "注文番号「"
                             + order.getId()
@@ -785,7 +788,7 @@ public class PaymentService {
 
     @Transactional(
             readOnly = true,
-            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+            isolation = Isolation.REPEATABLE_READ)
     public boolean canCaptureForShipment(Long orderId) {
 
         List<Payment> payments = paymentRepository.findByOrderIdOrderByCreatedAtAscIdAsc(orderId);

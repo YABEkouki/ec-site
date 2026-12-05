@@ -6,6 +6,7 @@ import com.example.ecsite.service.payment.safety.payload.*;
 import com.example.ecsite.service.payment.safety.payload.ObservationLifecycleCommands.*;
 
 import java.sql.*;
+import java.time.Instant;
 import java.util.*;
 
 import javax.sql.DataSource;
@@ -48,7 +49,7 @@ public final class ObservationRunLifecycle {
                 databaseTime(request));
     }
 
-    private java.time.Instant databaseTime(ObservationRunRequest request) {
+    private Instant databaseTime(ObservationRunRequest request) {
         Objects.requireNonNull(request);
         try (var c = source.getConnection()) {
             configure(c, request.manifest().policy());

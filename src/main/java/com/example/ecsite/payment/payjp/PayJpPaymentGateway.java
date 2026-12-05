@@ -18,6 +18,9 @@ import com.example.ecsite.payment.PaymentGateway;
 import com.example.ecsite.payment.PaymentGatewayErrorCategory;
 import com.example.ecsite.payment.PaymentGatewayException;
 import com.example.ecsite.payment.capture.CaptureHttpRequest;
+import com.example.ecsite.payment.orderchange.OrderChangeRequestSender;
+import com.example.ecsite.payment.orderchange.ThreeDsFailureEvidence;
+import com.example.ecsite.payment.orderchange.ThreeDsFailureEvidenceVerifier;
 
 import jakarta.annotation.PreDestroy;
 
@@ -38,10 +41,21 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.LongSupplier;
 
 @Component
 public class PayJpPaymentGateway implements PaymentGateway {
@@ -110,8 +124,8 @@ public class PayJpPaymentGateway implements PaymentGateway {
         authorizationMapper = mapper;
     }
 
-    private java.time.Clock abortObservationClock = java.time.Clock.systemUTC();
-    private java.util.function.LongSupplier abortObservationTicker = System::nanoTime;
+    private Clock abortObservationClock = Clock.systemUTC();
+    private LongSupplier abortObservationTicker = System::nanoTime;
 
     // Mock HTTP and deterministic clocks only; normal transport still disables redirects/retries.
     PayJpPaymentGateway(
@@ -119,13 +133,13 @@ public class PayJpPaymentGateway implements PaymentGateway {
             PayJpAuthorizationMapper mapper,
             PayJpProperties active,
             CaptureConnectionProperties connection,
-            java.time.Clock clock,
-            java.util.function.LongSupplier ticker) {
+            Clock clock,
+            LongSupplier ticker) {
         this(client, mapper);
         activeConnection = active;
         captureConnection = connection;
-        abortObservationClock = java.util.Objects.requireNonNull(clock);
-        abortObservationTicker = java.util.Objects.requireNonNull(ticker);
+        abortObservationClock = Objects.requireNonNull(clock);
+        abortObservationTicker = Objects.requireNonNull(ticker);
     }
 
     @Override
@@ -150,10 +164,10 @@ public class PayJpPaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public com.example.ecsite.payment.orderchange.ThreeDsFailureEvidence.Observation
+    public ThreeDsFailureEvidence.Observation
             observeOrderEditFailure(
-                    com.example.ecsite.payment.orderchange.ThreeDsFailureEvidence.Context context,
-                    com.example.ecsite.payment.orderchange.ThreeDsFailureEvidence.LocalFacts
+                    ThreeDsFailureEvidence.Context context,
+                    ThreeDsFailureEvidence.LocalFacts
                             local) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Failure observation requires no database transaction");
@@ -167,7 +181,7 @@ public class PayJpPaymentGateway implements PaymentGateway {
             var started =
                     abortObservationClock
                             .instant()
-                            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                            .truncatedTo(ChronoUnit.MICROS);
             long tick = abortObservationTicker.getAsLong();
             // Keep raw field presence/types: the nullable DTO cannot distinguish missing from JSON
             // null.
@@ -180,17 +194,17 @@ public class PayJpPaymentGateway implements PaymentGateway {
             var finished =
                     abortObservationClock
                             .instant()
-                            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                            .truncatedTo(ChronoUnit.MICROS);
             long elapsed = abortObservationTicker.getAsLong() - tick;
-            if (elapsed < 0 || elapsed > java.time.Duration.ofSeconds(5).toNanos())
+            if (elapsed < 0 || elapsed > Duration.ofSeconds(5).toNanos())
                 throw new IllegalStateException("Failure observation expired");
-            return new com.example.ecsite.payment.orderchange.ThreeDsFailureEvidenceVerifier()
+            return new ThreeDsFailureEvidenceVerifier()
                     .failure(
                             context,
                             local,
                             context.ownership().connection(),
                             raw,
-                            new com.example.ecsite.payment.orderchange.ThreeDsFailureEvidence
+                            new ThreeDsFailureEvidence
                                     .Window(started, finished),
                             finished);
         } catch (RestClientException failure) {
@@ -202,7 +216,7 @@ public class PayJpPaymentGateway implements PaymentGateway {
     }
 
     @PreDestroy
-    public void close() throws java.io.IOException {
+    public void close() throws IOException {
         if (httpClient != null) httpClient.close();
     }
 
@@ -424,7 +438,7 @@ public class PayJpPaymentGateway implements PaymentGateway {
                             .get()
                             .uri("/v2/payment_flows/{id}", flowId)
                             .retrieve()
-                            .body(tools.jackson.databind.JsonNode.class);
+                            .body(JsonNode.class);
             if (body == null
                     || !body.isObject()
                     || !flowId.equals(text(body, "id"))
@@ -452,20 +466,20 @@ public class PayJpPaymentGateway implements PaymentGateway {
                             : null);
         } catch (RestClientException failure) {
             throw classify(failure);
-        } catch (tools.jackson.core.JacksonException
-                | java.time.format.DateTimeParseException
+        } catch (JacksonException
+                | DateTimeParseException
                 | IllegalArgumentException failure) {
             throw new PaymentGatewayException(
                     PaymentGatewayErrorCategory.INVALID_RESPONSE, null, null, true);
         }
     }
 
-    private static String text(tools.jackson.databind.JsonNode node, String field) {
+    private static String text(JsonNode node, String field) {
         var value = node.get(field);
         return value != null && value.isString() ? value.stringValue() : null;
     }
 
-    private static Long integer(tools.jackson.databind.JsonNode node, String field) {
+    private static Long integer(JsonNode node, String field) {
         var value = node.get(field);
         if (value == null || value.isNull()) return null;
         if (!value.isIntegralNumber() || !value.canConvertToLong())
@@ -473,10 +487,10 @@ public class PayJpPaymentGateway implements PaymentGateway {
         return value.longValue();
     }
 
-    private static java.time.OffsetDateTime time(
-            tools.jackson.databind.JsonNode node, String field) {
+    private static OffsetDateTime time(
+            JsonNode node, String field) {
         var value = text(node, field);
-        return value == null ? null : java.time.OffsetDateTime.parse(value);
+        return value == null ? null : OffsetDateTime.parse(value);
     }
 
     /** Observation only. Unknown status and absent optional fields are not normalized. */
@@ -489,7 +503,7 @@ public class PayJpPaymentGateway implements PaymentGateway {
                             .get()
                             .uri("/v2/payment_flows/{id}", flowId)
                             .retrieve()
-                            .body(tools.jackson.databind.JsonNode.class);
+                            .body(JsonNode.class);
             var result =
                     body == null
                             ? null
@@ -507,7 +521,7 @@ public class PayJpPaymentGateway implements PaymentGateway {
             return result;
         } catch (RestClientException failure) {
             throw classify(failure);
-        } catch (tools.jackson.core.JacksonException failure) {
+        } catch (JacksonException failure) {
             throw new PaymentGatewayException(
                     PaymentGatewayErrorCategory.INVALID_RESPONSE, null, null, true);
         }
@@ -518,7 +532,7 @@ public class PayJpPaymentGateway implements PaymentGateway {
      * retries, reconfirm, failure application or order mutations.
      */
     public PayJpPaymentFlowObservation sendOrderChangeRequest(
-            com.example.ecsite.payment.orderchange.OrderChangeRequestSender.Dispatch dispatch) {
+            OrderChangeRequestSender.Dispatch dispatch) {
         var saved = dispatch == null ? null : dispatch.request();
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException(
@@ -544,7 +558,7 @@ public class PayJpPaymentGateway implements PaymentGateway {
             // requires_capture is not evidence that a previous Cancel did not execute.
             // The same stored key/body is used even after a timeout.
         }
-        saved.requireReplayAt(java.time.Instant.now());
+        saved.requireReplayAt(Instant.now());
         try {
             var result =
                     restClient

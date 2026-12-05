@@ -1,11 +1,13 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.entity.PaymentTransactionPurpose;
+import com.example.ecsite.entity.PaymentTransactionType;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import com.example.ecsite.entity.PaymentTransactionType;
 
 @Service
 @Transactional(propagation = Propagation.NEVER)
@@ -25,7 +27,7 @@ public class PayJpWebhookCancellationSyncService {
         // Keep initial-order authorization semantics unchanged; only the dedicated result route may clean up a candidate.
         if(snapshot==null){
             var authorization=snapshots.pendingForProvider(providerPaymentId,PaymentTransactionType.AUTHORIZE).orElse(null);
-            if(authorization!=null&&authorization.purpose()==com.example.ecsite.entity.PaymentTransactionPurpose.ORDER_CHANGE_AUTHORIZATION)
+            if(authorization!=null&&authorization.purpose()==PaymentTransactionPurpose.ORDER_CHANGE_AUTHORIZATION)
                 snapshot=authorization;
         }
         if (snapshot == null) {

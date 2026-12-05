@@ -8,6 +8,7 @@ import com.example.ecsite.service.order.evidence.*;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Saved application receipts only. No live eligibility or runtime policy checks. */
@@ -265,7 +266,7 @@ final class Feature125OrderChangeVerifier {
         var results = index.matching(EvidenceSet.RESULTS, "admission_id", aid);
         equal(text(c, "db_generation_id"), text(a, "db_generation_id"), Reason.EXECUTION_SEQUENCE);
         digest(
-                text(c, "baseline").getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                text(c, "baseline").getBytes(StandardCharsets.UTF_8),
                 bytes(c, "baseline_digest"),
                 Reason.EXECUTION_SEQUENCE);
         equal(

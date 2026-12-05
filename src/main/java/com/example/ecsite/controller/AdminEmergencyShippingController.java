@@ -1,6 +1,10 @@
 package com.example.ecsite.controller;
 
-import java.time.LocalDate;
+import com.example.ecsite.service.emergency.AdminEmergencyShippingQueries;
+import com.example.ecsite.service.emergency.AdminEmergencyShippingQueries.FileOutput;
+import com.example.ecsite.service.emergency.AdminEmergencyShippingQueries.Shipment;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -11,11 +15,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import com.example.ecsite.service.emergency.AdminEmergencyShippingQueries;
-import com.example.ecsite.service.emergency.AdminEmergencyShippingQueries.FileOutput;
-import com.example.ecsite.service.emergency.AdminEmergencyShippingQueries.Shipment;
-
-import jakarta.servlet.http.HttpServletRequest;
+import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Feature136-C3: emergency shipping list/audit screen, with the current permission holders and the permission
@@ -47,7 +48,7 @@ public class AdminEmergencyShippingController {
         FileOutput selectedFile = file == null ? FileOutput.ALL : file;
         if (from != null && to != null && from.isAfter(to)) {
             model.addAttribute("errorMessage", "期間の開始日が終了日より後になっています。");
-            model.addAttribute("result", new AdminEmergencyShippingQueries.Result(java.util.List.of(), 0, 0, false));
+            model.addAttribute("result", new AdminEmergencyShippingQueries.Result(List.of(), 0, 0, false));
         } else {
             model.addAttribute("result", queries.list(from, to, selectedShipment, selectedFile, page));
         }

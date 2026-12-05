@@ -1,30 +1,35 @@
 package com.example.ecsite.service.payment;
 
-import com.example.ecsite.payment.PaymentContentEvidence;
+import com.example.ecsite.entity.*;
+import com.example.ecsite.exception.InvalidOrderStatusException;
 import com.example.ecsite.payment.OrderPaymentEvidenceGuard;
+import com.example.ecsite.payment.PaymentContentEvidence;
+import com.example.ecsite.repository.PaymentRepository;
+import com.example.ecsite.repository.PaymentTransactionRepository;
+import com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard;
+import com.example.ecsite.service.orderchange.OrderChangeStore;
 
-
-import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import com.example.ecsite.entity.*;
-import com.example.ecsite.exception.InvalidOrderStatusException;
-import com.example.ecsite.repository.PaymentRepository;
-import com.example.ecsite.repository.PaymentTransactionRepository;
+
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /** Called only after the caller locks Order. Payments are first read under write locks. */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 public class OrderPaymentGuard {
-    private final com.example.ecsite.service.orderchange.OrderChangeStore changes;
-    private final com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard admissions;
+    private final OrderChangeStore changes;
+    private final OrderEditAdmissionGuard admissions;
     private final PaymentRepository payments;
     private final PaymentTransactionRepository transactions;
 
     public OrderPaymentGuard(PaymentRepository payments, PaymentTransactionRepository transactions,
-            com.example.ecsite.service.orderchange.OrderChangeStore changes,
-            com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard admissions) {
+            OrderChangeStore changes,
+            OrderEditAdmissionGuard admissions) {
         this.admissions = admissions;
         this.changes = changes;
         this.payments = payments;
@@ -33,7 +38,7 @@ public class OrderPaymentGuard {
 
     private OrderPaymentEvidenceGuard contentEvidence;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     void setContentEvidence(OrderPaymentEvidenceGuard contentEvidence) {
         this.contentEvidence = contentEvidence;
     }
@@ -91,11 +96,11 @@ public class OrderPaymentGuard {
         return authorized != null;
     }
 
-    public java.util.Set<java.util.UUID> completedOrderChanges(Order order) {
+    public Set<UUID> completedOrderChanges(Order order) {
         return changes.completedOperationIds(order.getId());
     }
 
-    public java.util.Set<java.util.UUID> abortedOrderChanges(Order order) {
+    public Set<UUID> abortedOrderChanges(Order order) {
         return changes.abortedOperationIds(order.getId());
     }
 

@@ -2,13 +2,20 @@ package com.example.ecsite.service.order.evidence;
 
 import static com.example.ecsite.service.order.evidence.OrderEditCandidate.*;
 
+import com.example.ecsite.exception.InvalidOrderStatusException;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.*;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.*;
 
 import javax.sql.DataSource;
@@ -94,15 +101,15 @@ public final class OrderEditAdmissionService {
             byte[] epochDigest,
             byte[] headDigest,
             String flow,
-            java.time.Instant deadline) {}
+            Instant deadline) {}
 
     private record Proof(
             UUID generation,
             String originalXid,
             String verificationXid,
             String decision,
-            java.time.Instant commit,
-            java.time.Instant deadline,
+            Instant commit,
+            Instant deadline,
             byte[] requestDigest,
             byte[] candidateDigest,
             String before,
@@ -206,7 +213,7 @@ public final class OrderEditAdmissionService {
                                 try {
                                     gate.requireClear(normalized.orderId());
                                 } catch (
-                                        com.example.ecsite.exception.InvalidOrderStatusException
+                                        InvalidOrderStatusException
                                                 conflict) {
                                     throw new Denied(
                                             Outcome.CONFLICT, "OTHER_UNRESOLVED_ADMISSION");
@@ -218,7 +225,7 @@ public final class OrderEditAdmissionService {
                                 var now =
                                         jdbc.queryForObject(
                                                 "select timezone('Asia/Tokyo',clock_timestamp())",
-                                                java.time.LocalDateTime.class);
+                                                LocalDateTime.class);
                                 var context =
                                         OrderEditCandidateSources.context(
                                                 read, command.customerId(), now);
@@ -508,7 +515,7 @@ public final class OrderEditAdmissionService {
                                             r.getString("epoch_flow"),
                                             r.getObject(
                                                             "deadline_at",
-                                                            java.time.OffsetDateTime.class)
+                                                            OffsetDateTime.class)
                                                     .toInstant());
                             Proof proof =
                                     r.getObject("proof_id") == null
@@ -520,11 +527,11 @@ public final class OrderEditAdmissionService {
                                                     r.getString("proof_decision"),
                                                     r.getObject(
                                                                     "proof_commit",
-                                                                    java.time.OffsetDateTime.class)
+                                                                    OffsetDateTime.class)
                                                             .toInstant(),
                                                     r.getObject(
                                                                     "proof_deadline",
-                                                                    java.time.OffsetDateTime.class)
+                                                                    OffsetDateTime.class)
                                                             .toInstant(),
                                                     r.getBytes("proof_request_digest"),
                                                     r.getBytes("proof_candidate_digest"),
@@ -668,7 +675,7 @@ public final class OrderEditAdmissionService {
             throw new IllegalArgumentException("Invalid commit binding");
         // Check identities against the independently validated V71 proof, never today's Payment.
         var p = row.proof();
-        var expected = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode();
+        var expected = JsonMapper.builder().build().createObjectNode();
         expected.put("domain", OrderAdmissionFinancialSnapshotCodec.BINDING_DOMAIN);
         expected.put("version", 1);
         expected.put("admissionId", row.id().toString());
@@ -690,7 +697,7 @@ public final class OrderEditAdmissionService {
             throw new IllegalArgumentException("Commit binding identity mismatch");
     }
 
-    private static long micros(java.time.Instant value) {
+    private static long micros(Instant value) {
         return Math.addExact(
                 Math.multiplyExact(value.getEpochSecond(), 1_000_000L), value.getNano() / 1000);
     }

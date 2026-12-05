@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -40,7 +41,7 @@ public class OrderChangePaymentPrivacyFilter extends OncePerRequestFilter {
                         .encodeToString(
                                 UUID.randomUUID()
                                         .toString()
-                                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                                        .getBytes(StandardCharsets.US_ASCII));
         request.setAttribute("paymentScriptNonce", nonce);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");

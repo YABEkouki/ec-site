@@ -13,13 +13,14 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "payment_transactions")
 public class PaymentTransaction {
 
     @Column(name = "order_change_operation_id", updatable = false)
-    private java.util.UUID orderChangeOperationId;
+    private UUID orderChangeOperationId;
 
     @Column(name = "order_change_order_id", updatable = false)
     private Long orderChangeOrderId;
@@ -36,7 +37,7 @@ public class PaymentTransaction {
             String key,
             LocalDateTime createdAt,
             PaymentTransactionPurpose purpose,
-            java.util.UUID operationId) {
+            UUID operationId) {
         if (operationId == null
                 || payment == null
                 || payment.getOrder() == null
@@ -60,7 +61,7 @@ public class PaymentTransaction {
                                         == PaymentTransactionPurpose.ORDER_CHANGE_NEW_AUTH_ABORT));
     }
 
-    public java.util.UUID getOrderChangeOperationId() {
+    public UUID getOrderChangeOperationId() {
         return orderChangeOperationId;
     }
 

@@ -1,6 +1,7 @@
 package com.example.ecsite.service.order.history;
 
 import java.util.List;
+import java.util.Objects;
 
 /** Internal verification outcome. Not a customer response or a financial authorization. */
 public record OrderChangeHistoryVerificationResult(OrderChangeEvidenceBundle.Status acquisitionStatus,
@@ -23,5 +24,5 @@ public record OrderChangeHistoryVerificationResult(OrderChangeEvidenceBundle.Sta
         }
     }
     public OrderChangeHistoryVerificationResult {histories=List.copyOf(histories);issues=List.copyOf(issues);}
-    public List<VerifiedOrderChange> verifiedChanges(){return histories.stream().map(HistoryDecision::change).filter(java.util.Objects::nonNull).toList();}
+    public List<VerifiedOrderChange> verifiedChanges(){return histories.stream().map(HistoryDecision::change).filter(Objects::nonNull).toList();}
 }

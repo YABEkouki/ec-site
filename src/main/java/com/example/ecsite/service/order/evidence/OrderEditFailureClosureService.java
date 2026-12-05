@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.*;
 
+import java.sql.Timestamp;
 import java.util.*;
 
 import javax.sql.DataSource;
@@ -96,8 +97,8 @@ public final class OrderEditFailureClosureService {
                                 UUID.randomUUID(),
                                 id,
                                 observation.document(),
-                                java.sql.Timestamp.from(observation.window().startedAt()),
-                                java.sql.Timestamp.from(observation.window().finishedAt()),
+                                Timestamp.from(observation.window().startedAt()),
+                                Timestamp.from(observation.window().finishedAt()),
                                 c.historyDigest());
                         jdbc.queryForObject(
                                 "select f125_failure_advance(?,0,'FAILURE_OBSERVED')",

@@ -1,17 +1,20 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.entity.PaymentTransactionType;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import com.example.ecsite.entity.PaymentTransactionType;
+
+import java.util.Set;
 
 @Service
 @Transactional(propagation = Propagation.NEVER)
 public class PayJpWebhookAuthorizationSyncService {
     private static final Logger log = LoggerFactory.getLogger(PayJpWebhookAuthorizationSyncService.class);
-    private static final java.util.Set<String> AUTHORIZATION_EVENTS = java.util.Set.of(
+    private static final Set<String> AUTHORIZATION_EVENTS = Set.of(
             "payment_flow.requires_action", "payment_flow.processing",
             "payment_flow.amount_capturable_updated", "payment_flow.payment_failed");
     private final PaymentOperationSnapshotService snapshots;

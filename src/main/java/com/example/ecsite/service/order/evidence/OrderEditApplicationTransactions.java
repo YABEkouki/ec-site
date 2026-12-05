@@ -11,8 +11,13 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.*;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 
 import javax.sql.DataSource;
@@ -129,7 +134,7 @@ public final class OrderEditApplicationTransactions {
                                     c.customerId(),
                                     jdbc.queryForObject(
                                             "select timezone('Asia/Tokyo',clock_timestamp())",
-                                            java.time.LocalDateTime.class));
+                                            LocalDateTime.class));
                     var recalculated =
                             new OrderEditCandidateCalculator()
                                     .calculateForAdmission(
@@ -403,10 +408,10 @@ public final class OrderEditApplicationTransactions {
                             hex(snapshots.fingerprint(after)),
                             observed,
                             hex(OrderEvidenceDigests.sha256(observed)),
-                            java.time.OffsetDateTime.ofInstant(
-                                    observation.startedAt(), java.time.ZoneOffset.UTC),
-                            java.time.OffsetDateTime.ofInstant(
-                                    observation.finishedAt(), java.time.ZoneOffset.UTC),
+                            OffsetDateTime.ofInstant(
+                                    observation.startedAt(), ZoneOffset.UTC),
+                            OffsetDateTime.ofInstant(
+                                    observation.finishedAt(), ZoneOffset.UTC),
                             hex(OrderEvidenceDigests.epoch(root)),
                             c.epochId(),
                             operation,
@@ -459,7 +464,7 @@ public final class OrderEditApplicationTransactions {
     }
 
     private OrderContentSnapshot currentContent(long order) {
-        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var json = JsonMapper.builder().build();
         var row =
                 json.readTree(
                         jdbc.queryForObject(

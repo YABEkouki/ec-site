@@ -1,9 +1,5 @@
 package com.example.ecsite.service.payment;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.payment.AuthorizationPreparation;
 import com.example.ecsite.payment.AuthorizationRecovery;
@@ -11,6 +7,16 @@ import com.example.ecsite.payment.AuthorizationRequest;
 import com.example.ecsite.payment.AuthorizationResult;
 import com.example.ecsite.payment.AuthorizationResultStatus;
 import com.example.ecsite.payment.PaymentGateway;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @Transactional(propagation = Propagation.NEVER)
@@ -22,11 +28,11 @@ public class PaymentAuthorizationService {
     private final PaymentGateway paymentGateway;
     private final PaymentPostGuardService postGuard;
     private final PaymentAuthorizationResultService paymentAuthorizationResultService;
-    private com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore closures;
+    private UnpaidOrderClosureStore closures;
 
     /** Feature142-A: Spring always injects it; hand-built unit fixtures predate it. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void setUnpaidOrderClosures(com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore closures) {
+    @Autowired
+    void setUnpaidOrderClosures(UnpaidOrderClosureStore closures) {
         this.closures = closures;
     }
 
@@ -83,9 +89,9 @@ public class PaymentAuthorizationService {
                 preparation.clientSecret());
     }
 
-    public java.util.Optional<PaymentOperationSnapshotService.CheckoutTarget> checkoutTarget(long orderId,long paymentId,long customerId) {
+    public Optional<PaymentOperationSnapshotService.CheckoutTarget> checkoutTarget(long orderId,long paymentId,long customerId) {
         try{return snapshots.checkoutTarget(orderId,paymentId,customerId);}
-        catch(org.springframework.dao.DataAccessException | IllegalStateException unavailable){return java.util.Optional.empty();}
+        catch(DataAccessException | IllegalStateException unavailable){return Optional.empty();}
     }
 
     public AuthorizationResult refreshAuthorization(Long orderId, Long paymentId) {
@@ -105,7 +111,7 @@ public class PaymentAuthorizationService {
     /** Exact saved target for the customer display. The caller has already checked ownership. */
     public PaymentAuthorizationRecovery recoverAuthorization(Order order, Long expectedPaymentId) {
         Long paymentId=paymentService.getRecoverableAuthorizationPaymentId(order);
-        if(!java.util.Objects.equals(paymentId,expectedPaymentId))
+        if(!Objects.equals(paymentId,expectedPaymentId))
             throw new PaymentSafetyStopException(PaymentSafetyStopException.Reason.RESULT_PERSISTENCE_UNKNOWN,order.getId());
         return recoverExisting(order,paymentId);
     }

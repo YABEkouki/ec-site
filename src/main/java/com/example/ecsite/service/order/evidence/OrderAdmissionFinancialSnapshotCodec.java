@@ -9,6 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.*;
 import java.security.*;
 import java.time.LocalDateTime;
@@ -233,7 +234,7 @@ public final class OrderAdmissionFinancialSnapshotCodec {
                     StandardCharsets.UTF_8
                             .newEncoder()
                             .onMalformedInput(CodingErrorAction.REPORT)
-                            .encode(java.nio.CharBuffer.wrap(s));
+                            .encode(CharBuffer.wrap(s));
             byte[] r = new byte[b.remaining()];
             b.get(r);
             return r;

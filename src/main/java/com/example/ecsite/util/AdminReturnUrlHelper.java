@@ -1,5 +1,8 @@
 package com.example.ecsite.util;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+
 public final class AdminReturnUrlHelper {
 
     private static final String ADMIN_PRODUCTS_PATH = "/admin/products";
@@ -56,7 +59,7 @@ public final class AdminReturnUrlHelper {
         String fallback = "/admin/payment-audit-notifications";
         if (returnUrl == null || returnUrl.isBlank()) return fallback;
         try {
-            java.net.URI uri = new java.net.URI(returnUrl);
+            URI uri = new URI(returnUrl);
             String decoded = uri.getQuery();
             if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getRawFragment() != null
                     || !fallback.equals(uri.getRawPath())
@@ -65,7 +68,7 @@ public final class AdminReturnUrlHelper {
                 return fallback;
             }
             return returnUrl;
-        } catch (java.net.URISyntaxException e) {
+        } catch (URISyntaxException e) {
             return fallback;
         }
     }

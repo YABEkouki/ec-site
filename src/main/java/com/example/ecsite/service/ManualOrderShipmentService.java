@@ -6,7 +6,10 @@ import com.example.ecsite.exception.InvalidOrderStatusException;
 import com.example.ecsite.exception.OrderNotFoundException;
 import com.example.ecsite.repository.OrderRepository;
 import com.example.ecsite.service.payment.OrderPaymentGuard;
+import com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard;
 import com.example.ecsite.service.warehouse.WarehouseShipmentActor;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,11 +27,11 @@ public class ManualOrderShipmentService {
     private final OrderShipmentGuard shipmentGuard;
     private final OrderPaymentGuard paymentGuard;
     private final OrderStatusHistoryService histories;
-    private com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard exportGuard;
+    private WarehouseExportShipmentGuard exportGuard;
 
     /** Spring always injects it; hand-built unit fixtures predate Feature131 and V87 still guards the database. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void setExportGuard(com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard exportGuard) {
+    @Autowired
+    void setExportGuard(WarehouseExportShipmentGuard exportGuard) {
         this.exportGuard = exportGuard;
     }
 

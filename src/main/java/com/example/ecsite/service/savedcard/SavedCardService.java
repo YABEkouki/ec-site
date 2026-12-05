@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -23,6 +24,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -95,7 +97,7 @@ public class SavedCardService {
     private final SavedCardGateway gateway;
     private final SavedCardOperationStore store;
     private final Duration pendingAge;
-    private java.time.Clock clock = java.time.Clock.system(TOKYO);
+    private Clock clock = Clock.system(TOKYO);
 
     public SavedCardService(
             PayJpCustomerProperties customers,
@@ -113,7 +115,7 @@ public class SavedCardService {
     }
 
     /** Test seam for the expiry display. */
-    void setClock(java.time.Clock clock) {
+    void setClock(Clock clock) {
         this.clock = Objects.requireNonNull(clock);
     }
 
@@ -428,7 +430,7 @@ public class SavedCardService {
     }
 
     private <T> T send(
-            Operation op, Supplier<T> call, java.util.function.Function<T, String> setupFlowId) {
+            Operation op, Supplier<T> call, Function<T, String> setupFlowId) {
         T result;
         try {
             result = call.get();

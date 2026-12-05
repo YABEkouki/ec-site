@@ -5,10 +5,12 @@ import com.example.ecsite.form.AdminPaymentAuditNotificationManualResendForm;
 import com.example.ecsite.security.AdminUserDetails;
 import com.example.ecsite.service.*;
 import com.example.ecsite.util.AdminReturnUrlHelper;
+import com.example.ecsite.web.AdminPaymentAuditNotificationManualResendDisplay;
 
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -23,12 +25,12 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class AdminPaymentAuditNotificationManualResendController {
     private final AdminPaymentAuditNotificationManualResendViewService views;
     private final AdminPaymentAuditNotificationManualResendService acceptance;
-    private final com.example.ecsite.web.AdminPaymentAuditNotificationManualResendDisplay display;
+    private final AdminPaymentAuditNotificationManualResendDisplay display;
 
     public AdminPaymentAuditNotificationManualResendController(
             AdminPaymentAuditNotificationManualResendViewService views,
             AdminPaymentAuditNotificationManualResendService acceptance,
-            com.example.ecsite.web.AdminPaymentAuditNotificationManualResendDisplay display) {
+            AdminPaymentAuditNotificationManualResendDisplay display) {
         this.views = views;
         this.acceptance = acceptance;
         this.display = display;
@@ -128,7 +130,7 @@ public class AdminPaymentAuditNotificationManualResendController {
     private static void check(long id, AdminUserDetails admin) {
         if (id <= 0) throw new IllegalArgumentException("Invalid notification ID");
         if (admin == null)
-            throw new org.springframework.security.access.AccessDeniedException(
+            throw new AccessDeniedException(
                     "Administrator identity required");
     }
 

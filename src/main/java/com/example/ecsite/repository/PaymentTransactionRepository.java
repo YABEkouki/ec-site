@@ -1,8 +1,8 @@
 package com.example.ecsite.repository;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
+import com.example.ecsite.entity.PaymentTransaction;
+import com.example.ecsite.entity.PaymentTransactionStatus;
+import com.example.ecsite.entity.PaymentTransactionType;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,9 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.ecsite.entity.PaymentTransaction;
-import com.example.ecsite.entity.PaymentTransactionStatus;
-import com.example.ecsite.entity.PaymentTransactionType;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
 
 public interface PaymentTransactionRepository
         extends JpaRepository<PaymentTransaction, Long> {
@@ -32,7 +33,7 @@ public interface PaymentTransactionRepository
             Pageable pageable);
 
     // Exact String.isBlank semantics, including controls and Unicode whitespace.
-    String PROVIDER_ID_BLANK_CHARACTERS = java.util.stream.IntStream.rangeClosed(0, Character.MAX_CODE_POINT)
+    String PROVIDER_ID_BLANK_CHARACTERS = IntStream.rangeClosed(0, Character.MAX_CODE_POINT)
             .filter(Character::isWhitespace)
             .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
 

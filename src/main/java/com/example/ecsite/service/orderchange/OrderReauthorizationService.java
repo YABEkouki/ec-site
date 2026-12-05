@@ -3,8 +3,10 @@ package com.example.ecsite.service.orderchange;
 import com.example.ecsite.entity.*;
 import com.example.ecsite.payment.*;
 import com.example.ecsite.payment.orderchange.*;
+import com.example.ecsite.service.order.evidence.OrderEditApplicationPlan;
 import com.example.ecsite.service.payment.*;
 
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.*;
@@ -40,7 +42,7 @@ public class OrderReauthorizationService {
     public OrderReauthorizationTransactions.View advanceForOrderEdit(
             long orderId,
             UUID operationId,
-            com.example.ecsite.service.order.evidence.OrderEditApplicationPlan.Ownership owner) {
+            OrderEditApplicationPlan.Ownership owner) {
         Objects.requireNonNull(owner);
         var view = results.prepareForOrderEdit(orderId, operationId, owner);
         if (stopped(view) || view.abortRequested()) return view;
@@ -57,7 +59,7 @@ public class OrderReauthorizationService {
             } catch (PaymentGatewayException failure) {
                 return results.failed(orderId, operationId, true, failure.category());
             } catch (IllegalStateException
-                    | org.springframework.dao.InvalidDataAccessApiUsageException failure) {
+                    | InvalidDataAccessApiUsageException failure) {
                 return results.dispatchBlocked(orderId, operationId, true);
             }
             if (stopped(view) || view.abortRequested()) return view;
@@ -95,7 +97,7 @@ public class OrderReauthorizationService {
                 // Even a lost Cancel response may have succeeded. No automatic POST retry.
                 results.cancelFailed(orderId, operationId, abort, unknown.category());
             } catch (IllegalStateException
-                    | org.springframework.dao.InvalidDataAccessApiUsageException blocked) {
+                    | InvalidDataAccessApiUsageException blocked) {
                 // A closed POST window still permits a safe GET to discover completed cancellation.
                 view = results.dispatchBlocked(orderId, operationId, false);
             }

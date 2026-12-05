@@ -1,6 +1,7 @@
 package com.example.ecsite.repository;
 
 import com.example.ecsite.entity.PaymentAuditNotification;
+import com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus;
 import com.example.ecsite.entity.PaymentAuditNotificationStatus;
 import com.example.ecsite.entity.PaymentAuditNotificationWarningType;
 import com.example.ecsite.repository.projection.AdminPaymentAuditNotificationProjection;
@@ -114,7 +115,7 @@ public interface PaymentAuditNotificationRepository
             PaymentAuditNotificationWarningType warningType,
             Instant from,
             Instant toExclusive,
-            com.example.ecsite.entity.PaymentAuditNotificationHandlingStatus handlingStatus,
+            PaymentAuditNotificationHandlingStatus handlingStatus,
             boolean actionableOnly,
             boolean requiresRecheck,
             Pageable pageable);

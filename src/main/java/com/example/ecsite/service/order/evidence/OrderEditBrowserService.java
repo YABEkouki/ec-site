@@ -1,11 +1,15 @@
 package com.example.ecsite.service.order.evidence;
 
+import com.example.ecsite.config.OrderChangeClosureProperties;
 import com.example.ecsite.entity.Product;
 import com.example.ecsite.exception.*;
 import com.example.ecsite.security.CustomUserDetails;
+import com.example.ecsite.service.orderchange.OrderChangeCard;
 
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -13,6 +17,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.*;
 
 /** Customer boundary. No ambient business Tx; only owner-bound explicit commands may execute. */
@@ -100,7 +108,7 @@ public class OrderEditBrowserService {
         this(previews, enrollment, jdbc, admissions, executions, cards, null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public OrderEditBrowserService(
             OrderEditPreviewService previews,
             ObjectProvider<LegacyOrderEvidenceEnrollment> enrollment,
@@ -179,7 +187,7 @@ public class OrderEditBrowserService {
         try {
             return Boolean.TRUE.equals(
                     jdbc.queryForObject("select f125_runtime_available()", Boolean.class));
-        } catch (org.springframework.dao.DataAccessException unavailable) {
+        } catch (DataAccessException unavailable) {
             return false;
         }
     }
@@ -208,7 +216,7 @@ public class OrderEditBrowserService {
         return result;
     }
 
-    public Optional<com.example.ecsite.service.orderchange.OrderChangeCard> startCard(
+    public Optional<OrderChangeCard> startCard(
             long order, UUID id) {
         outside();
         var row = receipt(order, id);
@@ -336,10 +344,10 @@ public class OrderEditBrowserService {
     public static final String AUTHORIZATION_UNFINISHED = "カード認証が完了しませんでした", SHOP_REVIEW = "当店で確認中";
 
     private static final String UNSETTLED_AUTHORIZATION = "UNSETTLED_AUTH_AFTER_GRACE";
-    private com.example.ecsite.config.OrderChangeClosureProperties closure;
+    private OrderChangeClosureProperties closure;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setClosure(com.example.ecsite.config.OrderChangeClosureProperties closure) {
+    @Autowired(required = false)
+    public void setClosure(OrderChangeClosureProperties closure) {
         this.closure = closure;
     }
 
@@ -377,16 +385,16 @@ public class OrderEditBrowserService {
      * wait and one scheduler interval. Null when the automatic closure is off or the time has
      * passed, so the page says the shop closes it.
      */
-    public java.time.LocalDateTime automaticClosureBy(long order, UUID id) {
+    public LocalDateTime automaticClosureBy(long order, UUID id) {
         if (closure == null || !closure.enabled()) return null;
         var row = receipt(order, id);
         if (row.get("closed_at") != null
                 || !Boolean.TRUE.equals(row.get("under_review"))
                 || !UNSETTLED_AUTHORIZATION.equals(row.get("review_reason"))
-                || !(row.get("automatic_until") instanceof java.sql.Timestamp until)) return null;
+                || !(row.get("automatic_until") instanceof Timestamp until)) return null;
         var by = until.toInstant().plus(closure.after()).plus(closure.fixedDelay());
-        if (!by.isAfter(java.time.Instant.now())) return null;
-        return java.time.LocalDateTime.ofInstant(by, java.time.ZoneId.of("Asia/Tokyo"));
+        if (!by.isAfter(Instant.now())) return null;
+        return LocalDateTime.ofInstant(by, ZoneId.of("Asia/Tokyo"));
     }
 
     public BrowserResult result(long order, UUID id) {

@@ -5,8 +5,10 @@ import static com.example.ecsite.service.payment.PaymentSafetyClassification.*;
 import static com.example.ecsite.service.payment.PaymentSafetySnapshot.*;
 import static com.example.ecsite.service.payment.PaymentSafetySnapshot.TimeField.*;
 
+import com.example.ecsite.entity.Order;
 import com.example.ecsite.entity.PaymentTransactionPurpose;
 
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -743,7 +745,7 @@ public final class PaymentSafetyClassifier {
                 return TimeComparisonReason.LOCAL_TIME_NOT_UNIQUE;
             }
             return TimeComparisonReason.SAME_WALL_CLOCK_AND_ZONE;
-        } catch (java.time.DateTimeException invalidZone) {
+        } catch (DateTimeException invalidZone) {
             return TimeComparisonReason.INVALID_CLOCK_METADATA;
         }
     }
@@ -867,12 +869,12 @@ public final class PaymentSafetyClassifier {
                 && nonblank(o.shippedByUsername())
                 && o.shippedByUsername().length() <= 100) return "ADMIN";
         var p = o.shippingPreparation();
-        if (com.example.ecsite.entity.Order.isWarehouseShipmentImportActor(
+        if (Order.isWarehouseShipmentImportActor(
                         o.shippedByAccountId(), o.shippedByUsername())
                 && p != null
                 && p.startedAt() != null
                 && ((p.actorId() == null
-                                && com.example.ecsite.entity.Order.WAREHOUSE_EXPORT_PREPARER.equals(
+                                && Order.WAREHOUSE_EXPORT_PREPARER.equals(
                                         p.actorUsername()))
                         || (positive(p.actorId())
                                 && nonblank(p.actorUsername())

@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 
+import java.sql.Timestamp;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -229,7 +230,7 @@ public class PaymentAuditNotificationManualResendDeliveryTransaction {
 
     private Instant now() {
         return Objects.requireNonNull(
-                        jdbc.queryForObject("select clock_timestamp()", java.sql.Timestamp.class))
+                        jdbc.queryForObject("select clock_timestamp()", Timestamp.class))
                 .toInstant();
     }
 

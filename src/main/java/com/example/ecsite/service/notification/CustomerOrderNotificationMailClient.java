@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailPreparationException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -122,10 +123,10 @@ public class CustomerOrderNotificationMailClient {
     static boolean neverConnected(Throwable failure) {
         for (Throwable t = failure; t != null; t = t.getCause()) {
             if (t instanceof ConnectException || t instanceof UnknownHostException) return true;
-            if (t instanceof jakarta.mail.MessagingException m
+            if (t instanceof MessagingException m
                     && m.getNextException() != null
                     && neverConnected(m.getNextException())) return true;
-            if (t instanceof org.springframework.mail.MailSendException s)
+            if (t instanceof MailSendException s)
                 for (Exception inner : s.getFailedMessages().values())
                     if (neverConnected(inner)) return true;
             if (t.getCause() == t) break;

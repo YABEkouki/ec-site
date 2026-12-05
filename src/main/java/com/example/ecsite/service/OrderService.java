@@ -1,27 +1,5 @@
 package com.example.ecsite.service;
 
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import com.example.ecsite.cart.Cart;
 import com.example.ecsite.cart.CartItem;
 import com.example.ecsite.dto.ActionRequiredAgingSummary;
@@ -50,11 +28,35 @@ import com.example.ecsite.form.OrderShippingAddressForm;
 import com.example.ecsite.repository.OrderRepository;
 import com.example.ecsite.repository.projection.ActionRequiredAgingSummaryProjection;
 import com.example.ecsite.repository.projection.AdminActionRequiredOrderSearchProjection;
+import com.example.ecsite.service.payment.AdminAuthorizationExpiryQueries;
 import com.example.ecsite.service.payment.OrderPaymentGuard;
 import com.example.ecsite.service.pricing.OrderAmount;
 import com.example.ecsite.service.pricing.OrderAmountCalculator;
 import com.example.ecsite.service.pricing.OrderChargeAmount;
 import com.example.ecsite.service.pricing.OrderPricingContext;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class OrderService {
@@ -167,8 +169,8 @@ public class OrderService {
                 checkoutForm.getShippingAddressLine().trim(),
                 checkoutForm.getShippingPhone().trim());
 
-        for (com.example.ecsite.cart.CartItem cartItem : cart.getItems().stream()
-                .sorted(Comparator.comparing(com.example.ecsite.cart.CartItem::getProductId)).toList()) {
+        for (CartItem cartItem : cart.getItems().stream()
+                .sorted(Comparator.comparing(CartItem::getProductId)).toList()) {
 
             Product product;
 
@@ -295,7 +297,7 @@ public class OrderService {
 
         List<String> messages = new ArrayList<>();
 
-        for (com.example.ecsite.cart.CartItem cartItem : cart.getItems()) {
+        for (CartItem cartItem : cart.getItems()) {
 
             Product product;
 
@@ -439,7 +441,7 @@ public class OrderService {
     }
 
     /** Feature146: cancels a prepared order whose shipping stop the caller records in this transaction. */
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY)
     public void cancelOrderForShippingStop(
             Order order,
             Long accountId,
@@ -496,7 +498,7 @@ public class OrderService {
 
         boolean handlingStatusChanged = fromStatus != handlingStatus;
 
-        boolean assignedAdminChanged = !java.util.Objects.equals(
+        boolean assignedAdminChanged = !Objects.equals(
                 currentAssignedAdminId,
                 assignedAdminAccountId);
 
@@ -828,11 +830,11 @@ public class OrderService {
                 .atStartOfDay();
     }
 
-    private com.example.ecsite.service.payment.AdminAuthorizationExpiryQueries authorizationExpiries;
+    private AdminAuthorizationExpiryQueries authorizationExpiries;
 
     /** Feature135-A2. Spring always injects it; hand-built unit fixtures predate it and ignore the expiry filter. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void setAuthorizationExpiries(com.example.ecsite.service.payment.AdminAuthorizationExpiryQueries authorizationExpiries) {
+    @Autowired
+    void setAuthorizationExpiries(AdminAuthorizationExpiryQueries authorizationExpiries) {
         this.authorizationExpiries = authorizationExpiries;
     }
 
@@ -1092,22 +1094,22 @@ public class OrderService {
         String newShippingAddressLine = form.getShippingAddressLine().trim();
         String newShippingPhone = form.getShippingPhone().trim();
 
-        boolean changed = !java.util.Objects.equals(
+        boolean changed = !Objects.equals(
                 order.getShippingName(),
                 newShippingName)
-                || !java.util.Objects.equals(
+                || !Objects.equals(
                         order.getShippingPostalCode(),
                         newShippingPostalCode)
-                || !java.util.Objects.equals(
+                || !Objects.equals(
                         order.getShippingPrefecture(),
                         newShippingPrefecture)
-                || !java.util.Objects.equals(
+                || !Objects.equals(
                         order.getShippingCity(),
                         newShippingCity)
-                || !java.util.Objects.equals(
+                || !Objects.equals(
                         order.getShippingAddressLine(),
                         newShippingAddressLine)
-                || !java.util.Objects.equals(
+                || !Objects.equals(
                         order.getShippingPhone(),
                         newShippingPhone);
 

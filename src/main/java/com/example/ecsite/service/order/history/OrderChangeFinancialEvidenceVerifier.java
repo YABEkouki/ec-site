@@ -7,6 +7,7 @@ import static com.example.ecsite.service.order.history.OrderChangeHistoryVerific
 import com.example.ecsite.entity.PaymentTransactionPurpose;
 import com.example.ecsite.payment.capture.CaptureConnectionIdentity;
 import com.example.ecsite.payment.orderchange.OrderChangeHttpRequest;
+import com.example.ecsite.service.order.evidence.OrderCheckpointReceiptCodec;
 
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.StreamReadFeature;
@@ -43,8 +44,7 @@ final class OrderChangeFinancialEvidenceVerifier {
         if ("LEGACY_CURRENT_CHECKPOINT".equals(text(base, "origin_kind")))
             original =
                     parse(
-                            new com.example.ecsite.service.order.evidence
-                                            .OrderCheckpointReceiptCodec()
+                            new OrderCheckpointReceiptCodec()
                                     .decode(bytes(base, "observation_payload"))
                                     .externalObservation()
                                     .getBytes(StandardCharsets.UTF_8));

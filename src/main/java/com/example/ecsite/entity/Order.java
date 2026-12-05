@@ -1,10 +1,5 @@
 package com.example.ecsite.entity;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
 import com.example.ecsite.exception.InvalidOrderStatusException;
 import com.example.ecsite.service.pricing.OrderAmount;
 
@@ -21,6 +16,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 @Entity
 @Table(name = "orders")
@@ -459,12 +461,12 @@ public class Order {
     private Long activePaymentId;
 
     @Column(name = "current_evidence_epoch_id", insertable = false, updatable = false)
-    private java.util.UUID currentEvidenceEpochId;
+    private UUID currentEvidenceEpochId;
 
     @Column(name = "evidence_head_history_id", insertable = false, updatable = false)
     private Long evidenceHeadHistoryId;
 
-    public java.util.UUID getCurrentEvidenceEpochId() { return currentEvidenceEpochId; }
+    public UUID getCurrentEvidenceEpochId() { return currentEvidenceEpochId; }
     public Long getEvidenceHeadHistoryId() { return evidenceHeadHistoryId; }
 
     public Long getActivePaymentId() { return activePaymentId; }
@@ -472,8 +474,8 @@ public class Order {
     /** Only the order-change commit path calls this after old Cancel proof under Order/Payment locks. */
     public void switchActivePaymentAfterOrderChange(Long oldPaymentId,Payment next){
         requireContentMutable();
-        if(status!=OrderStatus.ORDERED||shipmentCapturePaymentId!=null||!java.util.Objects.equals(activePaymentId,oldPaymentId)
-            ||next==null||next.getOrder()==null||!java.util.Objects.equals(next.getOrder().getId(),id)
+        if(status!=OrderStatus.ORDERED||shipmentCapturePaymentId!=null||!Objects.equals(activePaymentId,oldPaymentId)
+            ||next==null||next.getOrder()==null||!Objects.equals(next.getOrder().getId(),id)
             ||next.getId()==null||next.getId().equals(oldPaymentId)||next.getStatus()!=PaymentStatus.AUTHORIZED)
             throw new IllegalStateException("Invalid order change payment switch");
         activePaymentId=next.getId();
@@ -482,7 +484,7 @@ public class Order {
     /** Reference assignment only; caller must hold the Order lock and validate eligibility. */
     public void bindActivePayment(Payment payment) {
         if (payment == null || payment.getId() == null || payment.getOrder() == null
-                || !java.util.Objects.equals(id, payment.getOrder().getId()))
+                || !Objects.equals(id, payment.getOrder().getId()))
             throw new IllegalStateException("Payment does not belong to this order");
         if (status != OrderStatus.ORDERED || shipmentCapturePaymentId != null
                 || (activePaymentId != null && !activePaymentId.equals(payment.getId())))

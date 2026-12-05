@@ -1,13 +1,21 @@
 package com.example.ecsite.service.order.evidence;
 
+import com.example.ecsite.payment.capture.CaptureConnectionIdentity;
+
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Objects;
 
 /**
  * V1 local assessment + allowlisted GET receipt. Stored bytes never recreate a live transport
@@ -84,22 +92,22 @@ public final class OrderCheckpointReceiptCodec {
 
     /** Checks persisted observation binding, never asserts that it is fresh now. */
     void validateStored(
-            Receipt r, tools.jackson.databind.JsonNode epoch, OrderContentSnapshot start) {
+            Receipt r, JsonNode epoch, OrderContentSnapshot start) {
         try {
             var local = mapper.readTree(r.localAssessment());
             var orders = local.get("orders");
             if (orders == null || !orders.isArray() || orders.size() != 1) throw invalid();
             var order = orders.get(0);
             var factory = new OrderContentSnapshotFactory();
-            var items = new java.util.ArrayList<tools.jackson.databind.JsonNode>();
+            var items = new ArrayList<JsonNode>();
             local.get("items").forEach(items::add);
-            var charges = new java.util.ArrayList<tools.jackson.databind.JsonNode>();
+            var charges = new ArrayList<JsonNode>();
             local.get("charges").forEach(charges::add);
             var saved = factory.fromRows(order, items, charges);
             if (!new OrderContentSnapshotCodec()
                             .fingerprint(saved)
                             .equals(new OrderContentSnapshotCodec().fingerprint(start))
-                    || !java.util.Objects.equals(
+                    || !Objects.equals(
                             OrderContentSnapshotFactory.nullableLong(order, "active_payment_id"),
                             r.paymentId())
                     || OrderContentSnapshotFactory.uuid(order, "current_evidence_epoch_id") != null)
@@ -119,37 +127,37 @@ public final class OrderCheckpointReceiptCodec {
             var c =
                     mapper.treeToValue(
                             obs.get("connection"),
-                            com.example.ecsite.payment.capture.CaptureConnectionIdentity.class);
+                            CaptureConnectionIdentity.class);
             var live = obs.get("liveMode");
             if (live == null || !live.isBoolean() || live.booleanValue() != c.mode().equals("LIVE"))
                 throw invalid();
             var auths = local.get("transactions");
-            tools.jackson.databind.JsonNode authorization = null;
+            JsonNode authorization = null;
             for (var a : auths)
                 if (OrderContentSnapshotFactory.l(a, "id") == r.authorizationId()) {
                     if (authorization != null) throw invalid();
                     authorization = a;
                 }
             if (authorization == null
-                    || !java.util.Objects.equals(
+                    || !Objects.equals(
                             OrderContentSnapshotFactory.nullableText(
                                     obs, "authorizationOperationId"),
                             OrderContentSnapshotFactory.nullableText(
                                     authorization, "order_change_operation_id"))) throw invalid();
-            var a = java.time.Instant.parse(OrderContentSnapshotFactory.t(obs, "startedAt"));
-            var b = java.time.Instant.parse(OrderContentSnapshotFactory.t(obs, "finishedAt"));
+            var a = Instant.parse(OrderContentSnapshotFactory.t(obs, "startedAt"));
+            var b = Instant.parse(OrderContentSnapshotFactory.t(obs, "finishedAt"));
             String expiry = OrderContentSnapshotFactory.nullableText(obs, "expiredAt");
-            if (expiry != null && !java.time.Instant.parse(expiry).isAfter(b)) throw invalid();
+            if (expiry != null && !Instant.parse(expiry).isAfter(b)) throw invalid();
             if (b.isBefore(a)
-                    || java.time.Duration.between(a, b).compareTo(java.time.Duration.ofSeconds(5))
+                    || Duration.between(a, b).compareTo(Duration.ofSeconds(5))
                             > 0
                     || !a.equals(
-                            java.time.OffsetDateTime.parse(
+                            OffsetDateTime.parse(
                                             OrderContentSnapshotFactory.t(
                                                     epoch, "observation_started_at"))
                                     .toInstant())
                     || !b.equals(
-                            java.time.OffsetDateTime.parse(
+                            OffsetDateTime.parse(
                                             OrderContentSnapshotFactory.t(
                                                     epoch, "observation_finished_at"))
                                     .toInstant())) throw invalid();

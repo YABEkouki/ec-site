@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -243,7 +244,7 @@ public class PaymentAuditNotificationDeliveryTransaction {
     }
 
     private Instant databaseNow() {
-        return jdbc.queryForObject("select clock_timestamp()", java.sql.Timestamp.class)
+        return jdbc.queryForObject("select clock_timestamp()", Timestamp.class)
                 .toInstant();
     }
 

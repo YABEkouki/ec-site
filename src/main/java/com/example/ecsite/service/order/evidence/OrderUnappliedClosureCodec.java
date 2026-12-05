@@ -1,5 +1,6 @@
 package com.example.ecsite.service.order.evidence;
 
+import tools.jackson.core.JsonToken;
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.json.JsonFactory;
@@ -9,6 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.*;
 import java.security.*;
 import java.util.*;
@@ -81,7 +83,7 @@ public final class OrderUnappliedClosureCodec {
             throw new IllegalArgumentException();
         // Validate raw numeric tokens before JSON tree parsing discards their lexical form.
         try (var parser = json.createParser(audit)) {
-            tools.jackson.core.JsonToken token;
+            JsonToken token;
             while ((token = parser.nextToken()) != null)
                 if (token.isNumeric()) number(parser.getText());
         }
@@ -184,7 +186,7 @@ public final class OrderUnappliedClosureCodec {
                     StandardCharsets.UTF_8
                             .newEncoder()
                             .onMalformedInput(CodingErrorAction.REPORT)
-                            .encode(java.nio.CharBuffer.wrap(s));
+                            .encode(CharBuffer.wrap(s));
             var v = new byte[b.remaining()];
             b.get(v);
             return v;

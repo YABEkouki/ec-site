@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.*;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 
@@ -200,7 +202,7 @@ public class AdminPaymentAuditNotificationManualResendService {
 
     private Instant dbNow() {
         return Objects.requireNonNull(
-                        jdbc.queryForObject("select clock_timestamp()", java.sql.Timestamp.class))
+                        jdbc.queryForObject("select clock_timestamp()", Timestamp.class))
                 .toInstant();
     }
 
@@ -223,7 +225,7 @@ public class AdminPaymentAuditNotificationManualResendService {
                     .encodeToString(
                             MessageDigest.getInstance("SHA-256")
                                     .digest(value.toString().getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("Snapshot digest unavailable");
         }
     }

@@ -6,6 +6,8 @@ import static com.example.ecsite.service.order.history.OrderChangeHistoryVerific
 
 import com.example.ecsite.service.order.evidence.*;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import java.util.*;
 
 /** Resolves immutable historical content, never today's order or financial eligibility. */
@@ -276,7 +278,7 @@ final class OrderChangeSnapshotChainVerifier {
                                     && r.revision() == start.contentRevision()
                                     && r.contentFingerprint().equals(codec.fingerprint(start)),
                             Reason.SNAPSHOT_CHAIN);
-                    var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+                    var mapper = JsonMapper.builder().build();
                     var epochNode = mapper.createObjectNode();
                     epochNode.put("provider_flow_id", text(e, "provider_flow_id"));
                     epochNode.put("authorized_amount", integer(e, "authorized_amount"));
