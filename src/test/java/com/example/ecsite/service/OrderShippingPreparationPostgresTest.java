@@ -879,7 +879,7 @@ class OrderShippingPreparationPostgresTest {
             order.addCharge(new OrderCharge(OrderChargeType.SHIPPING, "shipping", 0, tax.getId(), tax.getCode(), tax.getName(), tax.getTaxRate(), 1));
             order.applyAmount(amount(tax.getId(), 3000));
             order.setShippingAddress("Original", "100-0001", "Tokyo", "Chiyoda", "1-1", "09012345678");
-            if (!card) order.markAsPaid();
+            if (!card) com.example.ecsite.support.TestOrders.markPaid(order);
             orders.saveAndFlush(order);
             Long paymentId = null;
             if (card) {

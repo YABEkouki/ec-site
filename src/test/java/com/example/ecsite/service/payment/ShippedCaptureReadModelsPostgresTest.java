@@ -189,7 +189,7 @@ class ShippedCaptureReadModelsPostgresTest {
         var view=views.read(orderService.findOrderWithItems(f.order()));
         assertThat(view.state()).isEqualTo(expected);
         assertThat(view.canRequery()).isEqualTo(expected==OrderPaymentViewFactory.State.CAPTURE_PENDING);
-        assertThat(view.canCapture()).isFalse();assertThat(view.canManualShip()).isFalse();
+        assertThat(view.canCapture()).isFalse();assertThat(view.canCancel()).isFalse();
         assertThat(state(f)).isEqualTo(before);
         assertThat(stock(f)).isEqualTo(10);assertThat(shipmentHistory(f)).hasSize(1);
         verifyNoInteractions(gateway);

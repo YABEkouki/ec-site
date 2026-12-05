@@ -52,7 +52,6 @@ import com.example.ecsite.service.OrderShippingAddressHistoryService;
 import com.example.ecsite.service.OrderStatusHistoryService;
 import com.example.ecsite.service.payment.AdminPaymentCancellationService;
 import com.example.ecsite.service.payment.PaymentCaptureService;
-import com.example.ecsite.service.payment.PaymentService;
 import com.example.ecsite.util.AdminReturnUrlHelper;
 
 import jakarta.validation.Valid;
@@ -70,7 +69,6 @@ public class AdminOrderController {
     private final OrderAssigneeHistoryService orderAssigneeHistoryService;
     private final OrderContentChangeHistoryService orderContentChangeHistoryService;
     private final AdminAccountService adminAccountService;
-    private final PaymentService paymentService;
     private final PaymentCaptureService paymentCaptureService;
     private final AdminPaymentCancellationService adminPaymentCancellationService;
 
@@ -88,7 +86,6 @@ public class AdminOrderController {
             OrderAssigneeHistoryService orderAssigneeHistoryService,
             OrderContentChangeHistoryService orderContentChangeHistoryService,
             AdminAccountService adminAccountService,
-            PaymentService paymentService,
             PaymentCaptureService paymentCaptureService,
             AdminPaymentCancellationService adminPaymentCancellationService,
             OrderShippingPreparationViewFactory shippingPreparationViewFactory,
@@ -108,7 +105,6 @@ public class AdminOrderController {
         this.orderAssigneeHistoryService = orderAssigneeHistoryService;
         this.orderContentChangeHistoryService = orderContentChangeHistoryService;
         this.adminAccountService = adminAccountService;
-        this.paymentService = paymentService;
         this.paymentCaptureService = paymentCaptureService;
         this.adminPaymentCancellationService = adminPaymentCancellationService;
     }
@@ -426,93 +422,6 @@ public class AdminOrderController {
                 safeReturnUrl);
 
         return "admin/orders/content-change-history";
-    }
-
-    @PostMapping("/{id}/pay")
-    public String markAsPaid(
-            @PathVariable Long id,
-            @Valid @ModelAttribute AdminOrderStatusChangeForm form,
-            BindingResult bindingResult,
-            @RequestParam(required = false) String returnUrl,
-            @AuthenticationPrincipal AdminUserDetails loginUser,
-            RedirectAttributes redirectAttributes) {
-
-        if (bindingResult.hasErrors()) {
-            redirectAttributes.addFlashAttribute(
-                    "errorMessage",
-                    "変更理由・備考は500文字以内で入力してください。");
-
-            return redirectToDetail(
-                    id,
-                    returnUrl);
-        }
-
-        try {
-            if (paymentService.hasAuthorizedCardPayment(id)) {
-                throw new InvalidOrderStatusException(
-                        "カード与信済みの注文は、発送準備後に発送・売上確定操作を実行してください。");
-            }
-
-            orderService.markAsPaid(
-                    id,
-                    loginUser.getId(),
-                    loginUser.getUsername(),
-                    form.getInternalNote());
-
-            redirectAttributes.addFlashAttribute(
-                    "successMessage",
-                    "注文を支払済みに変更しました。");
-
-        } catch (InvalidOrderStatusException e) {
-            redirectAttributes.addFlashAttribute(
-                    "errorMessage",
-                    e.getMessage());
-        }
-
-        return redirectToDetail(
-                id,
-                returnUrl);
-    }
-
-    @PostMapping("/{id}/ship")
-    public String markAsShipped(
-            @PathVariable Long id,
-            @Valid @ModelAttribute AdminOrderStatusChangeForm form,
-            BindingResult bindingResult,
-            @RequestParam(required = false) String returnUrl,
-            @AuthenticationPrincipal AdminUserDetails loginUser,
-            RedirectAttributes redirectAttributes) {
-
-        if (bindingResult.hasErrors()) {
-            redirectAttributes.addFlashAttribute(
-                    "errorMessage",
-                    "変更理由・備考は500文字以内で入力してください。");
-
-            return redirectToDetail(
-                    id,
-                    returnUrl);
-        }
-
-        try {
-            orderService.markAsShipped(
-                    id,
-                    loginUser.getId(),
-                    loginUser.getUsername(),
-                    form.getInternalNote());
-
-            redirectAttributes.addFlashAttribute(
-                    "successMessage",
-                    "注文を発送済みに変更しました。");
-
-        } catch (InvalidOrderStatusException e) {
-            redirectAttributes.addFlashAttribute(
-                    "errorMessage",
-                    e.getMessage());
-        }
-
-        return redirectToDetail(
-                id,
-                returnUrl);
     }
 
     @PostMapping("/{id}/capture-and-ship")

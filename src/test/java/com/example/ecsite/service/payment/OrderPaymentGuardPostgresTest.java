@@ -78,22 +78,13 @@ class OrderPaymentGuardPostgresTest {
         release.countDown(); workers.shutdownNow(); assertThat(workers.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
     }
     @ParameterizedTest @EnumSource(value = PaymentTransactionType.class, names = {"AUTHORIZE", "CAPTURE", "CANCEL"})
-    void pendingOperationRejectsManualPayment(PaymentTransactionType type) {
-        Fixture f = pending(type); Map<String,Object> before = state(f);
-        assertThatThrownBy(() -> orderService.markAsPaid(f.orderId, 1L, "admin", null)).isInstanceOf(RuntimeException.class);
-        assertThat(state(f)).isEqualTo(before);
-    }
-    @ParameterizedTest @EnumSource(value = PaymentTransactionType.class, names = {"AUTHORIZE", "CAPTURE", "CANCEL"})
     void pendingOperationRejectsManualShipping(PaymentTransactionType type) {
         Fixture f = pending(type);
-        tx(() -> { orders.findByIdForUpdate(f.orderId).orElseThrow().markAsPaid(); return null; });
+        // Feature157-A: the application no longer makes a PAID order; V97 still reads PAID.
+        tx(() -> { com.example.ecsite.support.TestOrders.markPaid(orders.findByIdForUpdate(f.orderId).orElseThrow()); return null; });
+        Map<String,Object> before = state(f);
         // Feature136 (V97): pending payment work blocks the (emergency) preparation itself.
         assertThatThrownBy(() -> prepareManualShipment(f)).hasMessageContaining("Unresolved order change or payment work");
-        authenticateShipmentAdmin();
-        Map<String,Object> before = state(f);
-        // The order therefore stays unprepared, and shipping it is refused.
-        assertThatThrownBy(() -> orderService.markAsShipped(f.orderId, 1L, "admin", null))
-                .isInstanceOf(InvalidOrderStatusException.class).hasMessageContaining("発送準備を開始してから");
         assertThat(state(f)).isEqualTo(before);
     }
     @ParameterizedTest @EnumSource(value = PaymentTransactionType.class, names = {"AUTHORIZE", "CAPTURE", "CANCEL"})
@@ -174,17 +165,6 @@ class OrderPaymentGuardPostgresTest {
         verify(gateway).cancelAuthorization(any()); assertThat(number("order_status_histories",f)).isEqualTo(1);
         assertThat(stock(f)).containsExactly(12,12);
     }
-    @Test void normalManualPaymentAndShippingRemainAvailableWithoutExternalPayment() {
-        Fixture f=fixture(false);
-        orderService.markAsPaid(f.orderId,1L,"admin",null);
-        prepareManualShipment(f);
-        authenticateShipmentAdmin();
-        orderService.markAsShipped(f.orderId,1L,"admin",null);
-        assertThat(jdbc.queryForObject("select status from orders where id=?",String.class,f.orderId)).isEqualTo("SHIPPED");
-        assertThat(number("order_status_histories",f)).isEqualTo(2);assertThat(stock(f)).containsExactly(10,10);
-        verifyNoInteractions(gateway);
-    }
-
     @Test void capturePendingRejectsAdminCancellationWithoutChangingAnything() {
         Fixture f=pending(PaymentTransactionType.CAPTURE);Map<String,Object> before=state(f);
         assertThatThrownBy(() -> adminCancel.cancel(f.orderId,1L,"admin",null)).isInstanceOf(RuntimeException.class);

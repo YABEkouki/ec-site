@@ -33,15 +33,16 @@ public class OrderPaymentViewFactory {
         private final String message;
         State(String message) { this.message = message; }
     }
-    public record View(State state, boolean canCapture, boolean canManualShip, boolean canCancel, boolean canMarkPaid, String recordedPaymentStatus) {
-        public View(State state, boolean canCapture, boolean canManualShip, boolean canCancel, boolean canMarkPaid) {
-            this(state, canCapture, canManualShip, canCancel, canMarkPaid, null);
+    /** Feature157-A: the manual "支払済み" and "発送済み" operations are gone; only capture and cancellation are offered. */
+    public record View(State state, boolean canCapture, boolean canCancel, String recordedPaymentStatus) {
+        public View(State state, boolean canCapture, boolean canCancel) {
+            this(state, canCapture, canCancel, null);
         }
         public boolean canRequery() { return state == State.CAPTURE_PENDING; }
         public String message() { return state.message; }
         public boolean requiresAttention() { return state == State.REVIEW || state == State.CAPTURE_FAILED || state == State.LEGACY_REVIEW; }
     }
-    public static View unavailable() { return new View(State.REVIEW, false, false, false, false); }
+    public static View unavailable() { return new View(State.REVIEW, false, false); }
 
     public View create(Order order, List<Payment> payments, List<PaymentTransaction> history) {
         return create(order,payments,history,Set.of(),Set.of());
@@ -71,7 +72,7 @@ public class OrderPaymentViewFactory {
 
         if (order.getStatus() == OrderStatus.SHIPPED && order.getShipmentCapturePaymentId() == null && unprepared) {
             // No automatic legacy conversion, no inference of card capture from OrderStatus or paidAt.
-            return new View(order.getPaidAt() != null && payments.isEmpty() ? State.LEGACY_PAID : State.LEGACY_REVIEW, false, false, false, false, card == null ? null : card.getStatus().name());
+            return new View(order.getPaidAt() != null && payments.isEmpty() ? State.LEGACY_PAID : State.LEGACY_REVIEW, false, false, card == null ? null : card.getStatus().name());
         }
         if (order.getStatus() == OrderStatus.PAID && (order.getShippedAt() != null
                 || order.getShippedByAccountId() != null || order.getShippedByUsername() != null)) return unavailable();
@@ -80,7 +81,7 @@ public class OrderPaymentViewFactory {
         if (local && (order.getStatus() == OrderStatus.PAID || order.getStatus() == OrderStatus.SHIPPED)
                 && order.getShipmentCapturePaymentId() == null && order.getPaidAt() != null
                 && history.stream().noneMatch(t -> t.getTransactionType() == PaymentTransactionType.CAPTURE)) {
-            return new View(State.MANUAL, false, order.getStatus() == OrderStatus.PAID && order.hasCompleteShippingPreparation(), false, false);
+            return new View(State.MANUAL, false, false);
         }
         if (order.getStatus() == OrderStatus.ORDERED) {
             if (order.getShipmentCapturePaymentId() != null || order.getShippedAt() != null || order.getShippedByAccountId() != null || order.getShippedByUsername() != null || order.getPaidAt() != null) return unavailable();
@@ -91,12 +92,12 @@ public class OrderPaymentViewFactory {
                         || !consistency.evaluate(order, card, authorizations.getFirst(), contentEvidence).canCapture()
                         || history.stream().anyMatch(t -> t.getTransactionType() == PaymentTransactionType.CAPTURE)) return unavailable();
                 var decision = capturePolicy.classify(order, payments, history, null, completedChanges, abortedChanges, contentEvidence);
-                return new View(State.AUTHORIZED, decision.disposition() == CaptureShipmentPolicy.Disposition.NEW, false, cancellable, false);
+                return new View(State.AUTHORIZED, decision.disposition() == CaptureShipmentPolicy.Disposition.NEW, cancellable);
             }
-            if (local) return new View(State.UNRECORDED, false, false, cancellable, true);
+            if (local) return new View(State.UNRECORDED, false, cancellable);
             if (card != null && card.getProvider() == PaymentProvider.PAYJP && card.getPaymentMethod() == PaymentMethod.CARD
                     && (card.getStatus() == PaymentStatus.PENDING || card.getStatus() == PaymentStatus.REQUIRES_ACTION))
-                return new View(State.PROCESSING, false, false, false, false);
+                return new View(State.PROCESSING, false, false);
             return unavailable();
         }
         if (order.getStatus() != OrderStatus.SHIPPED || card == null) return unavailable();
@@ -106,15 +107,15 @@ public class OrderPaymentViewFactory {
         PaymentTransaction capture = captures.getFirst();
         var decision = capturePolicy.classify(order, payments, history, snapshot(capture), completedChanges, abortedChanges, contentEvidence);
         if (decision.disposition() == CaptureShipmentPolicy.Disposition.CONTINUE)
-            return new View(State.CAPTURE_PENDING, false, false, false, false);
+            return new View(State.CAPTURE_PENDING, false, false);
         if (decision.disposition() == CaptureShipmentPolicy.Disposition.ALREADY_APPLIED)
-            return new View(State.CAPTURED, false, false, false, false);
+            return new View(State.CAPTURED, false, false);
         // INCONSISTENT_STATE is reached only after identity, unique authorization, snapshot and amount checks.
         if (decision.reason() == CaptureShipmentPolicy.Reason.INCONSISTENT_STATE && authorizedCard
                 && capture.getStatus() == PaymentTransactionStatus.FAILED && order.getPaidAt() == null
                 && capture.getCompletedAt() != null && !capture.getCompletedAt().isBefore(order.getShippedAt())
                 && Objects.equals(capture.getProviderTransactionId(), card.getProviderPaymentId()))
-            return new View(State.CAPTURE_FAILED, false, false, false, false);
+            return new View(State.CAPTURE_FAILED, false, false);
         return unavailable();
     }
 

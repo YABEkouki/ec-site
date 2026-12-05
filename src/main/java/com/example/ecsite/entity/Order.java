@@ -581,30 +581,6 @@ public class Order {
         return shippingPhone;
     }
 
-    public void markAsPaid() {
-
-        if (!canMarkAsPaid()) {
-            throw new InvalidOrderStatusException(
-                    "注文受付中の注文だけを"
-                            + "支払済みに変更できます。");
-        }
-
-        status = OrderStatus.PAID;
-        paidAt = LocalDateTime.now();
-    }
-
-    public void markAsShipped() {
-
-        if (!canMarkAsShipped()) {
-            throw new InvalidOrderStatusException(
-                    "支払済みの注文だけを"
-                            + "発送済みに変更できます。");
-        }
-
-        status = OrderStatus.SHIPPED;
-        shippedAt = LocalDateTime.now();
-    }
-
     public void cancel(LocalDateTime cancelledAt) {
         requireContentMutable();
 
@@ -659,14 +635,6 @@ public class Order {
     public boolean canChangeShippingAddress(LocalDateTime now) {
         return (status == OrderStatus.ORDERED || status == OrderStatus.PAID)
                 && isWithinModificationPeriod(now);
-    }
-
-    public boolean canMarkAsPaid() {
-        return status == OrderStatus.ORDERED;
-    }
-
-    public boolean canMarkAsShipped() {
-        return status == OrderStatus.PAID;
     }
 
     public void markAsShippedAfterPaymentCapture(

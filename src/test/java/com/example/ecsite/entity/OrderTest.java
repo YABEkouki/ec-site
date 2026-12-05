@@ -29,38 +29,6 @@ class OrderTest {
     }
 
     @Test
-    void orderCanMoveFromOrderedToPaidToShipped() {
-
-        Order order = createOrder();
-
-        order.markAsPaid();
-
-        assertEquals(
-                OrderStatus.PAID,
-                order.getStatus());
-
-        order.markAsShipped();
-
-        assertEquals(
-                OrderStatus.SHIPPED,
-                order.getStatus());
-    }
-
-    @Test
-    void orderedOrderCannotBeShippedDirectly() {
-
-        Order order = createOrder();
-
-        assertThrows(
-                InvalidOrderStatusException.class,
-                order::markAsShipped);
-
-        assertEquals(
-                OrderStatus.ORDERED,
-                order.getStatus());
-    }
-
-    @Test
     void orderedOrderCanBeCancelled() {
 
         Order order = createOrder();
@@ -78,7 +46,7 @@ class OrderTest {
     void paidOrderCannotBeCancelled() {
 
         Order order = createOrder();
-        order.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(order);
 
         LocalDateTime cancelledAt = LocalDateTime.of(2026, 9, 28, 12, 0);
 
@@ -88,25 +56,6 @@ class OrderTest {
         assertEquals(
                 OrderStatus.PAID,
                 order.getStatus());
-    }
-
-    @Test
-    void paidAndShippedTimestampsAreRecorded() {
-
-        Order order = createOrder();
-
-        assertNull(order.getPaidAt());
-        assertNull(order.getShippedAt());
-
-        order.markAsPaid();
-
-        assertNotNull(order.getPaidAt());
-        assertNull(order.getShippedAt());
-
-        order.markAsShipped();
-
-        assertNotNull(order.getPaidAt());
-        assertNotNull(order.getShippedAt());
     }
 
     @Test
@@ -126,18 +75,6 @@ class OrderTest {
     }
 
     @Test
-    void invalidShippingDoesNotRecordTimestamp() {
-
-        Order order = createOrder();
-
-        assertThrows(
-                InvalidOrderStatusException.class,
-                order::markAsShipped);
-
-        assertNull(order.getShippedAt());
-    }
-
-    @Test
     void orderedOrderCanBeCancelledAccordingToStatus() {
 
         Order order = createOrder();
@@ -149,43 +86,9 @@ class OrderTest {
     void paidOrderCannotBeCancelledAccordingToStatus() {
 
         Order order = createOrder();
-        order.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(order);
 
         assertFalse(order.canCancel());
-    }
-
-    @Test
-    void orderedOrderCanBeMarkedAsPaid() {
-
-        Order order = createOrder();
-
-        assertTrue(order.canMarkAsPaid());
-    }
-
-    @Test
-    void paidOrderCannotBeMarkedAsPaidAgain() {
-
-        Order order = createOrder();
-        order.markAsPaid();
-
-        assertFalse(order.canMarkAsPaid());
-    }
-
-    @Test
-    void paidOrderCanBeMarkedAsShipped() {
-
-        Order order = createOrder();
-        order.markAsPaid();
-
-        assertTrue(order.canMarkAsShipped());
-    }
-
-    @Test
-    void orderedOrderCannotBeMarkedAsShipped() {
-
-        Order order = createOrder();
-
-        assertFalse(order.canMarkAsShipped());
     }
 
     @Test
@@ -300,7 +203,7 @@ class OrderTest {
                 orderedAt,
                 changeDeadlineAt);
 
-        order.markAsPaid();
+        com.example.ecsite.support.TestOrders.markPaid(order);
 
         assertFalse(order.canCancelByUser(
                 LocalDateTime.of(2026, 9, 28, 13, 0)));

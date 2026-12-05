@@ -106,3 +106,35 @@
 1. 手動の「支払済み」「通常発送」（3 章）を、リファクタの前に 157-A として閉じてよいか。消すと、その 2 つの URL は 404 になり、注文詳細のボタンも消える。
 2. 候補 A〜F と、その順番でよいか。外したいもの・足したいものはあるか。
 3. `OrderReauthorizationTransactions` と一括編集のクラスは、読める形にするまで（B）にとどめ、中の分け方は変えない、でよいか。
+
+決定（12/05）：1〜3 とも、すすめたとおりに進める。
+
+## 7. 157-A の結果
+
+ブランチ `feature/157-a-manual-paid`（`a608e87` から）、コミット `526e1ad`。
+
+### 7.1 確かめたこと：決済の行がない `ORDERED` の注文
+
+- チェックアウトでは、注文の作成（`createOrder`）と決済の開始（`prepareAuthorization`）が別のトランザクション。その間でアプリが止まると、決済の行がない `ORDERED` の注文が残る。
+- そのため、この形の注文に残す操作は「キャンセル」だけにした（`OrderPaymentViewFactory` の `UNRECORDED` と `canCancel`）。
+
+### 7.2 変えたこと
+
+- 消したもの：
+  - 管理画面の `POST /admin/orders/{id}/pay` と `POST /admin/orders/{id}/ship`（404 になる）。あわせて、使われなくなった `AdminOrderController` の `PaymentService` も消した。
+  - `OrderService.markAsPaid`・`markAsShipped`。
+  - `Order.markAsPaid`・`markAsShipped`・`canMarkAsPaid`・`canMarkAsShipped`。
+  - `OrderPaymentGuard.validateManualPayment`。
+  - 画面の表示用の `canMarkPaid`・`canManualShip`。注文詳細の「支払済みにする」と「発送済みにする」。キャンセルのフォームは残した。
+- `ManualOrderShipmentService` に残したのは、倉庫の出荷の取り込み（`shipAsWarehouseImport`）だけ。発送の処理は、この経路でテストする。
+- `PAID` を読む側（倉庫の出力、緊急出荷、DB の関数と制約）は、D3a と同じく変えていない。
+- テスト：
+  - `PAID`・`SHIPPED` の注文は、テスト用の `TestOrders.markPaid`・`markShipped` で作る。
+  - 手動の発送のテストは、取り込みの経路に向け直した。
+  - 消した URL は、ログインなしならログイン画面、CSRF なしなら 403、管理者なら 404 になり、どの場合も何も書き換えないことを確かめる。
+
+### 7.3 テスト
+
+- 全体の回帰：387 クラスすべて PASS（18:36〜20:17）。
+  - `CheckoutSavedCardPostgresTest` は、まとめて流したときに起動できなかった（Test launch failed）。単独で流し直して PASS（11/11）。
+  - 対象を絞った回帰で、`OrderRepositoryTest` がまとめて流したときだけ失敗した。原因は、ほかのクラスの行まで数えていたこと。単独なら PASS。変更とは関係ない。

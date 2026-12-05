@@ -49,10 +49,6 @@ public class OrderPaymentGuard {
         return contentEvidence == null ? null : contentEvidence.inspectAdvisory(order);
     }
 
-    public void validateManualPayment(Order order) {
-        validateLocalCancellation(order);
-    }
-
     public void validateManualShipment(Order order) {
         List<Payment> current = lockedPayments(order);
         assertNoPending(current);
