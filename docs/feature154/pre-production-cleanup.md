@@ -626,3 +626,19 @@ LEGACY の注文に頼るテストは、`new Order(` の 54 ファイルだけ�
 - 対象のクラス：22 クラス中 21 成功。失敗は `PaymentSafetyExpandPostgresTest`（古い版のスキーマに `acceptance_mode` を書いていた）。上のとおり書き分けて、13 クラス 239 件で成功。
 - 全体の回帰（387 クラス、5,527 件、テストの実行時間の合計 約 71 分、12:45〜14:28）：**すべて成功**（失敗 0・エラー 0・スキップ 4）。
 - `src/main/resources/db/sample/development_seed.sql` は使われていない古い見本（V1〜V42 が前提）なので、触っていない。
+
+## 15. 154 のまとめと、リファクタに回すもの（2026-12-05）
+
+**終えたもの**：154-A（開発 DB の作り直し）、B（テストの注文を本番の形に）、C-1・C-2（古い増額）、D1（DB の時刻を動かすテスト）、D2（古い再与信）、D3a（`/items`、`ActivePaymentService`、LEGACY の既定値。V122）。途中で見つかった Feature155（止まった変更の表示）と Feature156（自動の期限を過ぎた変更の続き。V120〜V121）、開発環境のデスクトップ移行の手順書も、この線に入っている。
+
+**リファクタに回すもの**（12/05 に決めた。どれもテストの中だけの名残で、アプリの動きには関係しない）
+
+1. D3b（14.4 案 B）：受付済みの注文をテストで作る共通の作り方を用意して約 110 の DB のテストクラスを移し、そのあと LEGACY を拒むマイグレーションを足して、LEGACY の分岐と「有効な決済が空なら、どの決済でもよい」3 か所（`ShippingStopService`・`CaptureShipmentPolicy`・`PaymentService`）を消す。
+2. 古い商品変更（T2）の名残
+   - `LegacyItemDecreaseNotificationPostgresTest`（版 108 に固定）。11.4 で消すと決めたが、消し忘れていた。
+   - `LegacyItemDecreaseFixture`（古い商品の減少の履歴を作る。8 クラスが準備に使う）。一括編集の形に置き換える。
+   - `LegacyOrderIncreaseFixture` と、版 107 に固定した `CustomerOrderChangeEvidencePostgresTest`・`CustomerOrderChangeSavedHistoryWebPostgresTest`。
+3. 版を上げる確認（T5）：`LegacyItemsClosureUpgradePostgresTest`、`LegacyBaselineChangeClosureUpgradePostgresTest`。
+4. T7：`PaymentProvider.MOCK`、`LegacyOrderEvidenceEnrollment` と `orders/increase-payment*.html` の名前。
+
+**main へ**：`feature/154-d-investigation` を main（`e93e318`）へ `--no-ff` で入れる。main はこの線の起点から動いていないので、ぶつからない。中身は D3a の全体の回帰（387 クラス成功）とブラウザ確認（注文 8）を済ませたものと同じ。
