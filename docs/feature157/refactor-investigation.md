@@ -411,3 +411,110 @@
 - 全体の回帰：389 クラス（5,608 件）すべて PASS（12:05〜13:50）。
   - D1 の全体（5,619 件）との差 11 件は、上の消したテスト（8＋1＋2）と一致する。ほかのクラスの件数は変わっていない。
   - 起動の失敗も、READ_ONLY_CONNECTION の失敗も起きなかった。
+
+## 14. 157-E の調べ：テスト
+
+ブランチ `feature/157-e-investigation`（`ebda3d0` から）。対象は 157-E の 4 つ：テストの実行の仕組みの時々の失敗、154 の 15 章の名残（D3b を含む）、`OrderServiceTest` の検索のテスト、テストの共通の土台。
+
+### 14.1 テストの実行の仕組みの時々の失敗
+
+157-A〜C の全体の回帰で 3 回起き、どれも単独で流し直すと PASS だった。
+
+| いつ | クラス | 出たもの | どこで止まったか |
+|---|---|---|---|
+| 157-A | `CheckoutSavedCardPostgresTest`（共有 DB） | Test launch failed | 前のクラスが PASS したあと、次のクラスの前の DB の作り直しで |
+| 157-B | `CustomerOrderChangeHistoryVerifierPostgresTest`（専用コンテナ） | Test launch failed | コンパイルのあと、どのクラスも始まる前に |
+| 157-C | `LegacyBaselineChangeClosureUpgradePostgresTest` | `READ_ONLY_CONNECTION` | クラスが自分で立てたコンテナへの、Spring の起動前の確かめで |
+
+- **原因はログからはわからない。** 3 つとも、仕組みが例外を捨てている。
+  - `IsolatedTestLauncher.main` は、どんな例外でも「Test launch failed」とだけ出す。
+  - `IsolatedDatabaseGuard.verify` は、どの段階（`stage`）で止まったかだけを出し、原因（タイムアウトか、接続の拒否かなど）は捨てる。
+  - パスワードなどを出さないための作りだが、そのせいで原因を調べられない。
+- 考えられる原因（確かめてはいない）：
+  - 共有 DB：前のクラスの接続がまだ閉じきらず、「ほかの接続がある」の確かめ（`OTHER_SESSIONS`）で止まった。または、スキーマの削除が `lock_timeout` の 5 秒を超えた。
+  - 専用コンテナ：Docker のコンテナの起動の失敗。または、起動直後の確かめ。
+  - `READ_ONLY_CONNECTION`：確かめの接続のタイムアウトは 3 秒（`connectTimeout`・`socketTimeout`）。コンテナの中でさらにコンテナを立てるクラスは、混んでいると 3 秒を超えうる。
+
+### 14.2 154 の 15 章の名残
+
+**古い商品変更と版を上げる確認（15 章の 2・3）**
+
+| クラス | 中身 | 時間 |
+|---|---|---|
+| `LegacyItemDecreaseNotificationPostgresTest` | 版 108 に固定。11.4 で消すと決めたもの | 21 秒 |
+| `LegacyItemsClosureUpgradePostgresTest` | 古いデータのまま版を上げる確認 | 24 秒 |
+| `LegacyBaselineChangeClosureUpgradePostgresTest` | 版 80 から上げる確認 | 189 秒（いちばん遅いクラスの 1 つ） |
+| `LegacyOrderIncreaseFixture` | 版 107 に固定した古い増額の履歴。`LegacyIncreaseClosedPostgresTest` が使う | — |
+| `LegacyItemDecreaseFixture` | 古い商品の減少の履歴。8 クラスが準備に使う | — |
+
+- 本番の DB は新しく作り、開発の DB も 154-A で作り直した。古いデータから版を上げる場面はもうないので、版を上げる確認の 2 クラスは守るものがない。
+- `LegacyItemDecreaseFixture` を使う 8 クラスは、古い履歴の表示や照合を確かめている。アプリの側にその表示が残っているかどうかを、1 つずつ見てから決める。
+
+**D3b：テストの LEGACY の注文（15 章の 1）**
+
+今の数：
+
+- `TestOrders.legacy(...)`：46 ファイル、98 か所。うち DB のテストは 30 クラス。
+- SQL で `'LEGACY'` を書く：10 ファイル。
+- 一括編集の土台のつながり：
+  - `PaymentSafetyExpandPostgresTest.order()`（SQL で LEGACY）
+  - → `LegacyOrderEvidenceEnrollmentPostgresTest.fixture()`
+  - → `OrderEditAdmissionServicePostgresTest.fixture(past)`：23 ファイル、133 か所。うち期限を過ぎた注文（`fixture(true)`）は 12 ファイル、92 か所。
+- 受付済みの注文を SQL で作るテストは、`OrderFormalAcceptancePostgresTest` の 1 つだけ。共通の作り方はまだない。
+
+**いちばん難しいところ：期限を過ぎた注文**
+
+- 出荷の準備・倉庫への出力・売上の確定は、変更期限を過ぎた注文しか通らない。そのため、出荷まわりのテストのほとんど（`OrderShippingPreparationPostgresTest` 33 か所、`PaymentResultApplicationPostgresTest` 21 か所、`WarehouseExportPostgresTest`、`PaymentSynchronizationPostgresTest` など）が、期限を過ぎた注文を作っている。今は LEGACY の注文で期限を自由に決めている。
+- 受付済みの注文は、受付の時刻がそのトランザクションの DB の時刻、期限は `f150_change_deadline` の値で、あとから変えられない（V81）。期限を過ぎた注文を本番と同じ形で作るには、DB の時刻を進めるしかない（154-D1 の `ShiftableClockPostgres`。libfaketime で、前にしか進められない）。
+- よい点：
+  - アプリは、期限の判定に DB の時刻を使っている（`findCurrentTimeInTokyo`）。そのため、DB の時刻を進めれば、アプリの判定もそれに合う。
+  - 休日の表（`business_holidays`）は日付を 1 つずつ持つだけなので、時刻を進めても範囲の外には出ない。
+- 心配な点：
+  - 時刻を動かせるのは専用のコンテナだけで、共有 DB のクラスでは使えない。期限を過ぎた注文を作るクラスのうち 4 つ（一括編集の土台）は共有 DB。
+  - 1 つのコンテナで 50 クラスをまとめて流すので、クラスが進めた時刻は、あとのクラスにも残る。
+  - Java の側で「今」を作るテストのモックは、時刻を合わせる必要がある（`ShiftableClockPostgres.clock`）。
+
+### 14.3 `OrderServiceTest` の検索のテスト
+
+- `OrderServiceTest` は 3,263 行・65 件。うち 23 件が、D2 で足した `queries()` を通して `AdminOrderQueryService` を確かめている。
+- `AdminOrderQueryServiceTest` に移すのは機械的で、すぐできる。
+
+### 14.4 テストの共通の土台
+
+- 2 章の数（自分でコンテナを定義する 40 クラス、`@DirtiesContext` 57 クラス、ユーザーを自分で作る 79 クラス）は、今も変わっていない。
+- 一度にまとめて書き直すと、全体の回帰を何度も回すわりに、得るものが少ない（テストの速さは目的にしない、と 2 章で決めている）。
+- D3b に要る「受付済みの注文の作り方」と、その準備に要るもの（ユーザー・商品・決済）だけを、共通の土台として作ることをすすめる。
+
+### 14.5 進め方の案
+
+| 段 | 中身 | 見積もり |
+|---|---|---|
+| **E-1** | テストの実行の仕組みが、止まった原因を出すようにする（14.1） | 0.5 日 |
+| **E-2** | 名残を消す：版を上げる確認の 2 クラスと、版 108・107 に固定したもの。`LegacyItemDecreaseFixture` の 8 クラスは 1 つずつ見る | 1 日 |
+| **E-3** | `OrderServiceTest` の検索のテストを、`AdminOrderQueryServiceTest` に分ける | 0.5 日 |
+| **E-4a** | D3b の試し：受付済みの注文の共通の作り方を作り、`OrderShippingPreparationPostgresTest` を時刻を進める DB で動かす。かかる時間と、まとめて流したときの問題を確かめる | 1 日 |
+| **E-4b** | 試しの結果がよければ、約 50 クラスを群ごとに移す | 3〜4 日 |
+| **E-4c** | LEGACY を拒むマイグレーションを足し、アプリの LEGACY の分岐と「有効な決済が空なら、どの決済でもよい」3 か所を消す | 1 日 |
+
+順番は E-1 → E-3 → E-2 → E-4a → 決める → E-4b → E-4c。小さくて確かなものから進める。
+
+**E-1 の中身**
+
+- `IsolatedTestLauncher` と `IsolatedDatabaseGuard` が、止まった段階に加えて、原因の種類を出すようにする。出すのは、例外のクラス名、SQLState、タイムアウトかどうか。
+- 例外のメッセージは、URL・ユーザー名・パスワードを伏せてから出す。今の出力と同じ伏せ方を使う。
+- 確かめの接続のタイムアウトを 3 秒から 10 秒にする。
+- 共有 DB の「ほかの接続がある」は、前のクラスの接続が閉じるまで、最長 10 秒だけ待つ。
+  - これはテストの流し直しではない。止める条件（ほかの接続が残っていたら止める）は変えない。
+  - 「流し直しはしない」という今の決まりに触れるかもしれないので、決めてほしいこと 2 で確かめる。
+
+**E-4 を分ける理由**
+
+- D3b の大きさは、期限を過ぎた注文を時刻を進めて作れるかで、ほぼ決まる。
+- 作れないとわかったら、LEGACY はテスト専用の形として残す。本番のコードはもう LEGACY の注文を作れない（D3a）。そのうえで、LEGACY を拒むマイグレーションはやめる、という道もある。
+- この道を選ぶかどうかは、E-4a の結果を見て決める。
+
+### 14.6 決めてほしいこと
+
+1. 進め方：14.5 の順（E-1 → E-3 → E-2 → E-4a → 決める → E-4b・E-4c）でよいか。テストの共通の土台は、D3b に要る分だけにする。
+2. E-1：共有 DB で、前のクラスの接続が閉じるまで最長 10 秒待つことと、確かめの接続のタイムアウトを 10 秒にすることを足してよいか。足さない場合は、原因を出すようにするだけにして、次に起きたときに原因を見て決める。
+3. E-2：版を上げる確認の 2 クラス（`LegacyItemsClosureUpgradePostgresTest`、`LegacyBaselineChangeClosureUpgradePostgresTest`）と、版 108 に固定した `LegacyItemDecreaseNotificationPostgresTest` を消してよいか。
