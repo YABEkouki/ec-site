@@ -453,7 +453,7 @@ class PaymentDiscrepancyConcurrencyPostgresTest {
             user.setCreatedAt(CREATED_AT);
             user.setUpdatedAt(CREATED_AT);
             users.saveAndFlush(user);
-            Order order = orders.saveAndFlush(TestOrders.legacy(user.getId(), 1000, CREATED_AT, CREATED_AT.plusHours(4)));
+            Order order = orders.saveAndFlush(TestOrders.awaiting(user.getId(), 1000, CREATED_AT));
             Payment payment = new Payment(order, PaymentProvider.PAYJP, PaymentMethod.CARD, 1000, CREATED_AT);
             payment.setProviderPaymentId("pfw_" + unique, CREATED_AT);
             payment.markAuthorized(CREATED_AT);
