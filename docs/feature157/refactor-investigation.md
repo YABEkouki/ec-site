@@ -703,3 +703,40 @@
 - (a) のために、アプリの 6 つのサービスが共通の `Clock` を受け取るように直す。
   - 対象：`PaymentService`、`OrderService`、`ProductService`、`SalesDashboardService`、`PaymentReconciliationService`、`SavedCardService`
   - 今は自分用のシステム時計を持っている。本番の動きは変わらない。
+
+## 20. 157-E4b の結果（12/07）
+
+### 20.1 (a) 決済の 2 クラスと、アプリの `Clock`
+
+- 19.3 の「処理中のまま古い」の原因がわかった。
+  - `PaymentService` が、共通の `Clock` ではなく、自分用のシステム時計を持っていた。
+  - テストで DB とアプリの時計を進めても、このサービスだけは進まなかった。そのため、送信期間（`PaymentPostGuardService`）を過ぎたと判断していた。
+- 6 つのサービスが、共通の `Clock`（`TimeConfig`）を受け取るように直した（19.5 で承認）。
+  - 対象：`PaymentService`、`OrderService`、`ProductService`、`SalesDashboardService`、`PaymentReconciliationService`、`SavedCardService`
+  - 自分用の時計を作るコンストラクタを消した。本番では、共通の `Clock` も東京時間のシステム時計なので、動きは変わらない。
+  - テストで直接作っているところには、東京時間のシステム時計を渡すようにした。
+- これで、`PaymentSynchronizationPostgresTest`（42 件）と `PaymentOperationStartPostgresTest`（11 件）を、受付済みの注文に移せた。
+
+### 20.2 (d) SQL で LEGACY の注文を作るクラス
+
+- 移したもの：`CaptureRequestPostgresTest`。SQL で、受付前のカードの注文（`AUTHORIZED_ACCEPTANCE`）を作るようにした。34 件 PASS。
+- LEGACY のまま残したもの（理由つき）：
+  - 「支払済み」と混ざっているもの：`OrderShippingMetadataPostgresTest`、`ManualOrderShipmentPostgresTest` ほか（18.5）
+  - 緊急出荷の 3 クラス：「支払済み」の注文を出荷へ進めている
+  - カレンダーの 2 クラス：期限を好きな営業日に置いている。倉庫の 3 クラスと同じ理由（19.5）
+  - `UnpaidOrderClosurePostgresTest`、`OrderFormalAcceptancePostgresTest` など：LEGACY ならではの動きを確かめている
+
+### 20.3 全体の回帰
+
+- 388 クラス。387 PASS、1 FAIL。テストは 5,610 件。
+- 落ちたのは `PaymentResultApplicationPostgresTest.authorizedResultRecordsTheProviderExpiryOnce`。
+  - テストが、PAY.JP から返る与信の期限を、本当の時刻＋7 日で作っていた。
+  - 同じクラスのほかのテストで DB の時刻が 7 日より先へ進んでいると、期限が受付より前になる。アプリは正しく、その値を使わずに見積もりを残していた。
+  - テストの期限を、DB の時刻＋7 日に直した。単独で流して 47/47 PASS。
+- 時間：約 1 時間 33 分（22:45〜0:18）。
+
+### 20.4 残り（E-4c で決める）
+
+- 倉庫の 3 クラス、カレンダーの 2 クラス、一括編集の土台の 23 ファイル（19.5）
+- 「支払済み」の注文のテスト（18.5）
+- アプリが `Clock` を通さずに時計を直接読むところ（19.3。今は 47 か所）。157-F のあとの候補にする。
