@@ -518,3 +518,42 @@
 1. 進め方：14.5 の順（E-1 → E-3 → E-2 → E-4a → 決める → E-4b・E-4c）でよいか。テストの共通の土台は、D3b に要る分だけにする。
 2. E-1：共有 DB で、前のクラスの接続が閉じるまで最長 10 秒待つことと、確かめの接続のタイムアウトを 10 秒にすることを足してよいか。足さない場合は、原因を出すようにするだけにして、次に起きたときに原因を見て決める。
 3. E-2：版を上げる確認の 2 クラス（`LegacyItemsClosureUpgradePostgresTest`、`LegacyBaselineChangeClosureUpgradePostgresTest`）と、版 108 に固定した `LegacyItemDecreaseNotificationPostgresTest` を消してよいか。
+
+## 15. 157-E1 の結果：テストの実行の仕組みが止まった原因を出すようにした
+
+14.6 の決めてほしいこと 1〜3 は、どれもおすすめのとおりに決まった。
+
+### 15.1 変えたこと
+
+**止まった原因を出す（326f7c6）**
+
+- `IsolatedTestLauncher` と `IsolatedDatabaseGuard` が、止まった段階と原因の種類を 1 行で出すようにした。
+  - 段階：`PLAN`、`CONTAINER_START`、`CONTAINER_VERIFY`、`SHARED_CONFIGURATION`、`RESET_TEST_DB before X`、`DATABASE_CHECK before X`、`RUN X`
+  - 原因：例外のクラス名と SQLState を、もとの原因まで最大 5 段たどって `<-` でつないで出す。
+- メッセージに入った接続 URL、ユーザー名、パスワードは伏せる。長いメッセージは 300 文字で切る。
+- 確かめの接続のタイムアウトを 3 秒から 10 秒にした。
+- 共有 DB を初期化する前に、ほかの接続があれば、閉じるまで最長 10 秒待つ。10 秒たっても残っていれば、今までどおり止める。テストの流し直しはしない。
+- 実際に `pg_sleep(150)` で接続を残して確かめた。次のように、段階と原因が出て止まった。
+  `Test launch failed at RESET_TEST_DB before …IndependentContainerSmokeTest (IllegalStateException: Other test database sessions are present (1 after waiting 10s))`
+
+**コンテナはポートが接続を受け付けるまで待つ（f8e6524）**
+
+- 1 回目の全体の回帰では 388/389 が PASS し、`CustomerOrderChangeSavedHistoryWebPostgresTest` が 1 つ失敗した。
+  - 原因は `READ_ONLY_CONNECTION (PSQLException[SQLState=08001]: Connection to localhost:… refused <- ConnectException)` と出た。コンテナが起動した直後に、手元のポートがまだ接続を受け付けていなかった。
+  - 新しい出力のおかげで、原因がすぐにわかった。
+  - このクラスだけを流すと PASS した。
+  - 157-B と 157-C でたまに起きた失敗も、同じ原因と考えられる。
+- 共通の部品 `TestPostgres` を足した。コンテナは、次の 2 つがそろってから使う。
+  - ログに準備完了が 2 回出ること（今までと同じ）
+  - 手元のポートが接続を受け付けること
+- 置き換えた場所：
+  - テストの中でコンテナを作っていた 39 ファイル
+  - テストを起動する仕組みと、ブラウザ確認用の仕組みが自分で立てるコンテナ
+  - 時刻を進めるコンテナ（`ShiftableClockPostgres`）
+
+### 15.2 確かめ
+
+- 関係する 6 クラスを流した：6/6 PASS。
+- 2 回目の全体の回帰：**390/390 PASS（5614 テスト）**。`TestPostgresTest` が増えている。
+- 一時ディレクトリは残っていない。
+- 変えたのはテストだけなので、アプリの再起動とブラウザの確認はいらない。
