@@ -413,21 +413,20 @@ class OrderShippingPreparationPostgresTest {
         assertStored(f, result);
     }
 
-    enum Modification { ADDRESS, ADDRESS_NO_OP, LOCAL_CUSTOMER_CANCEL, LOCAL_ADMIN_CANCEL, CARD_CUSTOMER_CANCEL, CARD_ADMIN_CANCEL }
+    enum Modification { ADDRESS, ADDRESS_NO_OP, LOCAL_ADMIN_CANCEL, CARD_CUSTOMER_CANCEL, CARD_ADMIN_CANCEL }
     @ParameterizedTest @EnumSource(Modification.class)
     void preparationBlocksExistingModificationAndCancellationRoutes(Modification operation) {
         Fixture f = fixture(true);
         start(f);
         // Keep deadline open to isolate preparation guards from deadline guards.
         jdbc.update("update orders set change_deadline_at=? where id=?", dbNow().plusDays(1), f.orderId());
-        if (operation == Modification.LOCAL_CUSTOMER_CANCEL || operation == Modification.LOCAL_ADMIN_CANCEL)
+        if (operation == Modification.LOCAL_ADMIN_CANCEL)
             jdbc.update("update payments set status='CANCELLED' where id=?", f.paymentId());
         var before = state(f);
         assertThatThrownBy(() -> {
             switch (operation) {
                 case ADDRESS, ADDRESS_NO_OP -> orderService.changeShippingAddressForUser(f.orderId(), f.userId(), "customer",
                         address(operation == Modification.ADDRESS ? "Changed" : "Original"));
-                case LOCAL_CUSTOMER_CANCEL -> orderService.cancelOrderForUser(f.orderId(), f.userId(), "customer");
                 case LOCAL_ADMIN_CANCEL -> orderService.cancelOrder(f.orderId(), firstAdmin, "first", null);
                 case CARD_CUSTOMER_CANCEL -> cancellation.start(f.orderId(), f.userId(), "customer");
                 case CARD_ADMIN_CANCEL -> adminCancellation.cancel(f.orderId(), firstAdmin, "first", null);

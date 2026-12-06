@@ -8,7 +8,7 @@ import com.example.ecsite.form.AdminActionRequiredOrderSearchForm;
 import com.example.ecsite.form.AdminOrderAssigneeFilter;
 import com.example.ecsite.security.AdminUserDetails;
 import com.example.ecsite.service.AdminAccountService;
-import com.example.ecsite.service.OrderService;
+import com.example.ecsite.service.AdminOrderQueryService;
 
 import org.springframework.data.domain.Page;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,12 +26,12 @@ import java.util.List;
 @RequestMapping("/admin/orders")
 public class AdminOrderWorkQueueController {
 
-    private final OrderService orderService;
+    private final AdminOrderQueryService orderQueries;
     private final AdminAccountService adminAccountService;
 
     public AdminOrderWorkQueueController(
-            OrderService orderService, AdminAccountService adminAccountService) {
-        this.orderService = orderService;
+            AdminOrderQueryService orderQueries, AdminAccountService adminAccountService) {
+        this.orderQueries = orderQueries;
         this.adminAccountService = adminAccountService;
     }
 
@@ -47,7 +47,7 @@ public class AdminOrderWorkQueueController {
         int safeSize = Math.clamp(size, 1, 100);
 
         Page<AdminActionRequiredOrderDto> orderPage =
-                orderService.searchActionRequiredOrderDetails(
+                orderQueries.searchActionRequiredOrderDetails(
                         searchForm, loginUser.getId(), safePage, safeSize);
 
         model.addAttribute("orders", orderPage.getContent());
@@ -76,7 +76,7 @@ public class AdminOrderWorkQueueController {
         int safeSize = Math.clamp(size, 1, 100);
 
         Page<AdminActionRequiredOrderDto> orderPage =
-                orderService.searchMyAssignedOrderDetails(
+                orderQueries.searchMyAssignedOrderDetails(
                         searchForm, loginUser.getId(), safePage, safeSize);
 
         model.addAttribute("orders", orderPage.getContent());
@@ -105,7 +105,7 @@ public class AdminOrderWorkQueueController {
         int safeSize = Math.clamp(size, 1, 100);
 
         Page<AdminActionRequiredOrderDto> orderPage =
-                orderService.searchUnassignedOrderDetails(searchForm, safePage, safeSize);
+                orderQueries.searchUnassignedOrderDetails(searchForm, safePage, safeSize);
 
         model.addAttribute("orders", orderPage.getContent());
 

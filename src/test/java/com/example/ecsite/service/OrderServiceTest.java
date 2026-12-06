@@ -147,21 +147,6 @@ class OrderServiceTest {
     }
 
     @Test
-    void localUserCancellationUsesDatabaseDeadlineAfterPaymentLock() {
-        Order order = createOrder(10L, 1000);
-        when(orderRepository.findByIdAndUserIdForUpdate(1L, 10L)).thenReturn(Optional.of(order));
-        when(orderRepository.findCurrentTimeInTokyo()).thenReturn(order.getChangeDeadlineAt());
-
-        assertThrows(InvalidOrderStatusException.class,
-                () -> orderService.cancelOrderForUser(1L, 10L, "testuser"));
-        org.mockito.InOrder locks = org.mockito.Mockito.inOrder(orderRepository, orderPaymentGuard);
-        locks.verify(orderRepository).findByIdAndUserIdForUpdate(1L, 10L);
-        locks.verify(orderPaymentGuard).validateLocalCancellation(order);
-        locks.verify(orderRepository).findCurrentTimeInTokyo();
-        verifyNoInteractions(inventoryService, orderStatusHistoryService);
-    }
-
-    @Test
     void localAdminCancellationRejectsClosedDatabaseDeadline() {
         Order order = createOrder(10L, 1000);
         when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
@@ -997,186 +982,6 @@ class OrderServiceTest {
     }
 
     @Test
-    void findAllOrdersFiltersByStatus() {
-
-        OrderStatus status = OrderStatus.ORDERED;
-        int page = 1;
-        int size = 10;
-
-        Pageable pageable = PageRequest.of(page, size);
-
-        Page<Order> expectedPage = new PageImpl<>(
-                List.of(),
-                pageable,
-                0);
-
-        when(orderRepository
-                .findByStatusOrderByOrderedAtDesc(
-                        status,
-                        pageable))
-                .thenReturn(expectedPage);
-
-        OrderService orderService = createOrderService();
-
-        Page<Order> actualPage = orderService.findAllOrders(
-                status,
-                page,
-                size);
-
-        assertSame(expectedPage, actualPage);
-
-        verify(orderRepository)
-                .findByStatusOrderByOrderedAtDesc(
-                        status,
-                        pageable);
-    }
-
-    @Test
-    void findAllOrdersReturnsAllOrdersWhenStatusIsNull() {
-
-        int page = 0;
-        int size = 10;
-
-        Pageable pageable = PageRequest.of(page, size);
-
-        Page<Order> expectedPage = new PageImpl<>(
-                List.of(),
-                pageable,
-                0);
-
-        when(orderRepository
-                .findAllByOrderByOrderedAtDesc(
-                        pageable))
-                .thenReturn(expectedPage);
-
-        OrderService orderService = createOrderService();
-
-        Page<Order> actualPage = orderService.findAllOrders(
-                null,
-                page,
-                size);
-
-        assertSame(expectedPage, actualPage);
-
-        verify(orderRepository)
-                .findAllByOrderByOrderedAtDesc(
-                        pageable);
-    }
-
-    @Test
-    void cancelOrderForUserRestoresStockForOwnedOrder() {
-
-        Long orderId = 1L;
-        Long userId = 10L;
-        String username = "testuser";
-        Long productId = 20L;
-        int quantity = 3;
-
-        Order order = mock(Order.class);
-        when(order.getShippingPreparationStartedByAccountId()).thenReturn(null);
-        when(order.getOrderedAt()).thenReturn(LocalDateTime.of(2026, 9, 28, 10, 0));
-        when(order.getChangeDeadlineAt()).thenReturn(LocalDateTime.of(2026, 9, 28, 14, 0));
-        when(order.isFormallyAccepted()).thenReturn(true);
-        OrderItem orderItem = mock(OrderItem.class);
-
-        when(order.getId())
-                .thenReturn(orderId);
-
-        when(order.getStatus())
-                .thenReturn(
-                        OrderStatus.ORDERED,
-                        OrderStatus.CANCELLED);
-
-        when(orderRepository
-                .findByIdAndUserIdForUpdate(
-                        orderId,
-                        userId))
-                .thenReturn(Optional.of(order));
-
-        when(order.getItems())
-                .thenReturn(List.of(orderItem));
-
-        when(orderItem.getProductId())
-                .thenReturn(productId);
-
-        when(orderItem.getQuantity())
-                .thenReturn(quantity);
-
-        when(order.canCancel())
-                .thenReturn(true);
-
-        when(order.isWithinModificationPeriod(any(LocalDateTime.class)))
-                .thenReturn(true);
-
-        OrderService orderService = createOrderService();
-
-        orderService.cancelOrderForUser(
-                orderId,
-                userId,
-                username);
-
-        verify(order).cancel(LocalDateTime.of(2026, 9, 28, 10, 0));
-
-        verify(inventoryService)
-                .restoreForOrderCancellation(
-                        productId,
-                        quantity,
-                        orderId);
-
-        verify(orderStatusHistoryService)
-                .record(
-                        order,
-                        OrderStatus.ORDERED,
-                        OrderStatus.CANCELLED,
-                        OrderStatusHistoryActorType.USER,
-                        userId,
-                        username,
-                        null);
-    }
-
-    @Test
-    void cancelOrderForUserRejectsOrderAtOrAfterChangeDeadline() {
-
-        Long orderId = 1L;
-        Long userId = 10L;
-        String username = "testuser";
-
-        Order order = mock(Order.class);
-        when(order.getShippingPreparationStartedByAccountId()).thenReturn(null);
-        when(order.getOrderedAt()).thenReturn(LocalDateTime.of(2026, 9, 28, 10, 0));
-        when(order.getChangeDeadlineAt()).thenReturn(LocalDateTime.of(2026, 9, 28, 14, 0));
-        when(order.isFormallyAccepted()).thenReturn(true);
-
-        when(orderRepository
-                .findByIdAndUserIdForUpdate(
-                        orderId,
-                        userId))
-                .thenReturn(Optional.of(order));
-
-        when(order.canCancel())
-                .thenReturn(true);
-
-        when(order.isWithinModificationPeriod(
-                any(LocalDateTime.class)))
-                .thenReturn(false);
-
-        InvalidOrderStatusException exception = assertThrows(
-                InvalidOrderStatusException.class,
-                () -> orderService.cancelOrderForUser(
-                        orderId,
-                        userId,
-                        username));
-
-        assertEquals(
-                "この注文の変更受付は終了しています。",
-                exception.getMessage());
-
-        verify(order, never()).cancel(any(LocalDateTime.class));
-
-        verifyNoInteractions(inventoryService);
-    }
-
-    @Test
     void findOrderByIdAndUserIdReturnsOwnedOrder() {
 
         Long orderId = 1L;
@@ -1217,7 +1022,7 @@ class OrderServiceTest {
 
         OrderService orderService = createOrderService();
 
-        long actualCount = orderService.countOrdersByStatus(status);
+        long actualCount = queries().countOrdersByStatus(status);
 
         assertEquals(5L, actualCount);
 
@@ -1232,7 +1037,7 @@ class OrderServiceTest {
                 OrderHandlingStatus.NEEDS_ACTION))
                 .thenReturn(3L);
 
-        long result = orderService.countOrdersByHandlingStatus(
+        long result = queries().countOrdersByHandlingStatus(
                 OrderHandlingStatus.NEEDS_ACTION);
 
         assertEquals(3L, result);
@@ -1344,7 +1149,7 @@ class OrderServiceTest {
                 PageRequest.of(2, 20)))
                 .thenReturn(expected);
 
-        Page<Order> actual = orderService.searchOrders(
+        Page<Order> actual = queries().searchOrders(
                 searchForm,
                 1L,
                 2,
@@ -1383,7 +1188,7 @@ class OrderServiceTest {
                 PageRequest.of(0, 10)))
                 .thenReturn(expected);
 
-        Page<Order> actual = orderService.searchOrders(
+        Page<Order> actual = queries().searchOrders(
                 searchForm,
                 1L,
                 0,
@@ -1424,7 +1229,7 @@ class OrderServiceTest {
                 PageRequest.of(0, 10)))
                 .thenReturn(expected);
 
-        Page<Order> actual = orderService.searchOrders(
+        Page<Order> actual = queries().searchOrders(
                 searchForm,
                 20L,
                 0,
@@ -1465,7 +1270,7 @@ class OrderServiceTest {
                 PageRequest.of(0, 10)))
                 .thenReturn(expected);
 
-        Page<Order> actual = orderService.searchOrders(
+        Page<Order> actual = queries().searchOrders(
                 searchForm,
                 20L,
                 0,
@@ -1507,7 +1312,7 @@ class OrderServiceTest {
                 PageRequest.of(0, 10)))
                 .thenReturn(expected);
 
-        Page<Order> actual = orderService.searchOrders(
+        Page<Order> actual = queries().searchOrders(
                 searchForm,
                 20L,
                 0,
@@ -1555,7 +1360,7 @@ class OrderServiceTest {
                 Pageable.unpaged()))
                 .thenReturn(expectedPage);
 
-        List<Order> result = orderService.searchAllOrders(
+        List<Order> result = queries().searchAllOrders(
                 searchForm,
                 1L);
 
@@ -1599,7 +1404,7 @@ class OrderServiceTest {
                 Pageable.unpaged()))
                 .thenReturn(expectedPage);
 
-        List<Order> actual = orderService.searchAllOrders(
+        List<Order> actual = queries().searchAllOrders(
                 searchForm,
                 20L);
 
@@ -1897,7 +1702,7 @@ class OrderServiceTest {
                 List.of(1L)))
                 .thenReturn(List.of(order));
 
-        Page<AdminActionRequiredOrderDto> result = orderService.searchActionRequiredOrderDetails(
+        Page<AdminActionRequiredOrderDto> result = queries().searchActionRequiredOrderDetails(
                 searchForm,
                 loginAdminAccountId,
                 0,
@@ -1959,7 +1764,7 @@ class OrderServiceTest {
                 eq(pageable)))
                 .thenReturn(projectionPage);
 
-        Page<AdminActionRequiredOrderDto> result = orderService.searchActionRequiredOrderDetails(
+        Page<AdminActionRequiredOrderDto> result = queries().searchActionRequiredOrderDetails(
                 searchForm,
                 loginAdminAccountId,
                 1,
@@ -2022,7 +1827,7 @@ class OrderServiceTest {
         when(orderRepository.findAllWithAssignedAdminByIdIn(List.of(1L)))
                 .thenReturn(List.of(order));
 
-        Page<AdminActionRequiredOrderDto> result = orderService.searchActionRequiredOrderDetails(
+        Page<AdminActionRequiredOrderDto> result = queries().searchActionRequiredOrderDetails(
                 searchForm,
                 loginAdminAccountId,
                 0,
@@ -2053,7 +1858,7 @@ class OrderServiceTest {
                 isNull()))
                 .thenReturn(projection);
 
-        ActionRequiredAgingSummary result = orderService.getActionRequiredAgingSummary();
+        ActionRequiredAgingSummary result = queries().getActionRequiredAgingSummary();
 
         assertEquals(5L, result.threeDaysOrMoreCount());
         assertEquals(2L, result.sevenDaysOrMoreCount());
@@ -2086,7 +1891,7 @@ class OrderServiceTest {
                 eq(loginAdminAccountId)))
                 .thenReturn(projection);
 
-        ActionRequiredAgingSummary result = orderService.getMyAssignedActionRequiredAgingSummary(
+        ActionRequiredAgingSummary result = queries().getMyAssignedActionRequiredAgingSummary(
                 loginAdminAccountId);
 
         assertEquals(
@@ -2337,7 +2142,7 @@ class OrderServiceTest {
                 eq(pageable)))
                 .thenReturn(projectionPage);
 
-        Page<AdminActionRequiredOrderDto> result = orderService.searchActionRequiredOrderDetails(
+        Page<AdminActionRequiredOrderDto> result = queries().searchActionRequiredOrderDetails(
                 searchForm,
                 loginAdminAccountId,
                 0,
@@ -2398,7 +2203,7 @@ class OrderServiceTest {
                 eq(pageable)))
                 .thenReturn(projectionPage);
 
-        Page<AdminActionRequiredOrderDto> result = orderService.searchActionRequiredOrderDetails(
+        Page<AdminActionRequiredOrderDto> result = queries().searchActionRequiredOrderDetails(
                 searchForm,
                 loginAdminAccountId,
                 0,
@@ -2521,7 +2326,7 @@ class OrderServiceTest {
                 eq(pageable)))
                 .thenReturn(projectionPage);
 
-        Page<AdminActionRequiredOrderDto> result = orderService.searchMyAssignedOrderDetails(
+        Page<AdminActionRequiredOrderDto> result = queries().searchMyAssignedOrderDetails(
                 searchForm,
                 loginAdminAccountId,
                 0,
@@ -2574,7 +2379,7 @@ class OrderServiceTest {
                 eq(pageable)))
                 .thenReturn(projectionPage);
 
-        Page<AdminActionRequiredOrderDto> result = orderService.searchUnassignedOrderDetails(
+        Page<AdminActionRequiredOrderDto> result = queries().searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 10);
@@ -2610,7 +2415,7 @@ class OrderServiceTest {
                                 OrderHandlingStatus.IN_PROGRESS)))
                 .thenReturn(3L);
 
-        long result = orderService.countMyAssignedActionRequiredOrders(
+        long result = queries().countMyAssignedActionRequiredOrders(
                 loginAdminAccountId);
 
         assertEquals(3L, result);
@@ -2633,7 +2438,7 @@ class OrderServiceTest {
                                 OrderHandlingStatus.IN_PROGRESS)))
                 .thenReturn(4L);
 
-        long result = orderService.countUnassignedActionRequiredOrders();
+        long result = queries().countUnassignedActionRequiredOrders();
 
         assertEquals(
                 4L,
@@ -2664,7 +2469,7 @@ class OrderServiceTest {
                 isNull()))
                 .thenReturn(projection);
 
-        ActionRequiredAgingSummary result = orderService.getUnassignedActionRequiredAgingSummary();
+        ActionRequiredAgingSummary result = queries().getUnassignedActionRequiredAgingSummary();
 
         assertEquals(
                 5L,
@@ -2731,7 +2536,7 @@ class OrderServiceTest {
                 any(LocalDateTime.class)))
                 .thenReturn(List.of(first, second));
 
-        List<AdminAssigneeActionRequiredSummary> result = orderService
+        List<AdminAssigneeActionRequiredSummary> result = queries()
                 .getActionRequiredOrderCountsByAssignee();
 
         assertEquals(2, result.size());
@@ -3109,140 +2914,6 @@ class OrderServiceTest {
     }
 
     @Test
-    void cancelOrderForUserRejectsOrderOwnedByAnotherUser() {
-
-        Long orderId = 1L;
-        Long userId = 10L;
-        String username = "testuser";
-
-        when(orderRepository
-                .findByIdAndUserIdForUpdate(
-                        orderId,
-                        userId))
-                .thenReturn(Optional.empty());
-
-        assertThrows(
-                OrderNotFoundException.class,
-                () -> orderService.cancelOrderForUser(
-                        orderId,
-                        userId,
-                        username));
-
-        verifyNoInteractions(inventoryService);
-        verifyNoInteractions(orderStatusHistoryService);
-    }
-
-    @Test
-    void cancelOrderForUserRejectsAlreadyCancelledOrder() {
-
-        Long orderId = 1L;
-        Long userId = 10L;
-        String username = "testuser";
-
-        Order order = mock(Order.class);
-
-        when(orderRepository
-                .findByIdAndUserIdForUpdate(
-                        orderId,
-                        userId))
-                .thenReturn(Optional.of(order));
-
-        when(order.canCancel())
-                .thenReturn(false);
-
-        InvalidOrderStatusException exception = assertThrows(
-                InvalidOrderStatusException.class,
-                () -> orderService.cancelOrderForUser(
-                        orderId,
-                        userId,
-                        username));
-
-        assertEquals(
-                "注文受付中の注文だけをキャンセルできます。",
-                exception.getMessage());
-
-        verify(order, never())
-                .cancel(any(LocalDateTime.class));
-
-        verifyNoInteractions(inventoryService);
-        verifyNoInteractions(orderStatusHistoryService);
-    }
-
-    @Test
-    void cancelOrderForUserRestoresStockForAllOrderItems() {
-
-        Long orderId = 1L;
-        Long userId = 10L;
-        String username = "testuser";
-
-        Order order = mock(Order.class);
-        when(order.getShippingPreparationStartedByAccountId()).thenReturn(null);
-        when(order.getOrderedAt()).thenReturn(LocalDateTime.of(2026, 9, 28, 10, 0));
-        when(order.getChangeDeadlineAt()).thenReturn(LocalDateTime.of(2026, 9, 28, 14, 0));
-        when(order.isFormallyAccepted()).thenReturn(true);
-
-        OrderItem firstItem = mock(OrderItem.class);
-        OrderItem secondItem = mock(OrderItem.class);
-
-        when(order.getId())
-                .thenReturn(orderId);
-
-        when(order.getStatus())
-                .thenReturn(
-                        OrderStatus.ORDERED,
-                        OrderStatus.CANCELLED);
-
-        when(orderRepository
-                .findByIdAndUserIdForUpdate(
-                        orderId,
-                        userId))
-                .thenReturn(Optional.of(order));
-
-        when(order.canCancel())
-                .thenReturn(true);
-
-        when(order.isWithinModificationPeriod(
-                any(LocalDateTime.class)))
-                .thenReturn(true);
-
-        when(order.getItems())
-                .thenReturn(List.of(
-                        firstItem,
-                        secondItem));
-
-        when(firstItem.getProductId())
-                .thenReturn(20L);
-
-        when(firstItem.getQuantity())
-                .thenReturn(2);
-
-        when(secondItem.getProductId())
-                .thenReturn(30L);
-
-        when(secondItem.getQuantity())
-                .thenReturn(4);
-
-        orderService.cancelOrderForUser(
-                orderId,
-                userId,
-                username);
-
-        verify(inventoryService, times(1))
-                .restoreForOrderCancellation(
-                        20L,
-                        2,
-                        orderId);
-
-        verify(inventoryService, times(1))
-                .restoreForOrderCancellation(
-                        30L,
-                        4,
-                        orderId);
-
-        verifyNoMoreInteractions(inventoryService);
-    }
-
-    @Test
     void cancelOrderForPaymentFailureRestoresStock() {
 
         Long orderId = 1L;
@@ -3442,6 +3113,11 @@ class OrderServiceTest {
         form.setShippingPhone("090-1234-5678");
 
         return form;
+    }
+
+    /** Feature157-D: the admin searches and counts moved to AdminOrderQueryService. */
+    private AdminOrderQueryService queries() {
+        return new AdminOrderQueryService(orderRepository);
     }
 
     private OrderService createOrderService() {

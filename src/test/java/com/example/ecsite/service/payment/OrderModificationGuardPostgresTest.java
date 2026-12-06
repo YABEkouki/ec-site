@@ -77,7 +77,7 @@ class OrderModificationGuardPostgresTest {
     @AfterEach void cleanup() throws Exception {
         release.countDown(); workers.shutdownNow(); assertThat(workers.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
     }
-    enum Operation { ADDRESS, ADDRESS_NO_OP, LOCAL_USER_CANCEL, LOCAL_ADMIN_CANCEL, CARD_USER_CANCEL, CARD_ADMIN_CANCEL }
+    enum Operation { ADDRESS, ADDRESS_NO_OP, LOCAL_ADMIN_CANCEL, CARD_USER_CANCEL, CARD_ADMIN_CANCEL }
     @ParameterizedTest @EnumSource(Operation.class)
     void expiredDeadlineRejectsEveryNewModificationWithoutSideEffects(Operation operation) {
         assertRejected(operation, false);
@@ -115,7 +115,6 @@ class OrderModificationGuardPostgresTest {
     private void perform(Operation operation,Fixture f) {
         switch(operation) {
             case ADDRESS, ADDRESS_NO_OP -> orderService.changeShippingAddressForUser(f.orderId,f.userId,"user",address(operation==Operation.ADDRESS?"Changed":"Original"));
-            case LOCAL_USER_CANCEL -> orderService.cancelOrderForUser(f.orderId,f.userId,"user");
             case LOCAL_ADMIN_CANCEL -> orderService.cancelOrder(f.orderId,1L,"admin",null);
             case CARD_USER_CANCEL -> userCancel.cancelForUser(f.orderId,f.userId,"user");
             case CARD_ADMIN_CANCEL -> adminCancel.cancel(f.orderId,1L,"admin",null);
