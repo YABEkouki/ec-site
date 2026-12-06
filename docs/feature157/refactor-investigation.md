@@ -646,3 +646,48 @@
 - 将来、請求書払い・銀行引き落とし・代引きを予定している。
   - そのため、E-4c と「支払済み」の扱いは、E-4b のあとで決め直す。
   - アプリから「支払済み」の扱いを今は消さない。新しい支払い方法を設計するときに、受付の形や出荷へ進む条件と一緒に決めることをすすめる。
+
+## 19. 157-E4b の途中経過（12/06 夜）
+
+### 19.1 移したもの
+
+| 群 | クラス | 形 |
+|---|---|---|
+| DB を使わない | `PaymentSafetyClassifierTest` | 受付済み（Java だけで作る） |
+| リポジトリ | 履歴・メモ・決済・在庫の 9 クラス | 受付前（期限は使わない） |
+| 決済の照合・監査 | 7 クラス | 受付前 |
+| 決済・カード登録 | `CheckoutPaymentPrivacyPostgresTest`、`CheckoutSavedCardPostgresTest`、`CaptureRequestStorePostgresTest`、`PaymentShippingPreparationValidationPostgresTest`、`PaymentBusinessConnectionPostgresTest` | 受付前。取り消しを試すところだけ、本番と同じく与信の成功と一緒に受け付ける |
+| 売上の確定 | `CaptureShipmentPolicyPostgresTest`、`CaptureShipmentFlowPostgresTest`、`ShippedCaptureReadModelsPostgresTest`、`PayJpAuthorizationCaptureContractPostgresTest` | 受付済み＋専用の DB で期限の後へ |
+| 決済のガード・結果の反映 | `OrderModificationGuardPostgresTest`、`OrderPaymentGuardPostgresTest`、`PaymentResultApplicationPostgresTest` | 受付済み＋専用の DB。期限を 10 分先にしてから受け付ける |
+
+- カードの決済がない注文（「支払済み」も含む）は、18.5 で決めたとおり LEGACY のまま残した。
+- LEGACY ならではの動き、または壊れた形を確かめているテストもそのまま残した（`OrderShippingPreparationViewFactoryTest`、`OrderFormalAcceptanceTest`、`OrderModificationPolicyTest`）。
+
+### 19.2 共通の部品に足したもの
+
+- `ShiftableClockPostgres.register`：時刻を進める DB をクラスに 1 つ立てる。
+  - DB の名前は 63 文字に収める。それを超えると PostgreSQL が名前を切り詰め、接続先の確かめで止まるため。
+- `ShiftableClockConfiguration`：アプリの `Clock` を、DB と一緒に進める。
+  - 決済の処理は、Java の時計と DB の時刻を比べる。例えば、売上の確定の送信期間と、送り直しの 23 時間。
+  - 本番では 2 つの時計は同じ時刻を指すので、テストでもそろえる。
+- `AcceptedOrders.openFor`：次に受け付けた注文の期限が、指定した時間だけ先になるところまで、DB の時刻を進める。
+  - 期限を過ぎさせるときに進める幅が小さくなる。そのため、送り直しの 23 時間のような、期限とは別の時刻の決まりを越えない。
+
+### 19.3 わかったこと
+
+- アプリの本体には、`Clock` を通さずに Java の時計を直接読むところが 47 か所ある。
+  - 会員・お知らせ・商品などが中心で、決済の処理は `Clock` を通している。
+  - テストで DB の時刻を進めても、そこは進まない。
+- `PaymentSynchronizationPostgresTest` と `PaymentOperationStartPostgresTest` は、移すと、カードの決済がない注文で新しい与信を始めるテストが「処理中のまま古い」として止まった。
+  - 原因はまだ絞り込めていない。この 2 クラスは元に戻し、LEGACY のままにしてある。
+
+### 19.4 残り
+
+- `PaymentSynchronizationPostgresTest`、`PaymentOperationStartPostgresTest`（19.3）
+- 倉庫の 3 クラス：`WarehouseExportPostgresTest`、`WarehouseShipmentImportPostgresTest`、`WarehouseShipmentSystemActorPostgresTest`
+  - 期限を好きな営業日へ動かしている。いちばん手間がかかる。
+- SQL で LEGACY の注文を作るクラス：
+  - 緊急出荷の 3 クラス、`OrderShippingMetadataPostgresTest`、`CaptureRequestPostgresTest`
+  - カレンダーの 2 クラス、`UnpaidOrderClosurePostgresTest`
+- 一括編集の土台：`PaymentSafetyExpandPostgresTest.order()` を使う 23 ファイル
+- `ManualOrderShipmentPostgresTest` など、「支払済み」と混ざっているもの：1 つずつ見る
