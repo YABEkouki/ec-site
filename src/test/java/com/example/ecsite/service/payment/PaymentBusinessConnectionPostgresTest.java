@@ -34,11 +34,12 @@ class PaymentBusinessConnectionPostgresTest {
     @Autowired EntityManager em;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean PaymentGateway gateway;
+    @Autowired org.springframework.context.ApplicationContext context;
     <T>T tx(Supplier<T> work){return new TransactionTemplate(manager).execute(s->work.get());}
     Long order() {return tx(()->{
         var now=orders.findCurrentTimeInTokyo();
         var user=new User();user.setUsername("purpose-"+UUID.randomUUID());user.setPassword("password");user.setEnabled(true);user.setCreatedAt(now);user.setUpdatedAt(now);users.saveAndFlush(user);
-        var o=orders.saveAndFlush(TestOrders.legacy(user.getId(),100,now,now.plusHours(1)));
+        var o=orders.saveAndFlush(TestOrders.awaiting(user.getId(),100,now));
         histories.record(o,null,OrderStatus.ORDERED,OrderStatusHistoryActorType.USER,user.getId(),user.getUsername(),null);
         return o.getId();
     });}
@@ -58,6 +59,9 @@ class PaymentBusinessConnectionPostgresTest {
         Long id=order();var started=tx(()->service.startAuthorization(orders.findByIdForUpdate(id).orElseThrow()));
         var auth=tx(()->{var o=orders.findByIdForUpdate(id).orElseThrow();service.setProviderPaymentId(o,started.snapshot(),"pfw_cancel_"+id);return PaymentOperationSnapshot.from(transactions.findById(started.transactionId()).orElseThrow());});
         assertThat(tx(()->service.applyAuthorizationResult(orders.findByIdForUpdate(id).orElseThrow(),auth,new AuthorizationResult(AuthorizationResultStatus.AUTHORIZED,auth.providerPaymentId(),null,null)))).isEqualTo(PaymentResultApplication.APPLIED);
+        // Feature157-E4b: production accepts the order with the successful initial authorization (PaymentAuthorizationService).
+        tx(()->{com.example.ecsite.support.AcceptedOrders.accept(context,orders.findByIdForUpdate(id).orElseThrow(),
+            payments.findById(started.paymentId()).orElseThrow(),transactions.findById(started.transactionId()).orElseThrow());return null;});
         var cancel=tx(()->service.startCancellation(orders.findByIdForUpdate(id).orElseThrow(),new PaymentTransactionInitiator(PaymentTransactionInitiatorType.ADMIN,7L,"admin",null)));
         assertThat(cancel.snapshot().purpose()).isEqualTo(PaymentTransactionPurpose.ORDER_CANCELLATION);
         assertThat(tx(()->service.applyCancellationResult(orders.findByIdForUpdate(id).orElseThrow(),cancel.snapshot(),new CancellationResult(CancellationResultStatus.CANCELLED,auth.providerPaymentId())))).isEqualTo(PaymentResultApplication.APPLIED);
