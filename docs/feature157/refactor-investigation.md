@@ -378,3 +378,36 @@
 - 対象を絞った 29 クラス（663 件）：すべて PASS。
   - 1 回目は `AdminOrderControllerTest` の 1 件が失敗した。原因は、詳細画面の部品で注文の ID の扱いを変えてしまったこと。もとと同じ扱い（取消の記録の欄は URL の ID、ほかは注文の ID で、部品があるときだけ読む）に戻した。
 - 全体の回帰：389 クラス（5,619 件）すべて PASS（9:30〜11:09）。今回は、起動の失敗も起きなかった。
+
+## 13. 157-D2 の結果：管理画面の検索と集計を OrderService から出した
+
+ブランチ `feature/157-d2-order-queries`（`e9cc7d1` から）。
+
+### 13.1 変えたこと（`c564ddf`）
+
+- `AdminOrderQueryService`（新、453 行、`OrderRepository` だけを使う）に、管理画面の検索と集計の 13 メソッドを中身を変えずに移した。
+  - `searchOrders`、`searchAllOrders`、`searchActionRequiredOrderDetails`、`searchMyAssignedOrderDetails`、`searchUnassignedOrderDetails`
+  - `countMyAssignedActionRequiredOrders`、`countUnassignedActionRequiredOrders`、`countOrdersByStatus`、`countOrdersByHandlingStatus`
+  - `getActionRequiredAgingSummary`、`getMyAssignedActionRequiredAgingSummary`、`getUnassignedActionRequiredAgingSummary`、`getActionRequiredOrderCountsByAssignee`
+  - 下請けの private メソッドと、与信期限の部品の setter も一緒に移した。日付の下請け `resolveFrom`・`resolveToExclusive` は、フォームを受ける版と `LocalDate` を受ける版の 2 組あったので、`LocalDate` 版の 1 組にまとめた。
+- `OrderService` は 1,273 行から 763 行になった。
+- `AdminController`（管理画面のトップ）、`AdminOrderWorkQueueController`、`AdminOrderController` の一覧と CSV は、検索に新しいサービスを使う。
+- アプリから呼ばれていなかったものを消した。
+  - `OrderService.markAsShippedAfterPaymentCapture` と `Order.markAsShippedAfterPaymentCapture`
+  - `OrderService.findAllOrders` と、これだけが使っていた `OrderRepository` のクエリー 2 つ（`findAllByOrderByOrderedAtDesc`、`findByStatusOrderByOrderedAtDesc`）
+  - `OrderService.cancelOrderForUser`（決済の取消を通らずに注文を取り消す古い入口）
+
+### 13.2 テストの変更
+
+- `OrderServiceTest`：消したメソッドのテスト 8 件を消した。検索のテストは、`queries()`（`new AdminOrderQueryService(orderRepository)`）を通して呼ぶように変えただけ。専用のテストクラスに分けるのは 157-E で行う。
+- `OrderShippingPreparationPostgresTest`：`LOCAL_CUSTOMER_CANCEL` のケースを消した（1 件）。
+- `OrderModificationGuardPostgresTest`：`LOCAL_USER_CANCEL` のケースを消した（2 つのパラメーター化テストから 1 件ずつ、計 2 件）。
+- お客さまが実際に通るキャンセル（`CARD_USER_CANCEL`）のケースは、どちらにも残っている。
+- 検索をモックしていたテスト（`AdminOrderControllerTest`、`AdminControllerTest`、`AdminOrderAuthorizationExpiryViewTest`、`OrderShipmentTrackingViewTest`、`AdminOrderShippingPreparationViewTest`）と、Postgres テスト 2 クラス（`ShippedCaptureReadModelsPostgresTest`、`WarehouseExportPostgresTest`）は、呼び先を新しいサービスに変えた。
+
+### 13.3 テスト
+
+- 対象を絞った 54 クラス（1,138 件）：すべて PASS。
+- 全体の回帰：389 クラス（5,608 件）すべて PASS（12:05〜13:50）。
+  - D1 の全体（5,619 件）との差 11 件は、上の消したテスト（8＋1＋2）と一致する。ほかのクラスの件数は変わっていない。
+  - 起動の失敗も、READ_ONLY_CONNECTION の失敗も起きなかった。
