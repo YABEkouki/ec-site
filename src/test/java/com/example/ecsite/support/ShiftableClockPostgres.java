@@ -22,7 +22,14 @@ public final class ShiftableClockPostgres {
     public static final String IMAGE="ecsite-test/postgres-faketime:17";
     private static final String OFFSET="/etc/faketime/offset";
     private static final Map<String,Long> OFFSETS=new ConcurrentHashMap<>();
+    private static volatile PostgreSQLContainer REGISTERED;
     private ShiftableClockPostgres() {}
+
+    /** The container the last {@link #register} call started (test classes run one after another). */
+    public static PostgreSQLContainer registered() {
+        if(REGISTERED==null) throw new IllegalStateException("No ShiftableClockPostgres was registered");
+        return REGISTERED;
+    }
 
     /** Builds the image (the first build downloads libfaketime from Debian; later builds use the Docker cache),
      * applies the caller's database name and server settings, and starts the container. */
@@ -51,11 +58,18 @@ public final class ShiftableClockPostgres {
      * application and Flyway at it. Stop it in {@code @AfterAll}.
      */
     public static PostgreSQLContainer register(org.springframework.test.context.DynamicPropertyRegistry properties, String name) {
+        return register(properties,name,c->c);
+    }
+
+    /** As {@link #register(org.springframework.test.context.DynamicPropertyRegistry,String)}, with more container settings. */
+    public static PostgreSQLContainer register(org.springframework.test.context.DynamicPropertyRegistry properties, String name,
+            java.util.function.UnaryOperator<PostgreSQLContainer> more) {
         // PostgreSQL cuts names at 63 bytes; the database guard then sees another name, so refuse that here.
         String databaseName="isolated_"+name+"_"+java.util.UUID.randomUUID().toString().replace("-","").substring(0,16);
         if(!name.matches("[a-z0-9_]+") || databaseName.length()>63) throw new IllegalArgumentException("Test database name too long or invalid: "+name);
-        var database=start(c->c.withDatabaseName(databaseName)
-            .withUsername(name+"_test").withPassword(java.util.UUID.randomUUID().toString()));
+        var database=start(c->more.apply(c.withDatabaseName(databaseName)
+            .withUsername(name+"_test").withPassword(java.util.UUID.randomUUID().toString())));
+        REGISTERED=database;
         properties.add("ecsite.test.database-mode",()->"testcontainers");
         properties.add("spring.datasource.url",database::getJdbcUrl);
         properties.add("spring.datasource.username",database::getUsername);

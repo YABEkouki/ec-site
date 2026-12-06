@@ -47,6 +47,29 @@ public final class AcceptedOrders {
         return deadline;
     }
 
+    /**
+     * Moves the database clock forward so that an order accepted next gets a change deadline about {@code window}
+     * ahead (the deadline rule of the database, f150_change_deadline). Tests that later move past the deadline then
+     * move the clock only a little, so time-based rules unrelated to the deadline (for example the 23-hour limit for
+     * resending a PAY.JP request) are not crossed by the move itself. {@code window} must be under 14 hours.
+     */
+    public static void openFor(PostgreSQLContainer database, JdbcTemplate jdbc, Duration window) {
+        if (window.isNegative() || window.compareTo(Duration.ofHours(14)) >= 0) throw new IllegalArgumentException("window");
+        LocalDateTime now = now(jdbc);
+        LocalDateTime deadline = deadlineIfAcceptedAt(jdbc, now);
+        if (Duration.between(now, deadline).compareTo(window) < 0) {
+            ShiftableClockPostgres.advance(database, Duration.between(now, deadline.plusSeconds(1)));
+            now = now(jdbc);
+            deadline = deadlineIfAcceptedAt(jdbc, now);
+        }
+        LocalDateTime target = deadline.minus(window);
+        if (now.isBefore(target)) ShiftableClockPostgres.advance(database, Duration.between(now, target));
+    }
+
+    private static LocalDateTime deadlineIfAcceptedAt(JdbcTemplate jdbc, LocalDateTime at) {
+        return jdbc.queryForObject("select f150_change_deadline(?)", LocalDateTime.class, at);
+    }
+
     private static LocalDateTime now(JdbcTemplate jdbc) {
         return jdbc.queryForObject("select timezone('Asia/Tokyo',clock_timestamp())", LocalDateTime.class);
     }
