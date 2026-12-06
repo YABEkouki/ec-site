@@ -691,3 +691,15 @@
   - カレンダーの 2 クラス、`UnpaidOrderClosurePostgresTest`
 - 一括編集の土台：`PaymentSafetyExpandPostgresTest.order()` を使う 23 ファイル
 - `ManualOrderShipmentPostgresTest` など、「支払済み」と混ざっているもの：1 つずつ見る
+
+### 19.5 決まったこと（12/06）
+
+- E-4b は (a)(d) までにする。
+  - (a)：決済の 2 クラス
+  - (d)：SQL で LEGACY の注文を作る約 8 クラス
+- 次の 2 つは LEGACY のまま残す。E-4c（新しい支払い方法の設計）を決めるときに見直す。
+  - 倉庫の 3 クラス：テストごとに過去の別々の営業日を期限にしている
+  - 一括編集の土台の 23 ファイル
+- (a) のために、アプリの 6 つのサービスが共通の `Clock` を受け取るように直す。
+  - 対象：`PaymentService`、`OrderService`、`ProductService`、`SalesDashboardService`、`PaymentReconciliationService`、`SavedCardService`
+  - 今は自分用のシステム時計を持っている。本番の動きは変わらない。
