@@ -23,7 +23,7 @@ import com.example.ecsite.entity.OrderHandlingStatus;
 import com.example.ecsite.entity.OrderStatus;
 import com.example.ecsite.security.AdminUserDetails;
 import com.example.ecsite.service.AdminPaymentDiscrepancyService;
-import com.example.ecsite.service.OrderService;
+import com.example.ecsite.service.AdminOrderQueryService;
 import com.example.ecsite.service.ProductService;
 
 @WebMvcTest(AdminController.class)
@@ -33,7 +33,7 @@ class AdminControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private OrderService orderService;
+    private AdminOrderQueryService orderQueries;
 
     @MockitoBean
     private ProductService productService;
@@ -62,27 +62,27 @@ class AdminControllerTest {
     @Test
     void indexAddsOrderSummariesToModel() throws Exception {
 
-        when(orderService.countOrdersByStatus(OrderStatus.ORDERED))
+        when(orderQueries.countOrdersByStatus(OrderStatus.ORDERED))
                 .thenReturn(1L);
-        when(orderService.countOrdersByStatus(OrderStatus.PAID))
+        when(orderQueries.countOrdersByStatus(OrderStatus.PAID))
                 .thenReturn(2L);
-        when(orderService.countOrdersByStatus(OrderStatus.SHIPPED))
+        when(orderQueries.countOrdersByStatus(OrderStatus.SHIPPED))
                 .thenReturn(3L);
-        when(orderService.countOrdersByStatus(OrderStatus.CANCELLED))
+        when(orderQueries.countOrdersByStatus(OrderStatus.CANCELLED))
                 .thenReturn(4L);
 
-        when(orderService.countOrdersByHandlingStatus(OrderHandlingStatus.NONE))
+        when(orderQueries.countOrdersByHandlingStatus(OrderHandlingStatus.NONE))
                 .thenReturn(10L);
-        when(orderService.countOrdersByHandlingStatus(OrderHandlingStatus.NEEDS_ACTION))
+        when(orderQueries.countOrdersByHandlingStatus(OrderHandlingStatus.NEEDS_ACTION))
                 .thenReturn(5L);
-        when(orderService.countOrdersByHandlingStatus(OrderHandlingStatus.IN_PROGRESS))
+        when(orderQueries.countOrdersByHandlingStatus(OrderHandlingStatus.IN_PROGRESS))
                 .thenReturn(3L);
-        when(orderService.countOrdersByHandlingStatus(OrderHandlingStatus.RESOLVED))
+        when(orderQueries.countOrdersByHandlingStatus(OrderHandlingStatus.RESOLVED))
                 .thenReturn(8L);
 
         ActionRequiredAgingSummary agingSummary = new ActionRequiredAgingSummary(4L, 2L);
 
-        when(orderService.getActionRequiredAgingSummary())
+        when(orderQueries.getActionRequiredAgingSummary())
                 .thenReturn(agingSummary);
 
         Long adminId = 20L;
@@ -98,7 +98,7 @@ class AdminControllerTest {
                 3L,
                 1L);
 
-        when(orderService.getMyAssignedActionRequiredAgingSummary(
+        when(orderQueries.getMyAssignedActionRequiredAgingSummary(
                 adminId))
                 .thenReturn(myAssignedAgingSummary);
 
@@ -107,15 +107,15 @@ class AdminControllerTest {
                 adminUser.getPassword(),
                 adminUser.getAuthorities());
 
-        when(orderService.countMyAssignedActionRequiredOrders(adminId))
+        when(orderQueries.countMyAssignedActionRequiredOrders(adminId))
                 .thenReturn(2L);
 
-        when(orderService.countUnassignedActionRequiredOrders())
+        when(orderQueries.countUnassignedActionRequiredOrders())
                 .thenReturn(4L);
 
         ActionRequiredAgingSummary unassignedAgingSummary = new ActionRequiredAgingSummary(5L, 2L);
 
-        when(orderService.getUnassignedActionRequiredAgingSummary())
+        when(orderQueries.getUnassignedActionRequiredAgingSummary())
                 .thenReturn(unassignedAgingSummary);
 
         List<AdminAssigneeActionRequiredSummary> assigneeSummaries = List.of(
@@ -134,7 +134,7 @@ class AdminControllerTest {
                         1L,
                         0L));
 
-        when(orderService.getActionRequiredOrderCountsByAssignee())
+        when(orderQueries.getActionRequiredOrderCountsByAssignee())
                 .thenReturn(assigneeSummaries);
 
         when(adminPaymentDiscrepancyService.countOpen())
@@ -161,16 +161,16 @@ class AdminControllerTest {
                 .andExpect(model().attribute("openPaymentDiscrepancyCount", 1L))
                 .andExpect(model().attribute("orderHoldSummary", holdSummary));
 
-        verify(orderService)
+        verify(orderQueries)
                 .getMyAssignedActionRequiredAgingSummary(adminId);
 
-        verify(orderService)
+        verify(orderQueries)
                 .countUnassignedActionRequiredOrders();
 
-        verify(orderService)
+        verify(orderQueries)
                 .getUnassignedActionRequiredAgingSummary();
 
-        verify(orderService)
+        verify(orderQueries)
                 .getActionRequiredOrderCountsByAssignee();
 
         verify(adminPaymentDiscrepancyService)
@@ -180,9 +180,9 @@ class AdminControllerTest {
     @Test
     void indexStillRendersWhenOrderHoldSummaryIsUnavailable() throws Exception {
         var empty = new ActionRequiredAgingSummary(0L, 0L);
-        when(orderService.getActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
+        when(orderQueries.getActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
         when(orderHoldViewService.summary())
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("down"));
         AdminUserDetails adminUser = new AdminUserDetails(20L, "admin", "password", true,
@@ -201,9 +201,9 @@ class AdminControllerTest {
     @Test
     void indexShowsAuthorizationExpiryCountsWithFilterLinks() throws Exception {
         var empty = new ActionRequiredAgingSummary(0L, 0L);
-        when(orderService.getActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
+        when(orderQueries.getActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
         AdminUserDetails adminUser = new AdminUserDetails(20L, "admin", "password", true,
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         var auth = authentication(new UsernamePasswordAuthenticationToken(adminUser, adminUser.getPassword(), adminUser.getAuthorities()));
@@ -226,9 +226,9 @@ class AdminControllerTest {
     @Test
     void indexShowsUnpaidOrderCounts() throws Exception {
         var empty = new ActionRequiredAgingSummary(0L, 0L);
-        when(orderService.getActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
+        when(orderQueries.getActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
         AdminUserDetails adminUser = new AdminUserDetails(20L, "admin", "password", true,
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         var auth = authentication(new UsernamePasswordAuthenticationToken(adminUser, adminUser.getPassword(), adminUser.getAuthorities()));
@@ -247,9 +247,9 @@ class AdminControllerTest {
     @Test
     void indexShowsEmergencyShippingCountsWithFilterLinks() throws Exception {
         var empty = new ActionRequiredAgingSummary(0L, 0L);
-        when(orderService.getActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
+        when(orderQueries.getActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
         AdminUserDetails adminUser = new AdminUserDetails(20L, "admin", "password", true,
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         var auth = authentication(new UsernamePasswordAuthenticationToken(adminUser, adminUser.getPassword(), adminUser.getAuthorities()));
@@ -273,9 +273,9 @@ class AdminControllerTest {
     @Test
     void indexShowsWarehouseFileOutputCounts() throws Exception {
         var empty = new ActionRequiredAgingSummary(0L, 0L);
-        when(orderService.getActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
-        when(orderService.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
+        when(orderQueries.getActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getUnassignedActionRequiredAgingSummary()).thenReturn(empty);
+        when(orderQueries.getMyAssignedActionRequiredAgingSummary(20L)).thenReturn(empty);
         AdminUserDetails adminUser = new AdminUserDetails(20L, "admin", "password", true,
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         var auth = authentication(new UsernamePasswordAuthenticationToken(adminUser, adminUser.getPassword(), adminUser.getAuthorities()));

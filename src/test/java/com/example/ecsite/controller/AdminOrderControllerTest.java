@@ -57,6 +57,7 @@ import com.example.ecsite.service.OrderContentChangeHistoryService;
 import com.example.ecsite.service.OrderCsvService;
 import com.example.ecsite.service.OrderHandlingStatusHistoryService;
 import com.example.ecsite.service.OrderNoteService;
+import com.example.ecsite.service.AdminOrderQueryService;
 import com.example.ecsite.service.OrderService;
 import com.example.ecsite.service.OrderShippingAddressHistoryService;
 import com.example.ecsite.service.OrderStatusHistoryService;
@@ -69,6 +70,9 @@ class AdminOrderControllerTest {
 
     @Mock
     private OrderService orderService;
+
+    @Mock
+    private AdminOrderQueryService orderQueries;
 
     @Mock
     private Model model;
@@ -132,12 +136,13 @@ class AdminOrderControllerTest {
                 adminAccountService,
                 new OrderShippingPreparationViewFactory(new com.example.ecsite.service.OrderModificationPolicy(),
                         java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo"))), paymentViewReader, mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class),
-                new AdminOrderViewParts());
+                new AdminOrderViewParts(),
+                orderQueries);
         paymentController = new AdminOrderPaymentController(
                 paymentCaptureService,
                 adminPaymentCancellationService,
                 mock(com.example.ecsite.service.payment.ExpiredAuthorizationCancellationService.class));
-        workQueueController = new AdminOrderWorkQueueController(orderService, adminAccountService);
+        workQueueController = new AdminOrderWorkQueueController(orderQueries, adminAccountService);
     }
 
     @Test
@@ -155,7 +160,7 @@ class AdminOrderControllerTest {
                 LocalDateTime.of(2026, 9, 28, 14, 0));
         Page<Order> orderPage = new PageImpl<>(List.of(order));
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -188,7 +193,7 @@ class AdminOrderControllerTest {
                 "admin/orders/list",
                 viewName);
 
-        verify(orderService).searchOrders(
+        verify(orderQueries).searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -236,7 +241,7 @@ class AdminOrderControllerTest {
                 LocalDateTime.of(2026, 9, 28, 14, 0));
         Page<Order> orderPage = new PageImpl<>(List.of(order));
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -254,7 +259,7 @@ class AdminOrderControllerTest {
                 "admin/orders/list",
                 viewName);
 
-        verify(orderService).searchOrders(
+        verify(orderQueries).searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -593,7 +598,7 @@ class AdminOrderControllerTest {
 
         Page<Order> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -611,7 +616,7 @@ class AdminOrderControllerTest {
                 "admin/orders/list",
                 viewName);
 
-        verify(orderService).searchOrders(
+        verify(orderQueries).searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -642,7 +647,7 @@ class AdminOrderControllerTest {
         byte[] csvBytes = "csv-data".getBytes(
                 StandardCharsets.UTF_8);
 
-        when(orderService.searchAllOrders(
+        when(orderQueries.searchAllOrders(
                 searchForm,
                 ADMIN_ID))
                 .thenReturn(orders);
@@ -675,7 +680,7 @@ class AdminOrderControllerTest {
                 csvBytes,
                 response.getBody());
 
-        verify(orderService)
+        verify(orderQueries)
                 .searchAllOrders(
                         searchForm,
                         ADMIN_ID);
@@ -957,7 +962,7 @@ class AdminOrderControllerTest {
         disabledAdmin.setUsername("admin02");
         disabledAdmin.setEnabled(false);
 
-        when(orderService.searchActionRequiredOrderDetails(
+        when(orderQueries.searchActionRequiredOrderDetails(
                 searchForm,
                 20L,
                 0,
@@ -980,7 +985,7 @@ class AdminOrderControllerTest {
                 "admin/orders/action-required",
                 viewName);
 
-        verify(orderService)
+        verify(orderQueries)
                 .searchActionRequiredOrderDetails(
                         searchForm,
                         20L,
@@ -1032,7 +1037,7 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchActionRequiredOrderDetails(
+        when(orderQueries.searchActionRequiredOrderDetails(
                 searchForm,
                 20L,
                 0,
@@ -1053,7 +1058,7 @@ class AdminOrderControllerTest {
                 "admin/orders/action-required",
                 viewName);
 
-        verify(orderService)
+        verify(orderQueries)
                 .searchActionRequiredOrderDetails(
                         searchForm,
                         20L,
@@ -1130,7 +1135,7 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchMyAssignedOrderDetails(
+        when(orderQueries.searchMyAssignedOrderDetails(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -1148,7 +1153,7 @@ class AdminOrderControllerTest {
                 "admin/orders/my-assigned",
                 viewName);
 
-        verify(orderService).searchMyAssignedOrderDetails(
+        verify(orderQueries).searchMyAssignedOrderDetails(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -1187,7 +1192,7 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchMyAssignedOrderDetails(
+        when(orderQueries.searchMyAssignedOrderDetails(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -1205,7 +1210,7 @@ class AdminOrderControllerTest {
                 "admin/orders/my-assigned",
                 viewName);
 
-        verify(orderService).searchMyAssignedOrderDetails(
+        verify(orderQueries).searchMyAssignedOrderDetails(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -1219,7 +1224,7 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchUnassignedOrderDetails(
+        when(orderQueries.searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 10))
@@ -1235,7 +1240,7 @@ class AdminOrderControllerTest {
                 "admin/orders/unassigned",
                 viewName);
 
-        verify(orderService).searchUnassignedOrderDetails(
+        verify(orderQueries).searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 10);
@@ -1270,7 +1275,7 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchUnassignedOrderDetails(
+        when(orderQueries.searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 100))
@@ -1286,7 +1291,7 @@ class AdminOrderControllerTest {
                 "admin/orders/unassigned",
                 viewName);
 
-        verify(orderService).searchUnassignedOrderDetails(
+        verify(orderQueries).searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 100);
@@ -1302,7 +1307,7 @@ class AdminOrderControllerTest {
 
         Page<Order> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 2,
@@ -1338,7 +1343,7 @@ class AdminOrderControllerTest {
 
         Page<Order> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 1,

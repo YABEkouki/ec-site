@@ -4,8 +4,8 @@ import com.example.ecsite.dto.ActionRequiredAgingSummary;
 import com.example.ecsite.entity.OrderHandlingStatus;
 import com.example.ecsite.entity.OrderStatus;
 import com.example.ecsite.security.AdminUserDetails;
+import com.example.ecsite.service.AdminOrderQueryService;
 import com.example.ecsite.service.AdminPaymentDiscrepancyService;
-import com.example.ecsite.service.OrderService;
 import com.example.ecsite.service.ProductService;
 import com.example.ecsite.service.emergency.AdminEmergencyShippingQueries;
 import com.example.ecsite.service.notification.AdminCustomerNotificationQueries;
@@ -26,18 +26,18 @@ import java.time.Duration;
 @Controller
 public class AdminController {
 
-    private final OrderService orderService;
+    private final AdminOrderQueryService orderQueries;
     private final ProductService productService;
     private final AdminPaymentDiscrepancyService adminPaymentDiscrepancyService;
     private final AdminOrderHoldViewService orderHoldViewService;
 
     public AdminController(
-            OrderService orderService,
+            AdminOrderQueryService orderQueries,
             ProductService productService,
             AdminPaymentDiscrepancyService adminPaymentDiscrepancyService,
             AdminOrderHoldViewService orderHoldViewService) {
 
-        this.orderService = orderService;
+        this.orderQueries = orderQueries;
         this.productService = productService;
         this.adminPaymentDiscrepancyService = adminPaymentDiscrepancyService;
         this.orderHoldViewService = orderHoldViewService;
@@ -49,55 +49,55 @@ public class AdminController {
             Model model) {
 
         model.addAttribute("orderedCount",
-                orderService.countOrdersByStatus(OrderStatus.ORDERED));
+                orderQueries.countOrdersByStatus(OrderStatus.ORDERED));
 
         model.addAttribute("paidCount",
-                orderService.countOrdersByStatus(OrderStatus.PAID));
+                orderQueries.countOrdersByStatus(OrderStatus.PAID));
 
         model.addAttribute("shippedCount",
-                orderService.countOrdersByStatus(OrderStatus.SHIPPED));
+                orderQueries.countOrdersByStatus(OrderStatus.SHIPPED));
 
         model.addAttribute("cancelledCount",
-                orderService.countOrdersByStatus(OrderStatus.CANCELLED));
+                orderQueries.countOrdersByStatus(OrderStatus.CANCELLED));
 
         model.addAttribute("normalHandlingCount",
-                orderService.countOrdersByHandlingStatus(OrderHandlingStatus.NONE));
+                orderQueries.countOrdersByHandlingStatus(OrderHandlingStatus.NONE));
 
         model.addAttribute("needsActionCount",
-                orderService.countOrdersByHandlingStatus(OrderHandlingStatus.NEEDS_ACTION));
+                orderQueries.countOrdersByHandlingStatus(OrderHandlingStatus.NEEDS_ACTION));
 
         model.addAttribute("inProgressCount",
-                orderService.countOrdersByHandlingStatus(OrderHandlingStatus.IN_PROGRESS));
+                orderQueries.countOrdersByHandlingStatus(OrderHandlingStatus.IN_PROGRESS));
 
         model.addAttribute("resolvedCount",
-                orderService.countOrdersByHandlingStatus(OrderHandlingStatus.RESOLVED));
+                orderQueries.countOrdersByHandlingStatus(OrderHandlingStatus.RESOLVED));
 
-        long myAssignedOrderCount = orderService.countMyAssignedActionRequiredOrders(loginUser.getId());
+        long myAssignedOrderCount = orderQueries.countMyAssignedActionRequiredOrders(loginUser.getId());
 
         model.addAttribute(
                 "myAssignedOrderCount",
                 myAssignedOrderCount);
 
-        long unassignedActionRequiredOrderCount = orderService.countUnassignedActionRequiredOrders();
+        long unassignedActionRequiredOrderCount = orderQueries.countUnassignedActionRequiredOrders();
 
         model.addAttribute(
                 "unassignedActionRequiredOrderCount",
                 unassignedActionRequiredOrderCount);
 
-        ActionRequiredAgingSummary unassignedAgingSummary = orderService.getUnassignedActionRequiredAgingSummary();
+        ActionRequiredAgingSummary unassignedAgingSummary = orderQueries.getUnassignedActionRequiredAgingSummary();
 
         model.addAttribute(
                 "unassignedActionRequiredAgingSummary",
                 unassignedAgingSummary);
 
-        ActionRequiredAgingSummary myAssignedAgingSummary = orderService.getMyAssignedActionRequiredAgingSummary(
+        ActionRequiredAgingSummary myAssignedAgingSummary = orderQueries.getMyAssignedActionRequiredAgingSummary(
                 loginUser.getId());
 
         model.addAttribute(
                 "myAssignedActionRequiredAgingSummary",
                 myAssignedAgingSummary);
 
-        ActionRequiredAgingSummary agingSummary = orderService.getActionRequiredAgingSummary();
+        ActionRequiredAgingSummary agingSummary = orderQueries.getActionRequiredAgingSummary();
 
         model.addAttribute(
                 "actionRequiredAgingSummary",
@@ -105,7 +105,7 @@ public class AdminController {
 
         model.addAttribute(
                 "assigneeActionRequiredSummaries",
-                orderService.getActionRequiredOrderCountsByAssignee());
+                orderQueries.getActionRequiredOrderCountsByAssignee());
 
         int lowStockThreshold = 5;
 

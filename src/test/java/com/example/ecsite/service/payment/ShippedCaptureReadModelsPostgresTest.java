@@ -56,6 +56,7 @@ class ShippedCaptureReadModelsPostgresTest {
         registry.add("spring.flyway.password",POSTGRES::getPassword);
     }
     @Autowired OrderService orderService;
+    @Autowired com.example.ecsite.service.AdminOrderQueryService orderQueries;
     @Autowired OrderShippingPreparationService preparation;
     @Autowired PaymentCaptureService capture;
     @Autowired OrderPaymentViewReadService views;
@@ -85,9 +86,9 @@ class ShippedCaptureReadModelsPostgresTest {
             assertThat(orderService.changeHandlingStatus(f.order(),handling,null,f.admin(),f.username())).isTrue();
         var before=state(f);clearInvocations(gateway);
         AdminOrderSearchForm all=new AdminOrderSearchForm();all.setOrderId(f.order());
-        assertThat(orderService.searchOrders(all,f.admin(),0,20).getContent()).extracting(Order::getId).containsExactly(f.order());
+        assertThat(orderQueries.searchOrders(all,f.admin(),0,20).getContent()).extracting(Order::getId).containsExactly(f.order());
         AdminActionRequiredOrderSearchForm action=new AdminActionRequiredOrderSearchForm();action.setOrderId(f.order());
-        var required=orderService.searchActionRequiredOrderDetails(action,f.admin(),0,20).getContent();
+        var required=orderQueries.searchActionRequiredOrderDetails(action,f.admin(),0,20).getContent();
         if(handling==OrderHandlingStatus.NONE)assertThat(required).isEmpty();
         else assertThat(required).hasSize(1);
         assertReadOnly(f,before,OrderPaymentViewFactory.State.CAPTURE_PENDING);

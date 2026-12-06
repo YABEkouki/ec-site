@@ -12,6 +12,7 @@ import com.example.ecsite.form.AdminOrderSearchForm;
 import com.example.ecsite.form.AdminShippingPreparationFilter;
 import com.example.ecsite.security.AdminUserDetails;
 import com.example.ecsite.service.AdminAccountService;
+import com.example.ecsite.service.AdminOrderQueryService;
 import com.example.ecsite.service.OrderAssigneeHistoryService;
 import com.example.ecsite.service.OrderContentChangeHistoryService;
 import com.example.ecsite.service.OrderCsvService;
@@ -50,6 +51,7 @@ import java.util.List;
 public class AdminOrderController {
 
     private final OrderService orderService;
+    private final AdminOrderQueryService orderQueries;
     private final OrderCsvService orderCsvService;
     private final OrderStatusHistoryService orderStatusHistoryService;
     private final OrderNoteService orderNoteService;
@@ -77,10 +79,12 @@ public class AdminOrderController {
             OrderShippingPreparationViewFactory shippingPreparationViewFactory,
             OrderPaymentViewReadService paymentViewReader,
             AdminOrderHoldViewService orderHoldViews,
-            AdminOrderViewParts viewParts) {
+            AdminOrderViewParts viewParts,
+            AdminOrderQueryService orderQueries) {
 
         this.paymentViewReader = paymentViewReader;
         this.viewParts = viewParts;
+        this.orderQueries = orderQueries;
         this.orderHoldViews = orderHoldViews;
 
         this.shippingPreparationViewFactory = shippingPreparationViewFactory;
@@ -107,7 +111,7 @@ public class AdminOrderController {
         int safeSize = Math.clamp(size, 1, 100);
 
         Page<Order> orderPage =
-                orderService.searchOrders(searchForm, loginUser.getId(), safePage, safeSize);
+                orderQueries.searchOrders(searchForm, loginUser.getId(), safePage, safeSize);
 
         UriComponentsBuilder returnUrlBuilder = UriComponentsBuilder.fromPath("/admin/orders");
 
@@ -279,7 +283,7 @@ public class AdminOrderController {
             @ModelAttribute("searchForm") AdminOrderSearchForm searchForm,
             @AuthenticationPrincipal AdminUserDetails loginUser) {
 
-        List<Order> orders = orderService.searchAllOrders(searchForm, loginUser.getId());
+        List<Order> orders = orderQueries.searchAllOrders(searchForm, loginUser.getId());
 
         byte[] csvBytes = orderCsvService.createCsv(orders);
 

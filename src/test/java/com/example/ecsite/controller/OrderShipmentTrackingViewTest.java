@@ -95,7 +95,7 @@ class OrderShipmentTrackingViewTest {
                 new OrderShippingPreparationViewFactory(new OrderModificationPolicy(), java.time.Clock.systemDefaultZone()),
                 paymentViewReader,
                 mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class),
-                parts);
+                parts, mock(com.example.ecsite.service.AdminOrderQueryService.class));
         var reader = mock(OrderShipmentTrackingReader.class);
         when(reader.find(42L)).thenReturn(Optional.of(TRACKING));
         parts.setShipmentTracking(reader);

@@ -53,7 +53,7 @@ class AdminOrderShippingPreparationViewTest {
                 mock(OrderStatusHistoryService.class), mock(OrderNoteService.class),
                 mock(OrderHandlingStatusHistoryService.class), mock(OrderShippingAddressHistoryService.class),
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
-                mock(AdminAccountService.class), factory, paymentViewReader, holds, parts);
+                mock(AdminAccountService.class), factory, paymentViewReader, holds, parts, mock(com.example.ecsite.service.AdminOrderQueryService.class));
         when(emergency.isAllowed(org.mockito.ArgumentMatchers.any())).thenReturn(allowed);
         when(emergency.find(42L)).thenReturn(record);
         parts.setEmergencyShipping(emergency);

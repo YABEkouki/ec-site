@@ -61,7 +61,7 @@ class WarehouseExportPostgresTest {
     @Autowired com.example.ecsite.service.OrderShippingPreparationService preparations;
     @Autowired com.example.ecsite.service.payment.PaymentCaptureStartService captureStarts;
     @Autowired com.example.ecsite.service.payment.AdminAuthorizationExpiryQueries expiryQueries;
-    @Autowired com.example.ecsite.service.OrderService orderService;
+    @Autowired com.example.ecsite.service.AdminOrderQueryService orderQueries;
     @Autowired com.example.ecsite.service.payment.AdminPaymentCancellationService adminCancellation;
     @Autowired com.example.ecsite.service.payment.ExpiredAuthorizationCancellationService expiredCancellation;
     @Autowired com.example.ecsite.service.payment.AuthorizationExpiryRefreshService.Transactions refreshTransactions;
@@ -196,16 +196,16 @@ class WarehouseExportPostgresTest {
         // The order search applies the filter together with its other conditions.
         var form = new com.example.ecsite.form.AdminOrderSearchForm();
         form.setFrom(date.minusDays(1)); form.setTo(date.plusDays(1));
-        assertThat(orderService.searchOrders(form, 1L, 0, 100).getContent()).extracting(Order::getId)
+        assertThat(orderQueries.searchOrders(form, 1L, 0, 100).getContent()).extracting(Order::getId)
                 .contains(valid.order(), soon.order(), expired.order(), paid.order());
         form.setAuthorizationExpiry(com.example.ecsite.form.AdminAuthorizationExpiryFilter.ATTENTION);
-        assertThat(orderService.searchOrders(form, 1L, 0, 100).getContent()).extracting(Order::getId)
+        assertThat(orderQueries.searchOrders(form, 1L, 0, 100).getContent()).extracting(Order::getId)
                 .contains(soon.order(), expired.order()).doesNotContain(valid.order(), paid.order());
         form.setAuthorizationExpiry(com.example.ecsite.form.AdminAuthorizationExpiryFilter.EXPIRED);
-        var page = orderService.searchOrders(form, 1L, 0, 100);
+        var page = orderQueries.searchOrders(form, 1L, 0, 100);
         assertThat(page.getContent()).extracting(Order::getId).contains(expired.order()).doesNotContain(soon.order());
         assertThat(page.getTotalElements()).isEqualTo(page.getContent().size());
-        assertThat(orderService.searchAllOrders(form, 1L)).extracting(Order::getId).contains(expired.order()).doesNotContain(soon.order());
+        assertThat(orderQueries.searchAllOrders(form, 1L)).extracting(Order::getId).contains(expired.order()).doesNotContain(soon.order());
 
         // Detail: every AUTHORIZED payment and the order's open discrepancies.
         jdbc.update("""
@@ -1024,7 +1024,7 @@ class WarehouseExportPostgresTest {
         both.setOrderId(prepared.order());
         both.setShippingPreparation(com.example.ecsite.form.AdminShippingPreparationFilter.PREPARING);
         both.setAuthorizationExpiry(com.example.ecsite.form.AdminAuthorizationExpiryFilter.EXPIRED);
-        assertThat(orderService.searchOrders(both, 7L, 0, 10).getContent()).as(() -> searchFacts(prepared.order(), null, null)).isEmpty();
+        assertThat(orderQueries.searchOrders(both, 7L, 0, 10).getContent()).as(() -> searchFacts(prepared.order(), null, null)).isEmpty();
     }
 
     /** Feature148: a one-off miss of this search was never explained; show the order's row if it happens again. */
@@ -1037,7 +1037,7 @@ class WarehouseExportPostgresTest {
     boolean found(long orderId, com.example.ecsite.form.AdminShippingPreparationFilter preparation, OrderStatus status) {
         var form = new com.example.ecsite.form.AdminOrderSearchForm();
         form.setOrderId(orderId); form.setShippingPreparation(preparation); form.setStatus(status);
-        return orderService.searchOrders(form, 7L, 0, 10).getContent().stream().anyMatch(o -> o.getId() == orderId);
+        return orderQueries.searchOrders(form, 7L, 0, 10).getContent().stream().anyMatch(o -> o.getId() == orderId);
     }
 
     WarehouseFileOutputService fileService(java.nio.file.Path dir, int maxAttempts) {
