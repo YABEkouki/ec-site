@@ -566,3 +566,34 @@
 - `OrderServiceTest` からは、移したテスト、`queries()`、検索のテストだけが使っていた定数と import を消した。3263 行 → 2272 行。
 - 確かめ：2 クラスとも PASS（22 + 43 = 65 テスト。移す前と同じ数）。
   - 変えたのはこの 2 つのクラスだけで、DB も使わない。そのため全体の回帰は流していない。
+
+## 17. 157-E2 の結果：名残のテストを消した
+
+### 17.1 消したもの（14.6-3 で承認済み）
+
+- `LegacyItemsClosureUpgradePostgresTest`：版 108 から上げたときの確認
+- `LegacyBaselineChangeClosureUpgradePostgresTest`：版を上げたときの確認
+- `LegacyItemDecreaseNotificationPostgresTest`：版 108 に固定していたもの
+
+ほかのクラスからは使われていなかった。昔の Feature の資料にある名前は、記録としてそのまま残す。
+
+### 17.2 見直して、残したもの
+
+| もの | 使っているところ | 残す理由 |
+|---|---|---|
+| `LegacyOrderIncreaseFixture` | `LegacyIncreaseClosedPostgresTest` の 1 か所 | 昔の数量を増やす処理と同じ行を書こうとして、DB に拒まれることを確かめている。閉じた入口が 404 になることと合わせて、今も意味がある |
+| `LegacyItemDecreaseFixture.decrease` | `LegacyItemsClosedPostgresTest` | 閉じた `/orders/{id}/items` の行を DB が拒むことを確かめている |
+| 同上 | `CustomerOrderChangeEvidencePostgresTest`、`CustomerOrderChangeSavedHistoryFixture`（版 107 に固定） | 下の E-4 で扱う |
+| `LegacyItemDecreaseFixture.decreaseContentOnly` | 最新の版で動く 5 クラス（`OrderShippingPreparationPostgresTest`、`OrderToCaptureJourneyPostgresTest`、`PaymentResultApplicationPostgresTest`、`OrderPaymentGuardPostgresTest`、`CancellationPrecheckPostgresTest`） | 「中身が減った注文」を作る手段として使っているだけ。名残の動きは確かめていない |
+
+**E-4 に回すもの**
+
+- 版 107 に固定した `CustomerOrderChangeEvidencePostgresTest` と `CustomerOrderChangeSavedHistoryWebPostgresTest` は、名残ではない機能も確かめている。
+  - 確かめているのは、決済の証拠を読む処理と、変更の履歴の画面。
+- 消さずに、E-4 で最新の版へ移すかどうかを決める。
+
+### 17.3 確かめ
+
+- コンパイルが通った。
+- 全体の計画は 388 クラスになった（390 + E-3 で増えた 1 − 消した 3）。
+- テストを消しただけで、残ったテストは何も変えていない。そのため回帰は流していない。
