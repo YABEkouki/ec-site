@@ -40,7 +40,7 @@ public final class ShiftableClockPostgres {
             .env("FAKETIME_NO_CACHE","1")
             .env("FAKETIME_DONT_FAKE_MONOTONIC","1")
             .build()).get();
-        var container=configure.apply(new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres")));
+        var container=configure.apply(TestPostgres.ready(new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))));
         container.start();
         OFFSETS.put(container.getContainerId(),0L);
         return container;

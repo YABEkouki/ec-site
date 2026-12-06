@@ -1,5 +1,6 @@
 package com.example.ecsite.support.isolation;
 
+import com.example.ecsite.support.TestPostgres;
 import java.util.*;
 import java.io.*;
 import java.nio.file.*;
@@ -77,12 +78,17 @@ public final class IsolatedTestLauncher {
     }
     /** Opt-in destructive operation, only after configured AND actual database/user checks. No retry. */
     static void resetTestDatabase(IsolatedDatabaseGuard.Connection expected,Connection connection)throws SQLException {
+        resetTestDatabase(expected,connection,SESSION_WAIT,Thread::sleep);
+    }
+    /** Feature157-E1: how long the reset waits for the previous class's sessions to close. Never a retry of a test. */
+    static final java.time.Duration SESSION_WAIT=java.time.Duration.ofSeconds(10);
+    static final long SESSION_POLL_MILLIS=200;
+    interface Pause { void pause(long millis)throws InterruptedException; }
+    static void resetTestDatabase(IsolatedDatabaseGuard.Connection expected,Connection connection,java.time.Duration wait,Pause pause)throws SQLException {
         IsolatedDatabaseGuard.requireShared(expected);
         IsolatedDatabaseGuard.assertConnected(expected,connection);
         try(var statement=connection.createStatement()) {
-            try(var sessions=statement.executeQuery(OTHER_SESSIONS)) {
-                if(!sessions.next() || sessions.getLong(1)!=0)throw new IllegalStateException("Other test database sessions are present");
-            }
+            awaitNoOtherSessions(statement,wait,pause);
             connection.setReadOnly(false);connection.setAutoCommit(false);
             try {
                 var schemas=new ArrayList<String>();
@@ -104,20 +110,44 @@ public final class IsolatedTestLauncher {
             }
         }
     }
+    /** Stops, without touching anything, if other sessions are still connected when the wait is over. */
+    private static void awaitNoOtherSessions(Statement statement,java.time.Duration wait,Pause pause)throws SQLException {
+        long polls=wait.toMillis()/SESSION_POLL_MILLIS;
+        for(long poll=0;;poll++) {
+            long others;
+            try(var sessions=statement.executeQuery(OTHER_SESSIONS)) {
+                if(!sessions.next())throw new IllegalStateException("Other test database sessions could not be counted");
+                others=sessions.getLong(1);
+            }
+            if(others==0)return;
+            if(poll>=polls)throw new IllegalStateException("Other test database sessions are present ("+others+" after waiting "+wait.toSeconds()+"s)");
+            try{pause.pause(SESSION_POLL_MILLIS);}
+            catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IllegalStateException("Interrupted while waiting for other test database sessions");}
+        }
+    }
     private static Connection open(IsolatedDatabaseGuard.Connection db)throws SQLException {
         var properties=new Properties();properties.setProperty("user",db.user());properties.setProperty("password",db.password());
-        properties.setProperty("connectTimeout","3");properties.setProperty("socketTimeout","10");return DriverManager.getConnection(db.url(),properties);
+        properties.setProperty("connectTimeout",IsolatedDatabaseGuard.TIMEOUT_SECONDS);properties.setProperty("socketTimeout","10");return DriverManager.getConnection(db.url(),properties);
+    }
+    /** Feature157-E1: where the launcher was, and the connection facts to hide, for the failure line. */
+    private static String stage="PLAN";
+    private static IsolatedDatabaseGuard.Connection hiddenFacts;
+    static String failureLine(String stage,Exception failure,IsolatedDatabaseGuard.Connection... hidden) {
+        return "Test launch failed at "+stage+" ("+IsolatedDatabaseGuard.describe(failure,hidden)+"); no retry or development database fallback was attempted";
     }
     private static int launch(Plan plan,IsolatedDatabaseGuard.Connection db)throws Exception {
+        hiddenFacts=db;
         var parent=System.getenv();Path project=Path.of("").toAbsolutePath();
         requireIndependentCopy(project,Path.of(Objects.requireNonNull(parent.get("EC_TEST_ORIGINAL_PROJECT"))));
         for(String testClass:plan.classes()) {
             // Verify the actual database before every class; reset only on the explicit shared flag.
+            stage=(plan.resetTestDb()?"RESET_TEST_DB":"DATABASE_CHECK")+" before "+testClass;
             try(var connection=open(db)) {
                 if(plan.resetTestDb())resetTestDatabase(db,connection);else IsolatedDatabaseGuard.assertConnected(db,connection);
             }
             var builder=new ProcessBuilder(command(testClass,plan.testcontainers(),parent.get("EC_TEST_MAVEN_SETTINGS")))
                 .directory(project.toFile()).redirectErrorStream(true);
+            stage="RUN "+testClass;
             builder.environment().clear();builder.environment().putAll(childEnvironment(parent,db));
             int exit=runOwned(builder.start(),java.time.Duration.ofMinutes(30),line->{
                 if(line.contains("Using generated security password:"))
@@ -222,19 +252,26 @@ public final class IsolatedTestLauncher {
                 System.exit(2);
             }
             if(plan.testcontainers()) {
-                String run=UUID.randomUUID().toString().replace("-","");
-                try(var container=new PostgreSQLContainer("postgres:17").withDatabaseName("isolated_"+run)
-                    .withUsername("isolated_user").withPassword(UUID.randomUUID().toString())
+                String run=UUID.randomUUID().toString().replace("-",""),password=UUID.randomUUID().toString();
+                hiddenFacts=new IsolatedDatabaseGuard.Connection(null,"isolated_user",password);
+                stage="CONTAINER_START";
+                try(var container=TestPostgres.container().withDatabaseName("isolated_"+run)
+                    .withUsername("isolated_user").withPassword(password)
                     .withCommand("postgres","-c","track_commit_timestamp=on","-c","fsync=on","-c","synchronous_commit=on")
                     .withLabel("ecsite.isolated-test-run",run)) {
                     // Container failures may include its environment in library logs.
                     var logger=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
                     logger.setLevel(ch.qos.logback.classic.Level.OFF);try{container.start();}finally{logger.setLevel(ch.qos.logback.classic.Level.WARN);}
                     var db=new IsolatedDatabaseGuard.Connection(container.getJdbcUrl(),container.getUsername(),container.getPassword());
+                    hiddenFacts=db;stage="CONTAINER_VERIFY";
                     IsolatedDatabaseGuard.verify(environment(db,true));result=launch(plan,db);
                 }
-            } else result=launch(plan,sharedConnection(System.getenv()));
-        } catch(Exception failure) { System.err.println("Test launch failed; no retry or development database fallback was attempted"); }
+            } else {
+                var env=System.getenv();
+                hiddenFacts=new IsolatedDatabaseGuard.Connection(env.get("EC_TEST_DB_URL"),env.get("EC_TEST_DB_USER"),env.get("EC_TEST_DB_PASSWORD"));
+                stage="SHARED_CONFIGURATION";result=launch(plan,sharedConnection(env));
+            }
+        } catch(Exception failure) { System.err.println(failureLine(stage,failure,hiddenFacts)); }
         System.exit(result);
     }
 }

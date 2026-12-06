@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -84,7 +85,7 @@ class PaymentDiscrepancyAuditRetryPostgresTest {
     private static final String AUDIT_SELECT = "findByPaymentIdAndLocalStatusAndProviderStatusAndStatus";
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17")
+    static final PostgreSQLContainer POSTGRES = TestPostgres.container()
             .withDatabaseName("feature113_retry").withUsername("feature113").withPassword("feature113-test");
 
     @DynamicPropertySource

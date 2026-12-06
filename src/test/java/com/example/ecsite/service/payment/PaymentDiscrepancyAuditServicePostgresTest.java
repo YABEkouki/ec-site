@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -51,7 +52,7 @@ import com.example.ecsite.service.payment.PaymentDiscrepancyConcurrencyPostgresT
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentDiscrepancyAuditServicePostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer POSTGRES = TestPostgres.container()
         .withCommand("postgres","-c","lock_timeout=10000","-c","statement_timeout=15000")
         .withDatabaseName("feature114_batch").withUsername("feature114").withPassword("feature114-test");
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {

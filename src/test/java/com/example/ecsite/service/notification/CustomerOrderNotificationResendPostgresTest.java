@@ -1,5 +1,6 @@
 package com.example.ecsite.service.notification;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
@@ -45,7 +46,7 @@ import com.example.ecsite.service.*;
 @Testcontainers
 @com.example.ecsite.support.CaptureConnectionTest
 class CustomerOrderNotificationResendPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer POSTGRES=TestPostgres.container()
             .withDatabaseName("customer_resend").withUsername("resend_user").withPassword(UUID.randomUUID().toString());
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);

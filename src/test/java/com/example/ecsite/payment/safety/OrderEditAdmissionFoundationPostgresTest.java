@@ -1,5 +1,6 @@
 package com.example.ecsite.payment.safety;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.isolation.IsolatedTestMode;
 
 import java.util.*;
@@ -34,7 +35,7 @@ class OrderEditAdmissionFoundationPostgresTest {
         assertThat(db.legacyRows()).isEqualTo(before);jdbc=db.jdbc;
     }
     static PostgreSQLContainer commitTrackingContainer() {
-        return new PostgreSQLContainer("postgres:17")
+        return TestPostgres.container()
             .withDatabaseName("isolated_f125_admission_"+UUID.randomUUID().toString().replace("-",""))
             .withUsername("admission_test").withPassword(UUID.randomUUID().toString())
             .withCommand("postgres","-c","track_commit_timestamp=on","-c","synchronous_commit=on","-c","fsync=on");
@@ -305,7 +306,7 @@ class OrderEditAdmissionFoundationPostgresTest {
         } finally {release.countDown();pool.shutdownNow();}
     }
     @Test void actualDisabledCommitTrackingCannotActivateOrProduceEvidence() {
-        try(var off=new PostgreSQLContainer("postgres:17").withDatabaseName("isolated_f125_admission_"+UUID.randomUUID().toString().replace("-",""))
+        try(var off=TestPostgres.container().withDatabaseName("isolated_f125_admission_"+UUID.randomUUID().toString().replace("-",""))
             .withUsername("admission_test").withPassword(UUID.randomUUID().toString()).withCommand("postgres","-c","track_commit_timestamp=off")) {
             off.start();var isolated=open(off);isolated.migrate("71");
             isolated.rejects("55000",()->isolated.jdbc.queryForObject("select pg_xact_commit_timestamp(pg_current_xact_id()::xid)",Object.class));

@@ -1,5 +1,6 @@
 package com.example.ecsite.service;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 import java.time.*;
 import java.util.*;
@@ -39,7 +40,7 @@ import com.example.ecsite.service.payment.PaymentDiscrepancyAuditRunSummary;
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AdminPaymentDiscrepancyAuditRunPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer POSTGRES = TestPostgres.container()
         .withDatabaseName("feature114_monitoring").withUsername("test").withPassword("test");
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url", POSTGRES::getJdbcUrl); r.add("spring.datasource.username",POSTGRES::getUsername);

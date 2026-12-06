@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 import java.time.Instant;
 import java.util.List;
@@ -40,7 +41,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentDiscrepancyAuditRunPostgresTest {
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17")
+    static final PostgreSQLContainer POSTGRES = TestPostgres.container()
         .withCommand("postgres", "-c", "lock_timeout=10000", "-c", "statement_timeout=15000")
         .withDatabaseName("feature114_runs").withUsername("feature114").withPassword("feature114-test");
 

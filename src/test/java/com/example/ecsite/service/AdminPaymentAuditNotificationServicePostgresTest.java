@@ -1,5 +1,6 @@
 package com.example.ecsite.service;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 import java.sql.Connection;
 import java.time.*;
@@ -46,7 +47,7 @@ class AdminPaymentAuditNotificationServicePostgresTest {
     @TestConfiguration static class Config {
         @Bean LocalValidatorFactoryBean validator() { return new LocalValidatorFactoryBean(); }
     }
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17");
+    @Container static final PostgreSQLContainer POSTGRES=TestPostgres.container();
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url",POSTGRES::getJdbcUrl); r.add("spring.datasource.username",POSTGRES::getUsername);
         r.add("spring.datasource.password",POSTGRES::getPassword); r.add("spring.flyway.url",POSTGRES::getJdbcUrl);
