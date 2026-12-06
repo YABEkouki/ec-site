@@ -347,3 +347,34 @@
 
 1. D-1（コントローラーを 5 つに分ける）と D-2（管理画面の検索・集計を `AdminOrderQueryService` へ移す）を、この順で行う、でよいか。
 2. 11.2 の、呼ばれていないメソッド 3 つ（特に、決済の取消を通らない `cancelOrderForUser`）を D-2 で消す、でよいか。
+
+## 12. 157-D1 の結果：管理画面の注文コントローラーを分けた
+
+ブランチ `feature/157-d1-controller-split`（`1dbbcb4` から）。11.4 の 1・2 は、おすすめどおりで承認された。
+
+### 12.1 変えたこと（`fdd4f21`）
+
+| クラス | 持つもの | 行 |
+|---|---|---|
+| `AdminOrderController` | 一覧・詳細・変更履歴・CSV・メモ・対応状況 | 362（もとは 1,229） |
+| `AdminOrderPaymentController`（新） | `capture-and-ship`・`cancel`・`cancel-expired-authorization` | 175 |
+| `AdminOrderClosureController`（新） | `close-unfinished-change`・`close-expired-change`・`confirm-abort-cancel`・`close-unpaid` | 209 |
+| `AdminOrderShippingStopController`（新） | `stop-shipment`・`.../recheck`・`.../withdraw` | 120 |
+| `AdminOrderWorkQueueController`（新） | `action-required`・`my-assigned`・`unassigned` | 124 |
+| `AdminOrderViewParts`（新） | 詳細画面の、あとの Feature で足した欄（緊急出荷、与信期限、お客さまへのメール、取消の記録、出荷中止）と、一覧の与信期限の印 | 約 240 |
+| `AdminOrderRedirects`（新） | 「詳細へ戻る」、備考の整え方、ログイン中の管理者 | 43 |
+
+- 新しいコントローラーは、部品をコンストラクターで受け取る。部品は必ずあるので、「この操作は利用できません」の確かめ（6 か所、手で組み立てる古いテストのためのもの）は消した。
+- `AdminOrderViewParts` は、今までどおり setter で部品を受け取る。手で組み立てるテストは、見たい部品だけを渡す。渡していない部品の欄は出ない（今までと同じ）。
+- 次の 3 つが前と同じであることを、プログラムで比べて確かめた。
+  - ルート（19）
+  - 画面とフラッシュメッセージに渡す値の名前
+  - 日本語のメッセージ（違いは、上の「この操作は利用できません」と、同じ文言の「変更理由・備考は500文字以内で…」を 1 つの定数にまとめたことだけ）
+- 手で組み立てるテスト 5 クラスは、組み立て方だけを直した。
+  - `AdminOrderShippingPreparationViewTest` の「詳細を開いても決済の部品にさわらない」という確かめは、詳細のコントローラーが決済の部品を持たなくなったので消した。
+
+### 12.2 テスト
+
+- 対象を絞った 29 クラス（663 件）：すべて PASS。
+  - 1 回目は `AdminOrderControllerTest` の 1 件が失敗した。原因は、詳細画面の部品で注文の ID の扱いを変えてしまったこと。もとと同じ扱い（取消の記録の欄は URL の ID、ほかは注文の ID で、部品があるときだけ読む）に戻した。
+- 全体の回帰：389 クラス（5,619 件）すべて PASS（9:30〜11:09）。今回は、起動の失敗も起きなかった。
