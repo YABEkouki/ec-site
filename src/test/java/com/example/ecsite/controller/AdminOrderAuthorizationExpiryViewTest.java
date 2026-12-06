@@ -41,6 +41,7 @@ class AdminOrderAuthorizationExpiryViewTest {
     private final AdminAuthorizationExpiryQueries expiries = mock(AdminAuthorizationExpiryQueries.class);
     private final ExpiredAuthorizationCancellationService expiredCancellations = mock(ExpiredAuthorizationCancellationService.class);
     private AdminOrderController controller;
+    private AdminOrderPaymentController paymentController;
     private final Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, DEADLINE.withHour(10), DEADLINE);
 
     private MockMvc mvc() {
@@ -49,15 +50,17 @@ class AdminOrderAuthorizationExpiryViewTest {
         when(paymentViewReader.read(order)).thenReturn(OrderPaymentViewFactory.unavailable());
         var factory = new OrderShippingPreparationViewFactory(new OrderModificationPolicy(),
                 Clock.fixed(DEADLINE.plusDays(1).atZone(ZoneId.of("Asia/Tokyo")).toInstant(), ZoneId.of("Asia/Tokyo")));
+        var parts = new AdminOrderViewParts();
         controller = new AdminOrderController(orders, mock(OrderCsvService.class),
                 mock(OrderStatusHistoryService.class), mock(OrderNoteService.class),
                 mock(OrderHandlingStatusHistoryService.class), mock(OrderShippingAddressHistoryService.class),
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
-                mock(AdminAccountService.class), mock(PaymentCaptureService.class),
-                mock(AdminPaymentCancellationService.class), factory, paymentViewReader,
-                mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class));
-        ReflectionTestUtils.invokeMethod(controller, "setAuthorizationExpiries", expiries);
-        ReflectionTestUtils.invokeMethod(controller, "setExpiredCancellations", expiredCancellations);
+                mock(AdminAccountService.class), factory, paymentViewReader,
+                mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class), parts);
+        parts.setAuthorizationExpiries(expiries);
+        parts.setExpiredCancellations(expiredCancellations);
+        paymentController = new AdminOrderPaymentController(mock(PaymentCaptureService.class),
+                mock(AdminPaymentCancellationService.class), expiredCancellations);
         var resolver = new ClassLoaderTemplateResolver();
         resolver.setPrefix("templates/"); resolver.setSuffix(".html");
         resolver.setTemplateMode("HTML"); resolver.setCharacterEncoding("UTF-8");
@@ -109,7 +112,7 @@ class AdminOrderAuthorizationExpiryViewTest {
         var binding = new org.springframework.validation.BeanPropertyBindingResult(form, "form");
         java.util.function.Supplier<Object> run = () -> {
             var flash = new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
-            assertThat(controller.cancelExpiredAuthorization(42L, form, binding, null, admin, flash)).startsWith("redirect:/admin/orders/42");
+            assertThat(paymentController.cancelExpiredAuthorization(42L, form, binding, null, admin, flash)).startsWith("redirect:/admin/orders/42");
             return flash.getFlashAttributes().containsKey("successMessage") ? "ok:" + flash.getFlashAttributes().get("successMessage")
                     : "ng:" + flash.getFlashAttributes().get("errorMessage");
         };

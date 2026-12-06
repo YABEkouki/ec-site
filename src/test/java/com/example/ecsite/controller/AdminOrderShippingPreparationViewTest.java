@@ -27,8 +27,6 @@ class AdminOrderShippingPreparationViewTest {
     private final OrderService orders = mock(OrderService.class);
     private final PaymentService payments = mock(PaymentService.class);
     private final OrderPaymentViewReadService paymentViewReader = mock(OrderPaymentViewReadService.class);
-    private final PaymentCaptureService captures = mock(PaymentCaptureService.class);
-    private final AdminPaymentCancellationService cancellations = mock(AdminPaymentCancellationService.class);
     private final com.example.ecsite.service.orderchange.AdminOrderHoldViewService holds =
             mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class);
     private final Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, DEADLINE.withHour(10), DEADLINE);
@@ -50,19 +48,20 @@ class AdminOrderShippingPreparationViewTest {
         var factory = new OrderShippingPreparationViewFactory(new OrderModificationPolicy(),
                 Clock.fixed(now.atZone(ZoneId.of("Asia/Tokyo")).toInstant(), ZoneId.of("Asia/Tokyo")));
         when(paymentViewReader.read(order)).thenReturn(OrderPaymentViewFactory.unavailable());
+        var parts = new AdminOrderViewParts();
         var controller = new AdminOrderController(orders, mock(OrderCsvService.class),
                 mock(OrderStatusHistoryService.class), mock(OrderNoteService.class),
                 mock(OrderHandlingStatusHistoryService.class), mock(OrderShippingAddressHistoryService.class),
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
-                mock(AdminAccountService.class), captures, cancellations, factory, paymentViewReader, holds);
+                mock(AdminAccountService.class), factory, paymentViewReader, holds, parts);
         when(emergency.isAllowed(org.mockito.ArgumentMatchers.any())).thenReturn(allowed);
         when(emergency.find(42L)).thenReturn(record);
-        controller.setEmergencyShipping(emergency);
+        parts.setEmergencyShipping(emergency);
         when(emergencyCsv.downloads(42L)).thenReturn(csvDownloads);
-        controller.setEmergencyShippingCsv(emergencyCsv);
+        parts.setEmergencyShippingCsv(emergencyCsv);
         when(fileOutputs.forOrder(42L)).thenReturn(fileOutput);
         when(fileOutputs.retries(9L)).thenReturn(java.util.List.of());
-        controller.setWarehouseFileOutputs(fileOutputs);
+        parts.setWarehouseFileOutputs(fileOutputs);
         var resolver = new ClassLoaderTemplateResolver();
         resolver.setPrefix("templates/"); resolver.setSuffix(".html");
         resolver.setTemplateMode("HTML"); resolver.setCharacterEncoding("UTF-8");
@@ -91,7 +90,6 @@ class AdminOrderShippingPreparationViewTest {
         assertThat(model.get("order")).isSameAs(order);
         verify(orders).findOrderWithItems(42L);
         verifyNoMoreInteractions(orders);
-        verifyNoInteractions(captures, cancellations);
         verify(paymentViewReader).read(order);
         verifyNoInteractions(payments);
         assertThat(order.getStatus()).isEqualTo(originalStatus);
