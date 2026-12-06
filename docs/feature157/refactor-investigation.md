@@ -275,3 +275,106 @@
 - `LegacyBaselineChangeClosureUpgradePostgresTest` だけ、まとめて流したときに失敗した。テスト用 DB の確かめ（`IsolatedDatabaseGuard` の READ_ONLY_CONNECTION）で止まり、テストの中身までたどり着いていない。157-C で変えたところは通らない。単独で流し直して PASS（2/2）。
 - 157-A・157-B の「Test launch failed」とは出方が違うが、どちらもテストを起動する仕組みの側の、ときどき起きる失敗。157-E でまとめて調べる。
 - 単体テスト（`FlowCancelSendsTest`・`ClosureResendParityTest`）は、作っている途中で 1 回、作業用の worktree で mvn を直接使って流した。決まりではスクリプトだけを使うので、そのあとスクリプトで流し直した。
+
+## 11. 157-D の調べ：管理画面の注文コントローラーと OrderService を分ける
+
+ブランチ `feature/157-d-investigation`（`f6974ca` から）。
+
+### 11.1 いまの形
+
+- `AdminOrderController`：1,229 行、19 のルート（157-A で 2 つ減った）。
+  - コンストラクターで 14、setter で 11 の部品を受け取る。setter の部品は「手で組み立てる古い単体テストでは渡されない」ため、使う前に null を確かめている。
+  - 中身の分かれ方：
+
+| まとまり | ルート | 行（目安） |
+|---|---|---|
+| 一覧・詳細・変更履歴・CSV・メモ・対応状況 | `GET /`、`GET /{id}`、`GET /{id}/content-changes`、`GET /csv`、`POST /{id}/notes`、`POST /{id}/handling-status` | 約 330 |
+| 詳細画面の各欄を組み立てる部分（`addChangeClosure` など 6 つ） | （`GET /{id}` から呼ぶ） | 約 200 |
+| 決済の操作 | `capture-and-ship`、`cancel`、`cancel-expired-authorization` | 約 140 |
+| 終わらなかった処理の終了 | `close-unfinished-change`、`close-expired-change`、`confirm-abort-cancel`、`close-unpaid` | 約 260 |
+| 出荷中止 | `stop-shipment`、`.../recheck`、`.../withdraw` | 約 120 |
+| 対応が必要な注文の一覧 | `action-required`、`my-assigned`、`unassigned` | 約 100 |
+
+- すでに `AdminOrderShippingPreparationController` が、同じ `/admin/orders/{id}/...` の下のルートを別のクラスで持っている。分けても URL は変わらない。
+- 権限は `SecurityConfig` が `/admin/**` のパスで決めているので、クラスを分けても変わらない。
+- テスト：
+  - コントローラーを手で組み立てるテストが 5 クラス（`AdminOrderControllerTest` など）。
+  - URL でたたくテストが 24 クラス。分けたあとも、そのまま安全網になる。
+
+- `OrderService`：1,273 行、35 の公開メソッド。呼ぶ側で分けると次のようになる。
+
+| まとまり | 主なメソッド | 呼ぶ側 | 行（目安） |
+|---|---|---|---|
+| 購入 | `createOrder`、`validateCart`、`calculateOrderAmount` | `CheckoutController` | 約 230 |
+| お客さまの注文 | `findOrdersByUserId`、`findOrderByIdAndUserId`、`changeShippingAddressForUser`、`canCancelByUser` など | `OrderController` ほか | 約 200 |
+| 状態を変える処理 | `cancelOrder*`、`changeHandlingStatus`、`cancelUnpaidOrder` など | 管理画面・決済の各サービス | 約 250 |
+| 管理画面の検索・集計 | `searchOrders`、`searchActionRequired*`（3 つ）、`count*`（4 つ）、`get*AgingSummary`（3 つ）、`searchAllOrders`、`getActionRequiredOrderCountsByAssignee` | `AdminOrderController`、`AdminController` | 約 460 |
+
+### 11.2 見つけたこと：アプリから呼ばれていないメソッドが 3 つ
+
+- `OrderService.markAsShippedAfterPaymentCapture`（と、それだけが呼ぶ `Order.markAsShippedAfterPaymentCapture`）：どこからも呼ばれていない。テストもない。発送と売上確定は `PaymentCaptureService` の側で行っている。
+- `OrderService.findAllOrders`：テスト（`OrderServiceTest`）からだけ呼ばれている。
+- `OrderService.cancelOrderForUser`：お客さまのキャンセルは、いまは決済の取消を通る `cancelOrderForUserAfterPaymentCancellation` を使っていて、こちらはテスト（3 クラス）からだけ呼ばれている。決済の取消を通らずに注文を取り消せる入口なので、157-A の「支払済みにする」と同じく、残しておくと危ない。
+- 3 つとも、消してもアプリの動きは変わらない。
+
+### 11.3 進め方の案
+
+- **D-1：コントローラーを分ける**（すすめる）
+  - `AdminOrderController` に残す：一覧・詳細・変更履歴・CSV・メモ・対応状況。
+  - 新しく作る：
+    - `AdminOrderPaymentController`：決済の操作 3 つ。
+    - `AdminOrderClosureController`：終わらなかった処理の終了 4 つ。
+    - `AdminOrderShippingStopController`：出荷中止 3 つ。
+    - `AdminOrderWorkQueueController`：対応が必要な注文の一覧 3 つ。
+  - 詳細画面の各欄を組み立てる部分は、`AdminOrderDetailSections`（部品のクラス）に移し、詳細のルートから呼ぶ。null の確かめは、今の動きを変えないよう、そのまま移す。
+  - 共通の「詳細へ戻る」（26 か所）は、パッケージ内の小さなクラスにまとめる。
+  - 変えないもの：URL、画面、メッセージの文言、権限、DB。
+  - コントローラーを手で組み立てる 5 クラスのテストは、組み立て方だけ直す。
+  - 結果の目安：`AdminOrderController` は約 450 行になる。
+- **D-2：OrderService から管理画面の検索・集計を分ける**（すすめる）
+  - 新しく `AdminOrderQueryService` を作り、検索・集計の 13 のメソッドとその下請け（約 460 行）を移す。同じ名前の下請け（`resolveFrom`・`resolveToExclusive` が 2 組ある）は 1 組にする。
+  - 11.2 の 3 つのメソッドを消す。`cancelOrderForUser` を使っているテスト 3 クラスは、確かめたいこと（変更できる期間・発送準備の制限）を、お客さまが実際に通る入口で確かめるように直す。
+  - 結果の目安：`OrderService` は約 750 行になる。
+  - 呼ぶ側の直し：`AdminOrderController`（分けたあとのもの）・`AdminController`。テストは 6 クラス、87 か所。
+- **すすめないもの**：購入の部分を `CheckoutService` などに分けること。呼ぶ側が `CheckoutController` 1 つだけで、まとまりとしてわかりやすく、分けても読みやすさはあまり変わらない。
+- 順番：D-1 → D-2。D-2 は D-1 で分けたコントローラーを直すので、あとにする。
+- 確かめ方：
+  - それぞれ、対象を絞ったテスト → 全体の回帰。
+  - ブラウザ：注文の一覧・詳細、詳細の各ボタンの表示、対応が必要な注文の 3 つの一覧、管理画面トップの件数。
+- 見積もり：D-1 で 1 日、D-2 で 1 日。
+
+### 11.4 決めてほしいこと
+
+1. D-1（コントローラーを 5 つに分ける）と D-2（管理画面の検索・集計を `AdminOrderQueryService` へ移す）を、この順で行う、でよいか。
+2. 11.2 の、呼ばれていないメソッド 3 つ（特に、決済の取消を通らない `cancelOrderForUser`）を D-2 で消す、でよいか。
+
+## 12. 157-D1 の結果：管理画面の注文コントローラーを分けた
+
+ブランチ `feature/157-d1-controller-split`（`1dbbcb4` から）。11.4 の 1・2 は、おすすめどおりで承認された。
+
+### 12.1 変えたこと（`fdd4f21`）
+
+| クラス | 持つもの | 行 |
+|---|---|---|
+| `AdminOrderController` | 一覧・詳細・変更履歴・CSV・メモ・対応状況 | 362（もとは 1,229） |
+| `AdminOrderPaymentController`（新） | `capture-and-ship`・`cancel`・`cancel-expired-authorization` | 175 |
+| `AdminOrderClosureController`（新） | `close-unfinished-change`・`close-expired-change`・`confirm-abort-cancel`・`close-unpaid` | 209 |
+| `AdminOrderShippingStopController`（新） | `stop-shipment`・`.../recheck`・`.../withdraw` | 120 |
+| `AdminOrderWorkQueueController`（新） | `action-required`・`my-assigned`・`unassigned` | 124 |
+| `AdminOrderViewParts`（新） | 詳細画面の、あとの Feature で足した欄（緊急出荷、与信期限、お客さまへのメール、取消の記録、出荷中止）と、一覧の与信期限の印 | 約 240 |
+| `AdminOrderRedirects`（新） | 「詳細へ戻る」、備考の整え方、ログイン中の管理者 | 43 |
+
+- 新しいコントローラーは、部品をコンストラクターで受け取る。部品は必ずあるので、「この操作は利用できません」の確かめ（6 か所、手で組み立てる古いテストのためのもの）は消した。
+- `AdminOrderViewParts` は、今までどおり setter で部品を受け取る。手で組み立てるテストは、見たい部品だけを渡す。渡していない部品の欄は出ない（今までと同じ）。
+- 次の 3 つが前と同じであることを、プログラムで比べて確かめた。
+  - ルート（19）
+  - 画面とフラッシュメッセージに渡す値の名前
+  - 日本語のメッセージ（違いは、上の「この操作は利用できません」と、同じ文言の「変更理由・備考は500文字以内で…」を 1 つの定数にまとめたことだけ）
+- 手で組み立てるテスト 5 クラスは、組み立て方だけを直した。
+  - `AdminOrderShippingPreparationViewTest` の「詳細を開いても決済の部品にさわらない」という確かめは、詳細のコントローラーが決済の部品を持たなくなったので消した。
+
+### 12.2 テスト
+
+- 対象を絞った 29 クラス（663 件）：すべて PASS。
+  - 1 回目は `AdminOrderControllerTest` の 1 件が失敗した。原因は、詳細画面の部品で注文の ID の扱いを変えてしまったこと。もとと同じ扱い（取消の記録の欄は URL の ID、ほかは注文の ID で、部品があるときだけ読む）に戻した。
+- 全体の回帰：389 クラス（5,619 件）すべて PASS（9:30〜11:09）。今回は、起動の失敗も起きなかった。

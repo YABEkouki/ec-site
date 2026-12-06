@@ -111,6 +111,8 @@ class AdminOrderControllerTest {
 
     @Mock private OrderPaymentViewReadService paymentViewReader;
     private AdminOrderController adminOrderController;
+    private AdminOrderPaymentController paymentController;
+    private AdminOrderWorkQueueController workQueueController;
 
     private static final Long ADMIN_ID = 20L;
     private static final String ADMIN_USERNAME = "admin";
@@ -128,10 +130,14 @@ class AdminOrderControllerTest {
                 orderAssigneeHistoryService,
                 orderContentChangeHistoryService,
                 adminAccountService,
+                new OrderShippingPreparationViewFactory(new com.example.ecsite.service.OrderModificationPolicy(),
+                        java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo"))), paymentViewReader, mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class),
+                new AdminOrderViewParts());
+        paymentController = new AdminOrderPaymentController(
                 paymentCaptureService,
                 adminPaymentCancellationService,
-                new OrderShippingPreparationViewFactory(new com.example.ecsite.service.OrderModificationPolicy(),
-                        java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo"))), paymentViewReader, mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class));
+                mock(com.example.ecsite.service.payment.ExpiredAuthorizationCancellationService.class));
+        workQueueController = new AdminOrderWorkQueueController(orderService, adminAccountService);
     }
 
     @Test
@@ -504,7 +510,7 @@ class AdminOrderControllerTest {
         when(adminPaymentCancellationService.cancel(orderId, ADMIN_ID, ADMIN_USERNAME, null))
                 .thenReturn(new CancellationResult(CancellationResultStatus.CANCELLED, null));
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -558,7 +564,7 @@ class AdminOrderControllerTest {
                         ADMIN_USERNAME,
                         null);
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -692,7 +698,7 @@ class AdminOrderControllerTest {
         when(bindingResult.hasErrors())
                 .thenReturn(true);
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -963,7 +969,7 @@ class AdminOrderControllerTest {
                         enabledAdmin,
                         disabledAdmin));
 
-        String viewName = adminOrderController.actionRequiredOrders(
+        String viewName = workQueueController.actionRequiredOrders(
                 searchForm,
                 0,
                 10,
@@ -1036,7 +1042,7 @@ class AdminOrderControllerTest {
         when(adminAccountService.findAll())
                 .thenReturn(List.of());
 
-        String viewName = adminOrderController.actionRequiredOrders(
+        String viewName = workQueueController.actionRequiredOrders(
                 searchForm,
                 -1,
                 999,
@@ -1131,7 +1137,7 @@ class AdminOrderControllerTest {
                 10))
                 .thenReturn(orderPage);
 
-        String viewName = adminOrderController.myAssignedOrders(
+        String viewName = workQueueController.myAssignedOrders(
                 searchForm,
                 0,
                 10,
@@ -1188,7 +1194,7 @@ class AdminOrderControllerTest {
                 100))
                 .thenReturn(orderPage);
 
-        String viewName = adminOrderController.myAssignedOrders(
+        String viewName = workQueueController.myAssignedOrders(
                 searchForm,
                 -1,
                 999,
@@ -1219,7 +1225,7 @@ class AdminOrderControllerTest {
                 10))
                 .thenReturn(orderPage);
 
-        String viewName = adminOrderController.unassignedOrders(
+        String viewName = workQueueController.unassignedOrders(
                 searchForm,
                 0,
                 10,
@@ -1270,7 +1276,7 @@ class AdminOrderControllerTest {
                 100))
                 .thenReturn(orderPage);
 
-        String viewName = adminOrderController.unassignedOrders(
+        String viewName = workQueueController.unassignedOrders(
                 searchForm,
                 -1,
                 999,
@@ -1374,7 +1380,7 @@ class AdminOrderControllerTest {
         when(adminPaymentCancellationService.cancel(orderId, ADMIN_ID, ADMIN_USERNAME, null))
                 .thenReturn(new CancellationResult(CancellationResultStatus.CANCELLED, null));
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -1487,7 +1493,7 @@ class AdminOrderControllerTest {
                 "管理者キャンセル"))
                 .thenReturn(result);
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -1550,7 +1556,7 @@ class AdminOrderControllerTest {
                 "管理者キャンセル"))
                 .thenReturn(result);
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -1613,7 +1619,7 @@ class AdminOrderControllerTest {
                         com.example.ecsite.service.payment.PaymentSafetyStopException.Reason.PROVIDER_ID_MISSING,orderId)
                         : new PaymentGatewayException("PAY.JP cancellation failed"));
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -1656,7 +1662,7 @@ class AdminOrderControllerTest {
                 com.example.ecsite.service.payment.PaymentSafetyStopException.Reason.RESULT_PERSISTENCE_UNKNOWN,1L)
                 : new IllegalStateException("existing general validation");
         when(paymentCaptureService.captureForShipment(1L,ADMIN_ID,ADMIN_USERNAME,null)).thenThrow(failure);
-        adminOrderController.captureAndShip(1L,form,binding,null,loginUser,attributes);
+        paymentController.captureAndShip(1L,form,binding,null,loginUser,attributes);
         String message=(String)attributes.getFlashAttributes().get("errorMessage");
         if(safetyStop) assertEquals("決済状態を安全に確認できないため、自動処理を停止しています。管理者による確認が必要です。",message);
         else assertEquals("発送・売上確定を実行できません。発送準備・注文状態・決済状況をご確認ください。",message);
