@@ -49,11 +49,10 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-change-history-user");
 
         Order order = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         5500,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         LocalDateTime changedAt = LocalDateTime.of(2026, 9, 28, 11, 0);
 
@@ -255,11 +254,10 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-change-removed-item-user");
 
         Order order = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         5500,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         OrderContentChangeHistory history = new OrderContentChangeHistory(
                 order,
@@ -366,11 +364,10 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-revision-user");
 
         Order order = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         1000,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         assertEquals(
                 0,
@@ -398,11 +395,10 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-change-find-user");
 
         Order order = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         5000,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         OrderContentChangeHistory first = createHistory(
                 order,
@@ -448,18 +444,16 @@ class OrderContentChangeHistoryRepositoryTest {
                 "order-content-change-other-order-user");
 
         Order targetOrder = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         5000,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         Order otherOrder = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         3000,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         orderContentChangeHistoryRepository.save(
                 createHistory(
