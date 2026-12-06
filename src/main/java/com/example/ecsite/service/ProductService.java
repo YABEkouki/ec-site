@@ -3,7 +3,6 @@ package com.example.ecsite.service;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,23 +35,8 @@ public class ProductService {
     private final TaxCategoryService taxCategoryService;
     private final Clock clock;
 
+    /** Feature157-E4b: the shared application Clock (TimeConfig), not a clock of its own. */
     @Autowired
-    public ProductService(
-            ProductRepository productRepository,
-            CategoryService categoryService,
-            ProductImageService productImageService,
-            ProductSearchKeywordService productSearchKeywordService,
-            TaxCategoryService taxCategoryService) {
-
-        this(
-                productRepository,
-                categoryService,
-                productImageService,
-                productSearchKeywordService,
-                taxCategoryService,
-                Clock.system(ZoneId.of("Asia/Tokyo")));
-    }
-
     public ProductService(
             ProductRepository productRepository,
             CategoryService categoryService,

@@ -19,7 +19,6 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -37,7 +36,6 @@ import java.util.function.Supplier;
 public class SavedCardService {
 
     public static final int MAX_CARDS = 5;
-    private static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
     private static final Logger log = LoggerFactory.getLogger(SavedCardService.class);
 
     public record CardView(
@@ -97,14 +95,17 @@ public class SavedCardService {
     private final SavedCardGateway gateway;
     private final SavedCardOperationStore store;
     private final Duration pendingAge;
-    private Clock clock = Clock.system(TOKYO);
+    private Clock clock;
 
+    /** Feature157-E4b: {@code clock} is the shared application Clock (TimeConfig). */
     public SavedCardService(
             PayJpCustomerProperties customers,
             PayJpProperties payjp,
             SavedCardGateway gateway,
             SavedCardOperationStore store,
-            PayJpSafetyProperties safety) {
+            PayJpSafetyProperties safety,
+            Clock clock) {
+        this.clock = Objects.requireNonNull(clock);
         this.customers = customers;
         this.payjp = payjp;
         this.gateway = gateway;

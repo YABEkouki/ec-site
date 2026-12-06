@@ -29,7 +29,7 @@ class PaymentShippingPreparationValidationTest {
     private final PaymentGateway gateway = mock(PaymentGateway.class);
     private final OrderModificationGuard modificationGuard = mock(OrderModificationGuard.class);
     private final PaymentService service = new PaymentService(payments, transactions,
-            new PaymentConsistencyEvaluator(), modificationGuard, mock(CaptureShipmentOperations.class), mock(OrderPaymentGuard.class));
+            new PaymentConsistencyEvaluator(), modificationGuard, mock(CaptureShipmentOperations.class), mock(OrderPaymentGuard.class), java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
     private Order order(int amount, int revision) {
         Order order = com.example.ecsite.support.TestOrders.accepted(1L, amount, NOW.minusHours(4), NOW);

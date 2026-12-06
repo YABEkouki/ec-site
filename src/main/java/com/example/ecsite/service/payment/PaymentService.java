@@ -31,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -58,26 +57,9 @@ public class PaymentService {
         this.expiries = expiries;
     }
 
+    /** Feature157-E4b: the shared application Clock (TimeConfig), not a clock of its own. */
     @Autowired
     public PaymentService(
-            PaymentRepository paymentRepository,
-            PaymentTransactionRepository paymentTransactionRepository,
-            PaymentConsistencyEvaluator paymentConsistencyEvaluator,
-            OrderModificationGuard orderModificationGuard,
-            CaptureShipmentOperations captureOperations,
-            OrderPaymentGuard orderPaymentGuard) {
-
-        this(
-                paymentRepository,
-                paymentTransactionRepository,
-                paymentConsistencyEvaluator,
-                orderModificationGuard,
-                captureOperations,
-                orderPaymentGuard,
-                Clock.system(ZoneId.of("Asia/Tokyo")));
-    }
-
-    PaymentService(
             PaymentRepository paymentRepository,
             PaymentTransactionRepository paymentTransactionRepository,
             PaymentConsistencyEvaluator paymentConsistencyEvaluator,

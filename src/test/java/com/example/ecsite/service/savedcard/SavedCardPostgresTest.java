@@ -52,7 +52,7 @@ class SavedCardPostgresTest {
         payjp = new FakePayJp();
         service = new SavedCardService(new PayJpCustomerProperties(prefix),
                 new PayJpProperties("pk_test_fixture", "sk_test_fixture", "http://127.0.0.1:1", "token"), payjp, store,
-                new PayJpSafetyProperties(Duration.ofSeconds(5), Duration.ofSeconds(15), Duration.ofHours(23)));
+                new PayJpSafetyProperties(Duration.ofSeconds(5), Duration.ofSeconds(15), Duration.ofHours(23)), java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
     }
 
     // ---- V105 guard -------------------------------------------------------------------------------------------
