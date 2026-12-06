@@ -78,4 +78,18 @@ class IsolatedDatabaseGuardTest {
             assertThat(created).isFalse();
         }
     }
+    /** Feature157-E1: a stopped check says why, without the URL, user or password. */
+    @Test void describeKeepsCauseKindsAndHidesConnectionFacts() {
+        var db=new IsolatedDatabaseGuard.Connection("jdbc:postgresql://localhost:55432/isolated_abc","container_user","s3cret-value");
+        var failure=new RuntimeException("outer\nline",new java.sql.SQLException("FATAL: password authentication failed for user \"container_user\" at "+db.url(),"28P01"));
+        String text=IsolatedDatabaseGuard.describe(failure,db,null);
+        assertThat(text).isEqualTo("RuntimeException: outer line <- SQLException[SQLState=28P01]: FATAL: password authentication failed for user \"[test-user]\" at [test-db]");
+        assertThat(IsolatedDatabaseGuard.describe(new IllegalStateException("password=abc other"))).isEqualTo("IllegalStateException: password=[redacted] other");
+        assertThat(IsolatedDatabaseGuard.describe(new IllegalStateException("x".repeat(400)))).hasSize("IllegalStateException: ".length()+303);
+    }
+    @Test void verifyFailureNamesStageAndCause() {
+        var env=facts("jdbc:postgresql://127.0.0.1:5432/ecsite_test","ecuser","shared");env.setActiveProfiles("production");
+        assertThatThrownBy(()->IsolatedDatabaseGuard.verify(env)).hasMessageStartingWith("Test database verification failed at CONFIGURATION (IllegalStateException: ")
+            .hasMessageEndingWith("; no fallback is permitted").message().doesNotContain("unit-only-placeholder");
+    }
 }
