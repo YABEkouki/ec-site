@@ -1,5 +1,6 @@
 package com.example.ecsite.controller;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,7 +28,7 @@ import com.example.ecsite.service.payment.*;
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AdminPaymentAuditNotificationControllerPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17");
+    @Container static final PostgreSQLContainer POSTGRES=TestPostgres.container();
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url",POSTGRES::getJdbcUrl);r.add("spring.datasource.username",POSTGRES::getUsername);
         r.add("spring.datasource.password",POSTGRES::getPassword);r.add("spring.flyway.url",POSTGRES::getJdbcUrl);

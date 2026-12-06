@@ -1,5 +1,6 @@
 package com.example.ecsite.service.unpaidclosure;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -69,7 +70,7 @@ class UnpaidOrderClosurePostgresTest {
 
     @DynamicPropertySource
     static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
-        database = new PostgreSQLContainer("postgres:17").withDatabaseName("isolated_f142_" + UUID.randomUUID().toString().replace("-", ""));
+        database = TestPostgres.container().withDatabaseName("isolated_f142_" + UUID.randomUUID().toString().replace("-", ""));
         database.start();
         properties.add("spring.datasource.url", database::getJdbcUrl);
         properties.add("spring.datasource.username", database::getUsername);

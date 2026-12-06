@@ -1,5 +1,6 @@
 package com.example.ecsite.payment.capture;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,7 +36,7 @@ import javax.sql.DataSource;
 @Testcontainers @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @Transactional
 class CaptureRequestStorePostgresTest {
-    @Container static final PostgreSQLContainer DB=new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer DB=TestPostgres.container()
         .withDatabaseName("capture_store_"+UUID.randomUUID().toString().replace("-",""))
         .withUsername("capture_store_user").withPassword(UUID.randomUUID().toString());
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {

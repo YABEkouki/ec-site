@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestPostgres;
 import java.sql.Timestamp;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -28,7 +29,7 @@ import static org.assertj.core.api.Assertions.*;
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentAuditNotificationManualResendAcceptancePostgresTest {
-    @Container static final PostgreSQLContainer DB = new PostgreSQLContainer("postgres:17").withDatabaseName("feature118_v52_isolated");
+    @Container static final PostgreSQLContainer DB = TestPostgres.container().withDatabaseName("feature118_v52_isolated");
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url", DB::getJdbcUrl); r.add("spring.datasource.username", DB::getUsername); r.add("spring.datasource.password", DB::getPassword);
         r.add("spring.flyway.url", DB::getJdbcUrl); r.add("spring.flyway.user", DB::getUsername); r.add("spring.flyway.password", DB::getPassword);

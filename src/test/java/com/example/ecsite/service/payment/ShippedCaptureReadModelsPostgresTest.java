@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -45,7 +46,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @com.example.ecsite.support.CaptureConnectionTest
 class ShippedCaptureReadModelsPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer POSTGRES=TestPostgres.container()
             .withDatabaseName("shipped_capture_read_models").withUsername("read_model_user").withPassword(UUID.randomUUID().toString());
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);

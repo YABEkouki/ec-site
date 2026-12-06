@@ -1,5 +1,6 @@
 package com.example.ecsite.support.isolation;
 
+import com.example.ecsite.support.TestPostgres;
 import java.util.*;
 import java.io.*;
 import java.nio.file.*;
@@ -254,7 +255,7 @@ public final class IsolatedTestLauncher {
                 String run=UUID.randomUUID().toString().replace("-",""),password=UUID.randomUUID().toString();
                 hiddenFacts=new IsolatedDatabaseGuard.Connection(null,"isolated_user",password);
                 stage="CONTAINER_START";
-                try(var container=new PostgreSQLContainer("postgres:17").withDatabaseName("isolated_"+run)
+                try(var container=TestPostgres.container().withDatabaseName("isolated_"+run)
                     .withUsername("isolated_user").withPassword(password)
                     .withCommand("postgres","-c","track_commit_timestamp=on","-c","fsync=on","-c","synchronous_commit=on")
                     .withLabel("ecsite.isolated-test-run",run)) {

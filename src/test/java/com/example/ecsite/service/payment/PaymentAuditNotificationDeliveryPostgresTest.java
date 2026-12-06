@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import javax.sql.DataSource;
@@ -44,7 +45,7 @@ class PaymentAuditNotificationDeliveryPostgresTest {
         @Bean PaymentDiscrepancyAuditNotificationMailClient client() {return mock(PaymentDiscrepancyAuditNotificationMailClient.class);}
         @Bean AdminPaymentDiscrepancyAuditRunService monitoring() {return mock(AdminPaymentDiscrepancyAuditRunService.class);}
     }
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer POSTGRES=TestPostgres.container()
         .withCommand("postgres","-c","lock_timeout=5000","-c","statement_timeout=10000");
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url",POSTGRES::getJdbcUrl);r.add("spring.datasource.username",POSTGRES::getUsername);

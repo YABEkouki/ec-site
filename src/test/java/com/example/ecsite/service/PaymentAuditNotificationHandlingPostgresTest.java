@@ -1,5 +1,6 @@
 package com.example.ecsite.service;
 
+import com.example.ecsite.support.TestPostgres;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -36,7 +37,7 @@ import static org.assertj.core.api.Assertions.*;
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentAuditNotificationHandlingPostgresTest {
- @Container static final PostgreSQLContainer DB=new PostgreSQLContainer("postgres:17").withDatabaseName("feature117_isolated");
+ @Container static final PostgreSQLContainer DB=TestPostgres.container().withDatabaseName("feature117_isolated");
  @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
   // Both migration and JPA are routed to the same disposable container; no local default is used.
   r.add("spring.datasource.url",DB::getJdbcUrl);r.add("spring.datasource.username",DB::getUsername);r.add("spring.datasource.password",DB::getPassword);

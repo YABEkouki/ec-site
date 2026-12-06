@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestPostgres;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
@@ -33,7 +34,7 @@ class PaymentAuditNotificationManualResendProcessRecoveryTest {
     record Child(Process process,RestartProbe probe) {}
     @BeforeEach void prepare() {
         try {
-            db=new PostgreSQLContainer("postgres:17").withDatabaseName("restart118_"+run.replace("-",""))
+            db=TestPostgres.container().withDatabaseName("restart118_"+run.replace("-",""))
                 .withUsername("restart_user").withPassword(UUID.randomUUID().toString()).withLabel("ecsite.restart-run",run);
             emergencyCleanup=new Thread(()->{for(Process child:children)if(child.isAlive()){child.destroyForcibly();try{child.waitFor(15,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}}if(db!=null)db.stop();},"restart118-parent-cleanup");
             Runtime.getRuntime().addShutdownHook(emergencyCleanup);

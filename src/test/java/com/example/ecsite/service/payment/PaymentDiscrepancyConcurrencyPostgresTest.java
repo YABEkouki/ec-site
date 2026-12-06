@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -113,7 +114,7 @@ class PaymentDiscrepancyConcurrencyPostgresTest {
 
     // No reuse, fixed port, host volume, or fallback to a local database.
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17")
+    static final PostgreSQLContainer POSTGRES = TestPostgres.container()
             .withDatabaseName("feature113_concurrency")
             .withUsername("feature113")
             .withPassword("feature113-test");
