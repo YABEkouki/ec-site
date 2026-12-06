@@ -1,6 +1,5 @@
 package com.example.ecsite.service.payment;
 
-import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -35,7 +34,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -46,16 +44,18 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @com.example.ecsite.support.CaptureConnectionTest
 class ShippedCaptureReadModelsPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES=TestPostgres.container()
-            .withDatabaseName("shipped_capture_read_models").withUsername("read_model_user").withPassword(UUID.randomUUID().toString());
+    /** Feature157-E4b: the order is accepted as in production; the clock of this database is moved past its deadline. */
+    static PostgreSQLContainer POSTGRES;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username",POSTGRES::getUsername);
-        registry.add("spring.datasource.password",POSTGRES::getPassword);
-        registry.add("spring.flyway.url",POSTGRES::getJdbcUrl);
-        registry.add("spring.flyway.user",POSTGRES::getUsername);
-        registry.add("spring.flyway.password",POSTGRES::getPassword);
+        POSTGRES=com.example.ecsite.support.ShiftableClockPostgres.register(registry,"shipped_capture_read_models");
     }
+    @org.junit.jupiter.api.AfterAll static void stopDatabase() { if(POSTGRES!=null) POSTGRES.stop(); }
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false) static class MovedClock {
+        @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary java.time.Clock movedClock() {
+            return com.example.ecsite.support.ShiftableClockPostgres.applicationClock(POSTGRES,java.time.ZoneId.of("Asia/Tokyo"));
+        }
+    }
+    @Autowired org.springframework.context.ApplicationContext applicationContext;
     @Autowired OrderService orderService;
     @Autowired com.example.ecsite.service.AdminOrderQueryService orderQueries;
     @Autowired OrderShippingPreparationService preparation;
@@ -161,18 +161,21 @@ class ShippedCaptureReadModelsPostgresTest {
             var category=categories.saveAndFlush(new Category(unique));var tax=taxes.findStandardTaxCategory();
             Product product=new Product();product.setName("read product");product.setPrice(100);product.setStock(10);
             product.setCategory(category);product.setTaxCategory(tax);products.saveAndFlush(product);
-            var orderedAt=now.minusDays(1).toLocalDate().atTime(10,0);
-            Order order=TestOrders.legacy(user.getId(),200,orderedAt,orderedAt.withHour(14));
+            var orderedAt=now;
+            Order order=TestOrders.awaiting(user.getId(),200,orderedAt);
             order.addItem(new OrderItem(product.getId(),product.getName(),category.getId(),category.getName(),tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),100,2));
             orders.saveAndFlush(order);
             Payment payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,200,now);
             String provider="pfw_read_"+unique;payment.setProviderPaymentId(provider,now);payment.markAuthorized(now);payments.saveAndFlush(payment);
             // Feature147: checkout binds the authorization as the order's active payment at once.
             order.bindActivePayment(payment);orders.saveAndFlush(order);
-            var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,200,0,"read_auth_"+unique,now);
+            var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,200,0,"read_auth_"+unique,now,
+                    PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION);
             auth.markSucceeded(provider,now);transactions.saveAndFlush(auth);
+            com.example.ecsite.support.AcceptedOrders.accept(applicationContext,order,payment,auth);
             return new Fixture(order.getId(),payment.getId(),product.getId(),admin.getId(),admin.getUsername(),provider,orderedAt);
         });
+        com.example.ecsite.support.AcceptedOrders.pastDeadline(POSTGRES,jdbc,f.order(),java.time.Duration.ofMinutes(1));
         var actor=new AdminUserDetails(f.admin(),f.username(),"test",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,"",actor.getAuthorities()));
         return f;

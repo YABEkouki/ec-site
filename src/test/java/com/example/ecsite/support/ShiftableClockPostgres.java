@@ -46,10 +46,44 @@ public final class ShiftableClockPostgres {
         return container;
     }
 
+    /**
+     * Feature157-E4b: starts this container for one test class ({@code @DynamicPropertySource}) and points the
+     * application and Flyway at it. Stop it in {@code @AfterAll}.
+     */
+    public static PostgreSQLContainer register(org.springframework.test.context.DynamicPropertyRegistry properties, String name) {
+        // PostgreSQL cuts names at 63 bytes; the database guard then sees another name, so refuse that here.
+        String databaseName="isolated_"+name+"_"+java.util.UUID.randomUUID().toString().replace("-","").substring(0,16);
+        if(!name.matches("[a-z0-9_]+") || databaseName.length()>63) throw new IllegalArgumentException("Test database name too long or invalid: "+name);
+        var database=start(c->c.withDatabaseName(databaseName)
+            .withUsername(name+"_test").withPassword(java.util.UUID.randomUUID().toString()));
+        properties.add("ecsite.test.database-mode",()->"testcontainers");
+        properties.add("spring.datasource.url",database::getJdbcUrl);
+        properties.add("spring.datasource.username",database::getUsername);
+        properties.add("spring.datasource.password",database::getPassword);
+        properties.add("spring.flyway.url",database::getJdbcUrl);
+        properties.add("spring.flyway.user",database::getUsername);
+        properties.add("spring.flyway.password",database::getPassword);
+        return database;
+    }
+
     /** The Java clock moved by the same offset, for test doubles whose timestamps the database compares with its
      * own clock (for example a mocked PAY.JP observation time). */
     public static java.time.Clock clock(PostgreSQLContainer container) {
         return java.time.Clock.offset(java.time.Clock.systemUTC(),Duration.ofSeconds(OFFSETS.getOrDefault(container.getContainerId(),0L)));
+    }
+
+    /**
+     * Feature157-E4b: the application's clock moved with this database, reading the current offset on every call.
+     * Production compares the Java clock with database times (for example the capture POST window), and there
+     * both clocks agree; register it as the primary {@link java.time.Clock} bean of a test on this database.
+     */
+    public static java.time.Clock applicationClock(PostgreSQLContainer container,java.time.ZoneId zone) {
+        String id=container.getContainerId();
+        return new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return zone; }
+            @Override public java.time.Clock withZone(java.time.ZoneId other) { return applicationClock(container,other); }
+            @Override public java.time.Instant instant() { return java.time.Instant.now().plusSeconds(OFFSETS.getOrDefault(id,0L)); }
+        };
     }
 
     /** Moves the server clock forward by {@code by} (whole seconds, rounded up). Never backwards. */

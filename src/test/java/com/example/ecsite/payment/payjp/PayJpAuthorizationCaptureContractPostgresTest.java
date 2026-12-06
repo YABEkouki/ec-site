@@ -40,6 +40,12 @@ import org.springframework.web.client.RestClient;
 @ActiveProfiles("test")
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 class PayJpAuthorizationCaptureContractPostgresTest {
+    /** Feature157-E4b: the authorization accepts the order as in production; this database's clock is then moved past its deadline. */
+    static org.testcontainers.postgresql.PostgreSQLContainer database;
+    @org.springframework.test.context.DynamicPropertySource static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
+        database=com.example.ecsite.support.ShiftableClockPostgres.register(properties,"payjp_contract");
+    }
+    @org.junit.jupiter.api.AfterAll static void stopDatabase() { if(database!=null) database.stop(); }
     // Service calls commit intentionally. Keep their rows away from repository tests' global counts.
 
     @Autowired PaymentAuthorizationService authorization;
@@ -81,6 +87,8 @@ class PayJpAuthorizationCaptureContractPostgresTest {
         apply(entry,f,true);
         assertThat(state(f)).isEqualTo(first); // Same operation, initial completion timestamp and Flow ID.
         assertThat(jdbc.queryForObject("select count(*) from payment_transactions where payment_id=?",Integer.class,f.payment())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from order_acceptances where order_id=?",Integer.class,f.order())).isEqualTo(1);
+        com.example.ecsite.support.AcceptedOrders.pastDeadline(database,jdbc,f.order(),java.time.Duration.ofMinutes(1));
         var actor=new AdminUserDetails(f.admin(),f.username(),"test",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,"",actor.getAuthorities()));
         com.example.ecsite.support.EmergencyShippingFixtures.start(preparation,jdbc,f.order());
@@ -125,8 +133,7 @@ class PayJpAuthorizationCaptureContractPostgresTest {
             user.setCreatedAt(now);user.setUpdatedAt(now);users.saveAndFlush(user);
             AdminAccount admin=new AdminAccount();admin.setUsername("contract-admin-"+unique);admin.setPassword("test");admin.setEnabled(true);
             admin.setCreatedAt(now);admin.setUpdatedAt(now);admins.saveAndFlush(admin);com.example.ecsite.support.EmergencyShippingFixtures.grant(jdbc,admin.getId());
-            var ordered=now.minusDays(1).toLocalDate().atTime(10,0);
-            Order order=orders.saveAndFlush(TestOrders.legacy(user.getId(),200,ordered,ordered.withHour(14)));
+            Order order=orders.saveAndFlush(TestOrders.awaiting(user.getId(),200,now));
             return new Seed(order.getId(),admin.getId(),admin.getUsername(),"pfw_contract_"+unique);
         });
         when(gateway.prepareAuthorization(any())).thenReturn(new AuthorizationPreparation(seed.provider(),"test-secret"));

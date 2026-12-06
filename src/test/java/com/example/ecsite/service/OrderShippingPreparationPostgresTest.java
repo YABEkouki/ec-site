@@ -69,16 +69,7 @@ class OrderShippingPreparationPostgresTest {
     static org.testcontainers.postgresql.PostgreSQLContainer database;
     @org.springframework.test.context.DynamicPropertySource
     static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
-        database = com.example.ecsite.support.ShiftableClockPostgres.start(c -> c
-                .withDatabaseName("isolated_shipping_preparation_" + UUID.randomUUID().toString().replace("-", ""))
-                .withUsername("preparation_test").withPassword(UUID.randomUUID().toString()));
-        properties.add("ecsite.test.database-mode", () -> "testcontainers");
-        properties.add("spring.datasource.url", database::getJdbcUrl);
-        properties.add("spring.datasource.username", database::getUsername);
-        properties.add("spring.datasource.password", database::getPassword);
-        properties.add("spring.flyway.url", database::getJdbcUrl);
-        properties.add("spring.flyway.user", database::getUsername);
-        properties.add("spring.flyway.password", database::getPassword);
+        database = com.example.ecsite.support.ShiftableClockPostgres.register(properties, "shipping_preparation");
     }
     @AfterAll static void stopDatabase() { if (database != null) database.stop(); }
 
