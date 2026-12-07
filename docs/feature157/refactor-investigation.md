@@ -774,3 +774,18 @@
 
 1. 21.1 の 3 つ（4 種類の名前）を、案のとおりに直してよいか。0.5 日。
 2. 21.2 の 2 つを残してよいか。
+
+## 22. 157-F の結果（12/07）
+
+- 21.3 は 1・2 とも案のとおりに決まった。
+- 直したもの（`72ec911`）：
+  - `LegacyOrderEvidenceEnrollment` → `OrderEvidenceEnrollment`。Bean は `orderEvidenceEnrollment`、画面の値は `enrollmentAvailable`、中の変数 `legacy` も直した。
+  - `Feature125OrderChangeVerifier` → `OrderChangeReceiptVerifier`
+  - `orders/increase-payment*.html` → `orders/edit-payment*.html`（4 つ）
+  - 名前を変えたクラスの説明に、元の名前を書いた。`OldAuthorizationCancellationEvidence` の説明に「Old」の意味を足した。
+  - URL、画面の文言、DB の値は変えていない。
+- 確かめ：
+  - コンパイル、JS のテスト 45/45 PASS。
+  - 全体の回帰：388 クラス、5,610 件。386 PASS、2 FAIL。
+    - 2 つとも、Docker のコンテナが時間内に起動しなかった（10:45 ごろ。`Ryuk` とコンテナの起動待ちの時間切れ）。名前の変更とは関係ない。
+    - 2 クラスを流し直して、どちらも PASS（26 件、47 件）。
