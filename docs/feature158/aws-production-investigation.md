@@ -135,3 +135,34 @@
   - そのため、4.2 の 158-E（本番のキーで公開）は今回の範囲から外す。
   - SES はサンドボックスのまま（確認したアドレスにだけ送る）でよい。本番利用の申請は要らない。
   - 保存カードの顧客 ID の接頭辞は、開発（`ecu-dev2-`）と別の値（例：`ecu-stg1-`）にする。
+
+## 8. 158-A の結果：アプリ側の準備（12/07）
+
+ブランチ `feature/158-a-app-prep`（`dd2afa1`）。
+
+### 8.1 作ったもの
+
+- `application-server.properties`（`SPRING_PROFILES_ACTIVE=server` で効く）
+  - `show-sql`・`format_sql` を false、`thymeleaf.cache` を true。
+  - `server.address=127.0.0.1`（同じサーバーの Caddy からだけ受ける）、`server.forward-headers-strategy=native`、セッションの Cookie に `Secure`。
+  - `APP_BASE_URL`・`APP_MAIL_FROM`・`PRODUCT_IMAGE_DIR` を必須にした（ないと起動しない）。
+  - メールは SMTP の認証と STARTTLS を必須にした（SES 向け）。
+- `ServerTimeZoneCheck`：`server` プロファイルのとき、JVM のタイムゾーンが Asia/Tokyo でなければ起動を止める。
+  - 環境の準備の段階（`EnvironmentPostProcessor`、`META-INF/spring.factories`）で確かめるので、DB には触らない。
+  - 最初は普通の Bean にしたが、Flyway のマイグレーションのあとに確かめていたので、この形に直した。
+  - `Japan`・`+09:00` のような別の書き方も拒む（`Asia/Tokyo` だけを認める）。
+- `deploy/`
+  - `systemd/ecsite.service`：`TZ=Asia/Tokyo`、`-Duser.timezone=Asia/Tokyo`、`server` プロファイル、`/etc/ecsite/ecsite.env` を読む。
+  - `caddy/Caddyfile`：HTTPS（Let's Encrypt）、送れる大きさ 12MB、`127.0.0.1:8080` へ転送。
+  - `env/ecsite.env.example`：環境変数の名前だけ。定期処理はすべて false から始める。
+
+### 8.2 確かめ
+
+- 手元で、使い捨ての PostgreSQL 17（タイムゾーン UTC、`track_commit_timestamp=on`、別のポート）に対して、作った jar を `server` プロファイルで起動した。開発の DB には触っていない。
+  - UTC：起動を拒んだ。DB にテーブルはできていない。
+  - Asia/Tokyo：起動した。空の DB に V1〜V122 が流れた。`127.0.0.1` だけで待ち受け、SQL はログに出ない。
+  - `X-Forwarded-Proto: https` を付けると、ログインへの転送先が `https://…/login` になり、Cookie に `Secure` が付く。
+  - PAY.JP のキーはダミーの値で試した（DB が空なので、PAY.JP への送信は起きない）。
+- jar：65MB。開発用の devtools は入らない。オフラインでは jar を作るプラグインの部品が足りず、Maven Central から 1 回取得した。
+- 全体の回帰：389 クラス、5,613 件、すべて PASS（`ServerTimeZoneCheckTest` 3 件を足した）。
+- 開発用アプリの動きは変わらない（`server` プロファイルを使わないため）。
