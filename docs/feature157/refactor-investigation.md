@@ -740,3 +740,37 @@
 - 倉庫の 3 クラス、カレンダーの 2 クラス、一括編集の土台の 23 ファイル（19.5）
 - 「支払済み」の注文のテスト（18.5）
 - アプリが `Clock` を通さずに時計を直接読むところ（19.3。今は 47 か所）。157-F のあとの候補にする。
+
+## 21. 157-F の調べ：名前を直す（12/07）
+
+ブランチ `feature/157-f-names`（`bcec793` から）。2 章で挙げた 5 つの名前を調べた。
+
+### 21.1 直す案
+
+| 今の名前 | 新しい名前（案） | 理由 | 変えるファイル |
+|---|---|---|---|
+| `LegacyOrderEvidenceEnrollment` | `OrderEvidenceEnrollment` | 新しい注文でも、お客様が一括編集を始めるときに必ず通る。Legacy ではない | アプリ 5、テスト 18 |
+| 　Bean の名前 `legacyOrderEvidenceEnrollment`、画面の値 `legacyEnrollmentAvailable` | `orderEvidenceEnrollment`、`enrollmentAvailable` | 同じ理由 | 上に含む（`orders/edit.html`） |
+| `Feature125OrderChangeVerifier` | `OrderChangeReceiptVerifier` | 機能番号ではなく役目の名前にする。保存した受付の記録だけを確かめるクラス | アプリ 2、テスト 2 |
+| `orders/increase-payment*.html`（4 つ） | `orders/edit-payment*.html` | 増額だけでなく、一括編集のカード認証の画面。コントローラーも `OrderEditPaymentController` | アプリ 5、テスト 4（JS のテスト 2 を含む） |
+
+- URL、画面の文言、DB の値は変えない。
+  - DB に入っている `LEGACY_CURRENT_CHECKPOINT`・`LEGACY_UNENROLLED` は、名前だけのためにマイグレーションを足さない。
+- 動きは変わらない。確かめは、全体の回帰と、ブラウザでの一括編集（カード認証の画面まで。決済は動かさない）。
+
+### 21.2 残す案
+
+- `OldAuthorizationCancellationEvidence`：残す。
+  - 「Old」は「古いコード」ではなく、「一括編集で置き換えられる前の与信」の意味。
+  - DB の値（`OLD_CANCEL`、`ORDER_CHANGE_OLD_AUTH_CANCEL` など）や周りのメソッドも同じ言葉を使っている。クラスだけ変えると、かえって揃わなくなる。
+  - クラスの説明に、この意味を 1 行足す。
+- `PaymentProvider.MOCK`：今回は残す。
+  - 名前の付け替えではなく、値を消す話になる。消すと、決済の安全確認（`PaymentSafetyClassifier`）の動きが変わる。
+  - テストの一部は、「PAY.JP 以外の決済は照合しない」ことを MOCK で確かめている。消すと、その確かめがなくなる。
+  - 開発 DB に MOCK の決済はない（19 件すべて PAYJP）。
+  - 将来の支払い方法（請求書払い・銀行引き落とし・代引き）を設計するときに、決済の提供元の値と一緒に見直す。
+
+### 21.3 決めてほしいこと
+
+1. 21.1 の 3 つ（4 種類の名前）を、案のとおりに直してよいか。0.5 日。
+2. 21.2 の 2 つを残してよいか。
