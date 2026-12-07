@@ -11,15 +11,16 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** Saved application receipts only. No live eligibility or runtime policy checks. */
-final class Feature125OrderChangeVerifier {
+/** Saved application receipts only. No live eligibility or runtime policy checks.
+ * Feature157-F: formerly Feature125OrderChangeVerifier. */
+final class OrderChangeReceiptVerifier {
     private final OrderChangeEvidenceIndex index;
     private final OrderChangeSnapshotChainVerifier chain;
     private final OrderContentSnapshotCodec snapshots = new OrderContentSnapshotCodec();
     private final OrderEditAdmissionPayloadCodec payloads = new OrderEditAdmissionPayloadCodec();
     private final JsonMapper json = JsonMapper.builder().build();
 
-    Feature125OrderChangeVerifier(
+    OrderChangeReceiptVerifier(
             OrderChangeEvidenceIndex index, OrderChangeSnapshotChainVerifier chain) {
         this.index = index;
         this.chain = chain;
@@ -517,9 +518,9 @@ final class Feature125OrderChangeVerifier {
         var expected =
                 p.items().stream()
                         .filter(i -> locals.contains(i.orderItemId()))
-                        .map(Feature125OrderChangeVerifier::withoutId)
+                        .map(OrderChangeReceiptVerifier::withoutId)
                         .toList();
-        var actual = newActual.stream().map(Feature125OrderChangeVerifier::withoutId).toList();
+        var actual = newActual.stream().map(OrderChangeReceiptVerifier::withoutId).toList();
         check(multiset(expected).equals(multiset(actual)), Reason.PAYLOAD_BINDING);
     }
 

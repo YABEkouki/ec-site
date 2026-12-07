@@ -96,7 +96,7 @@ class OrderChangeSavedCardPostgresTest {
     @BeforeEach void fixture(TestInfo info){
         var db=OrderEditAdmissionFoundationPostgresTest.open(null);db.schema="public";db.source.setCurrentSchema("public");
         OrderEditAdmissionServicePostgresTest.db=db;OrderEditAdmissionServicePostgresTest.jdbc=db.jdbc;
-        LegacyOrderEvidenceEnrollmentPostgresTest.db=db;LegacyOrderEvidenceEnrollmentPostgresTest.jdbc=db.jdbc;
+        OrderEvidenceEnrollmentPostgresTest.db=db;OrderEvidenceEnrollmentPostgresTest.jdbc=db.jdbc;
         OrderEditAdmissionFoundationPostgresTest.jdbc=jdbc;new OrderEditAdmissionFoundationPostgresTest().runtime(info);
         f=OrderEditAdmissionServicePostgresTest.fixture(false);var command=OrderEditAdmissionServicePostgresTest.command(f,3,UUID.randomUUID());
         receipt=new OrderEditAdmissionService(db.source).submit(command).admissionId();assertThat(receipt).isNotNull();
@@ -288,7 +288,7 @@ class OrderChangeSavedCardPostgresTest {
                 .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(principal))
                 .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.view().name("orders/increase-payment-choice"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.view().name("orders/edit-payment-choice"))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.containsString("/payment/saved-card")))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("secret_for_sdk_only"))));
         assertThat(marker()).isFalse();verify(gateway,never()).retrieveAuthorization(anyString());

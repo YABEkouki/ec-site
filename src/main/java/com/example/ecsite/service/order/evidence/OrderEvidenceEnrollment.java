@@ -22,8 +22,11 @@ import javax.sql.DataSource;
  * Explicit checkpoint enrollment only. No scheduler or financial POST connection. Every exception
  * after write begins may be an ambiguous commit; caller must re-read, never infer failure/success
  * or retry finance. A repeat call returns the existing verified epoch.
+ *
+ * <p>Feature157-F: formerly LegacyOrderEvidenceEnrollment. Every order passes here when the customer starts
+ * editing it; the stored origin LEGACY_CURRENT_CHECKPOINT keeps its old name.
  */
-public final class LegacyOrderEvidenceEnrollment {
+public final class OrderEvidenceEnrollment {
     public enum Status {
         ENROLLED,
         ALREADY_ENROLLED,
@@ -44,7 +47,7 @@ public final class LegacyOrderEvidenceEnrollment {
     private final CaptureConnectionIdentity connection;
     private final OrderContentSnapshotCodec codec = new OrderContentSnapshotCodec();
 
-    public LegacyOrderEvidenceEnrollment(
+    public OrderEvidenceEnrollment(
             DataSource source, PaymentGateway gateway, CaptureConnectionIdentity connection) {
         jdbc = new JdbcTemplate(source);
         jdbc.setQueryTimeout(3);

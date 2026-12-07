@@ -25,7 +25,7 @@ class OrderEditReauthorizationPostgresTest {
         var claim=new OrderEditExecution.Claim(id,UUID.randomUUID(),0);
         var claimed=new OrderEditExecutionCoordinator(db.source).claim(claim);
         assertThat(claimed.outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
-        var application=new OrderEditApplicationTransactions(db.source,LegacyOrderEvidenceEnrollmentPostgresTest.C);
+        var application=new OrderEditApplicationTransactions(db.source,OrderEvidenceEnrollmentPostgresTest.C);
         var prepared=application.prepare(new OrderEditApplicationPlan.Ownership(id,claim.attemptId(),claimed.view().token(),claimed.view().version()));
         UUID operation=application.initializeReauthorization(prepared,MockOrderAuthorizationTransport.observe(prepared.expected()));
         assertThat(db.jdbc.queryForObject("select f125_reauth_is_owned(?,?)",Boolean.class,f.order(),operation)).isTrue();
@@ -53,7 +53,7 @@ class OrderEditReauthorizationPostgresTest {
         UUID id=admission.admissionId();var coordinator=new OrderEditExecutionCoordinator(db.source);
         var claim=new OrderEditExecution.Claim(id,UUID.randomUUID(),0);var claimed=coordinator.claim(claim);
         assertThat(claimed.outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
-        var application=new OrderEditApplicationTransactions(db.source,LegacyOrderEvidenceEnrollmentPostgresTest.C);
+        var application=new OrderEditApplicationTransactions(db.source,OrderEvidenceEnrollmentPostgresTest.C);
         var prepared=application.prepare(new OrderEditApplicationPlan.Ownership(id,claim.attemptId(),claimed.view().token(),claimed.view().version()));
         db.jdbc.update("update products set stock=0 where id=?",f.product());
         assertThatThrownBy(()->application.initializeReauthorization(prepared,MockOrderAuthorizationTransport.observe(prepared.expected()))).isInstanceOf(RuntimeException.class);

@@ -97,7 +97,7 @@ public class OrderEditController {
     }
 
     private String enrollmentResult(
-            long id, LegacyOrderEvidenceEnrollment.Result result, RedirectAttributes flash) {
+            long id, OrderEvidenceEnrollment.Result result, RedirectAttributes flash) {
         switch (result.status()) {
             case ENROLLED, ALREADY_ENROLLED ->
                     flash.addFlashAttribute("successMessage", "注文情報の確認が完了しました。編集内容をご確認ください。");

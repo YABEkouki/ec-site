@@ -30,17 +30,17 @@ test('a reload has its own one-shot guard; server idempotency remains necessary'
 });
 for (const [name, confirm] of [['resolved', async () => {}], ['SDK exception/cancellation', async () => {throw Error('private_sdk_secret');}]]) {
     test('same-page Widget ' + name + ' continues without repeating confirmation', async () => {
-        const p = page({confirm});vm.runInContext(scripts('orders/increase-payment.html').find(s => s.includes('const payments')), p.context);
+        const p = page({confirm});vm.runInContext(scripts('orders/edit-payment.html').find(s => s.includes('const payments')), p.context);
         await p.click.click();await p.click.click();assert.equal(p.confirmations(), 1);assert.equal(p.submits(), 1);
         assert.doesNotMatch(p.status.textContent + p.error.textContent, /private_sdk_secret/);
     });
 }
 test('a redirect-pending confirmation does not start an extra same-page continuation', async () => {
-    const p = page({confirm: () => new Promise(() => {})});vm.runInContext(scripts('orders/increase-payment.html').find(s => s.includes('const payments')), p.context);
+    const p = page({confirm: () => new Promise(() => {})});vm.runInContext(scripts('orders/edit-payment.html').find(s => s.includes('const payments')), p.context);
     p.click.click();await Promise.resolve();assert.equal(p.confirmations(), 1);assert.equal(p.submits(), 0);
 });
 test('Feature124 Widget remains manual without the helper flag', async () => {
-    const p = page({enabled: false});vm.runInContext(scripts('orders/increase-payment.html').find(s => s.includes('const payments')), p.context);
+    const p = page({enabled: false});vm.runInContext(scripts('orders/edit-payment.html').find(s => s.includes('const payments')), p.context);
     await p.click.click();assert.equal(p.confirmations(), 1);assert.equal(p.submits(), 0);
 });
 test('synchronous navigation failure exposes manual fallback and never retries automatically', () => {
@@ -55,13 +55,13 @@ test('redirect return clears callback URL before the existing POST and never sta
     p.context.history = {replaceState: (_state, _title, path) => {assert.equal(path, p.context.window.location.pathname);order.push('clean');}};
     const submit = p.context.HTMLFormElement.prototype.submit;
     p.context.HTMLFormElement.prototype.submit = function () {order.push('post');submit.call(this);};
-    for (const script of scripts('orders/increase-payment-return.html')) vm.runInContext(script, p.context);
+    for (const script of scripts('orders/edit-payment-return.html')) vm.runInContext(script, p.context);
     assert.deepEqual(order, ['clean', 'post']);assert.equal(p.confirmations(), 0);assert.equal(p.submits(), 1);
 });
 test('manual continuation while Widget is pending suppresses a later automatic duplicate', async () => {
     let finish;
     const p = page({confirm: () => new Promise(resolve => {finish = resolve;})});
-    vm.runInContext(scripts('orders/increase-payment.html').find(s => s.includes('const payments')), p.context);
+    vm.runInContext(scripts('orders/edit-payment.html').find(s => s.includes('const payments')), p.context);
     const authentication = p.click.click();
     p.listeners.submit({preventDefault() {assert.fail('first manual submission must be allowed');}});
     finish();await authentication;

@@ -38,7 +38,7 @@ public class OrderEditPreviewService {
         /**
          * Button availability only; the enrollment service makes the authoritative locked decision.
          */
-        public boolean legacyEnrollmentAvailable() {
+        public boolean enrollmentAvailable() {
             return !context.facts().evidenceRequired() && stateReason(context) == null;
         }
     }

@@ -35,7 +35,7 @@ class OrderEditApplicationPostgresTest {
         var g=mock(PaymentGateway.class);when(g.observeOrderAuthorization(any())).thenAnswer(call->{
             assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();return action.apply(call.getArgument(0));});return g;
     }
-    OrderEditExecutionService service(PaymentGateway g){return new OrderEditExecutionService(db.source,g,LegacyOrderEvidenceEnrollmentPostgresTest.C);}
+    OrderEditExecutionService service(PaymentGateway g){return new OrderEditExecutionService(db.source,g,OrderEvidenceEnrollmentPostgresTest.C);}
     UUID accepted(OrderEditAdmissionServicePostgresTest.Fixture f,List<Line> lines){return helper().accepted(f,lines);}
     void assertDone(UUID id,OrderEditAdmissionServicePostgresTest.Fixture f,int amount){
         assertThat(db.jdbc.queryForObject("select execution_state from order_edit_admissions where id=?",String.class,id)).isEqualTo("COMPLETED");
@@ -101,7 +101,7 @@ class OrderEditApplicationPostgresTest {
         var f=OrderEditAdmissionServicePostgresTest.fixture(false);UUID id=accepted(f,List.of(new Line(f.item(),f.product(),1)));
         db.rejects("23514",()->OrderEditAdmissionServicePostgresTest.tx(()->{db.jdbc.queryForObject("select f125_execution_lock(?)",Object.class,id);db.jdbc.update("update order_edit_admissions set execution_state='APPLYING',version=version+1 where id=?",id);return null;}));
         var control=new OrderEditExecutionCoordinator(db.source);var claim=new OrderEditExecution.Claim(id,UUID.randomUUID(),0);var c=control.claim(claim);
-        var apply=new OrderEditApplicationTransactions(db.source,LegacyOrderEvidenceEnrollmentPostgresTest.C);
+        var apply=new OrderEditApplicationTransactions(db.source,OrderEvidenceEnrollmentPostgresTest.C);
         assertThatThrownBy(()->apply.prepare(new OrderEditApplicationPlan.Ownership(id,claim.attemptId(),999,c.view().version()))).isInstanceOf(RuntimeException.class);
     }
     @Test void twoExecutionsNeverApplyTwice() throws Exception {
@@ -117,7 +117,7 @@ class OrderEditApplicationPostgresTest {
         var f=OrderEditAdmissionServicePostgresTest.fixture(false);UUID id=accepted(f,List.of(new Line(f.item(),f.product(),1)));
         var control=new OrderEditExecutionCoordinator(db.source);var claim=new OrderEditExecution.Claim(id,UUID.randomUUID(),0);var c=control.claim(claim);
         assertThat(c.outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
-        var app=new OrderEditApplicationTransactions(db.source,LegacyOrderEvidenceEnrollmentPostgresTest.C);
+        var app=new OrderEditApplicationTransactions(db.source,OrderEvidenceEnrollmentPostgresTest.C);
         var p=app.prepare(new OrderEditApplicationPlan.Ownership(id,claim.attemptId(),c.view().token(),c.view().version()));
         var applied=app.apply(p,MockOrderAuthorizationTransport.observe(p.expected()));
         assertThat(applied.historyId()).isPositive();assertDone(id,f,3550);
@@ -167,7 +167,7 @@ class OrderEditApplicationPostgresTest {
         var manager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.source){
             @Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status){super.doCommit(status);if(commits.incrementAndGet()==2)throw new org.springframework.transaction.TransactionSystemException("lost apply commit response");}
         };
-        var g=gateway(MockOrderAuthorizationTransport::observe);var s=new OrderEditExecutionService(db.source,g,LegacyOrderEvidenceEnrollmentPostgresTest.C,manager);
+        var g=gateway(MockOrderAuthorizationTransport::observe);var s=new OrderEditExecutionService(db.source,g,OrderEvidenceEnrollmentPostgresTest.C,manager);
         var result=s.execute(id);assertThat(result.status()).isEqualTo(OrderEditExecutionService.Status.COMPLETED);assertDone(id,f,3550);
         assertThat(s.recover(id)).isEqualTo(result);assertThat(s.execute(id)).isEqualTo(result);verify(g,times(1)).observeOrderAuthorization(any());
     }
@@ -179,7 +179,7 @@ class OrderEditApplicationPostgresTest {
                 super.doCommit(status);
             }
         };
-        var s=new OrderEditExecutionService(db.source,gateway(MockOrderAuthorizationTransport::observe),LegacyOrderEvidenceEnrollmentPostgresTest.C,manager);
+        var s=new OrderEditExecutionService(db.source,gateway(MockOrderAuthorizationTransport::observe),OrderEvidenceEnrollmentPostgresTest.C,manager);
         assertThat(s.execute(id).status()).isNotEqualTo(OrderEditExecutionService.Status.COMPLETED);assertThat(OrderEditAdmissionServicePostgresTest.business(f)).isEqualTo(before);
     }
     @Test void migrationValidateAndRuntimeStopped(){

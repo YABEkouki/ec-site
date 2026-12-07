@@ -30,7 +30,7 @@ class OrderChangeHistoryVerifierTest {
     }
     @Test void savedRetainedReceiptPassesComponentChecks() {
         var f=new Feature125EvidenceFixture(false);var index=new OrderChangeEvidenceIndex(f.bundle());
-        assertDoesNotThrow(()->new Feature125OrderChangeVerifier(index,new OrderChangeSnapshotChainVerifier(index)).verify(f.sets.get(EvidenceSet.HISTORIES).getFirst()));
+        assertDoesNotThrow(()->new OrderChangeReceiptVerifier(index,new OrderChangeSnapshotChainVerifier(index)).verify(f.sets.get(EvidenceSet.HISTORIES).getFirst()));
     }
     @Test void retainedSuccess() { confirmed(new Feature125EvidenceFixture(false)); }
     @Test void reauthorizedSuccessWithNullHistoryEvidence() { confirmed(new Feature125EvidenceFixture(true)); }

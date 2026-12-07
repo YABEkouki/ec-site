@@ -14,9 +14,9 @@ public class OrderEditBackendConfiguration {
     @Bean @Lazy public OrderEditFailureClosureService orderEditFailureClosureService(DataSource source,PaymentGateway gateway){
         return new OrderEditFailureClosureService(source,gateway);
     }
-    @Bean @Lazy public LegacyOrderEvidenceEnrollment legacyOrderEvidenceEnrollment(DataSource source,PaymentGateway gateway,
+    @Bean @Lazy public OrderEvidenceEnrollment orderEvidenceEnrollment(DataSource source,PaymentGateway gateway,
             CaptureConnectionProperties capture,PayJpProperties provider){
-        return new LegacyOrderEvidenceEnrollment(source,gateway,capture.requireIdentity(provider));
+        return new OrderEvidenceEnrollment(source,gateway,capture.requireIdentity(provider));
     }
     @Bean @Lazy public OrderEditExecutionService orderEditExecutionService(DataSource source,PaymentGateway gateway,
             CaptureConnectionProperties capture,PayJpProperties provider,OrderReauthorizationService reauthorization){

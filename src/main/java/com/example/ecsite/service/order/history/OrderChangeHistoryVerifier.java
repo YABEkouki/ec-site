@@ -43,7 +43,7 @@ public final class OrderChangeHistoryVerifier {
             if (!evidence.diagnostics().isEmpty()) throw new Invalid(Reason.MISSING_REFERENCE);
             validateUniqueRelations(index);
             var chain = new OrderChangeSnapshotChainVerifier(index);
-            var verifier = new Feature125OrderChangeVerifier(index, chain);
+            var verifier = new OrderChangeReceiptVerifier(index, chain);
             // Validate detached epochs too, so missing applied history cannot disappear behind a
             // history-driven join.
             chain.validateAll();
