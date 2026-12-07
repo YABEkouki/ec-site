@@ -1,20 +1,24 @@
 package com.example.ecsite.payment.capture;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.util.Optional;
 import com.example.ecsite.config.CaptureConnectionProperties;
 import com.example.ecsite.config.PayJpProperties;
 import com.example.ecsite.entity.Payment;
 import com.example.ecsite.entity.PaymentTransaction;
+
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
 
 /** Insert/read-only persistence API, unused by existing Capture execution.
  * Invoke through the Spring bean in an existing transaction. The caller must flush the
@@ -72,8 +76,8 @@ public class CaptureRequestStore {
         return unique(jdbc.query("select " + COLUMNS + " from capture_requests where id=? and capture_transaction_id=?",
                 (rs, n) -> map(rs, identity), requestId, transactionId));
     }
-    private static Optional<StoredCaptureRequest> unique(java.util.List<StoredCaptureRequest> rows) {
-        if (rows.size() > 1) throw new org.springframework.dao.IncorrectResultSizeDataAccessException(1, rows.size());
+    private static Optional<StoredCaptureRequest> unique(List<StoredCaptureRequest> rows) {
+        if (rows.size() > 1) throw new IncorrectResultSizeDataAccessException(1, rows.size());
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
     static StoredCaptureRequest map(ResultSet rs, CaptureConnectionIdentity expected) throws SQLException {

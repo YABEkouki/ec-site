@@ -83,7 +83,7 @@ class OrderChangeFlowClosurePostgresTest {
         assertThat(db.jdbc.queryForObject("select to_regprocedure('f125_reauth_initialize(uuid,uuid,bigint,bigint,uuid,bytea)') is not null",Boolean.class)).isTrue();
         OrderEditAdmissionFoundationPostgresTest.db=db;OrderEditAdmissionFoundationPostgresTest.jdbc=db.jdbc;
         OrderEditAdmissionServicePostgresTest.db=db;OrderEditAdmissionServicePostgresTest.jdbc=db.jdbc;
-        LegacyOrderEvidenceEnrollmentPostgresTest.db=db;LegacyOrderEvidenceEnrollmentPostgresTest.jdbc=db.jdbc;
+        OrderEvidenceEnrollmentPostgresTest.db=db;OrderEvidenceEnrollmentPostgresTest.jdbc=db.jdbc;
         OrderPaymentEvidenceFoundationPostgresTest.db=db;OrderPaymentEvidenceFoundationPostgresTest.jdbc=db.jdbc;
         OrderEditApplicationPlanPostgresTest.db=db;
         new OrderEditAdmissionFoundationPostgresTest().runtime(info);

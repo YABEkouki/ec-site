@@ -1,5 +1,6 @@
 package com.example.ecsite.payment.capture;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,7 +36,7 @@ import javax.sql.DataSource;
 @Testcontainers @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @Transactional
 class CaptureRequestStorePostgresTest {
-    @Container static final PostgreSQLContainer DB=new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer DB=TestPostgres.container()
         .withDatabaseName("capture_store_"+UUID.randomUUID().toString().replace("-",""))
         .withUsername("capture_store_user").withPassword(UUID.randomUUID().toString());
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
@@ -57,7 +58,7 @@ class CaptureRequestStorePostgresTest {
     Fixture fixture() {
         var now=orders.findCurrentTimeInTokyo();String suffix=UUID.randomUUID().toString();
         var u=new User();u.setUsername("capture-store-"+suffix);u.setPassword("unused");u.setEnabled(true);u.setCreatedAt(now);u.setUpdatedAt(now);users.saveAndFlush(u);
-        var order=TestOrders.legacy(u.getId(),5500,now,now.plusHours(1));orders.saveAndFlush(order);
+        var order=TestOrders.awaiting(u.getId(),5500,now);orders.saveAndFlush(order);
         var payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,6500,now);
         payment.setProviderPaymentId("pfw_"+suffix,now);payment.markAuthorized(now);payments.saveAndFlush(payment);
         // Feature147: checkout binds the authorization as the order's active payment at once.

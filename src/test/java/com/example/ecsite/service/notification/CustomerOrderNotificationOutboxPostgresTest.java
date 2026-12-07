@@ -1,5 +1,6 @@
 package com.example.ecsite.service.notification;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -55,7 +56,7 @@ import tools.jackson.databind.ObjectMapper;
 @Testcontainers
 @com.example.ecsite.support.CaptureConnectionTest
 class CustomerOrderNotificationOutboxPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer POSTGRES=TestPostgres.container()
             .withDatabaseName("customer_notification").withUsername("notification_user").withPassword(UUID.randomUUID().toString());
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);

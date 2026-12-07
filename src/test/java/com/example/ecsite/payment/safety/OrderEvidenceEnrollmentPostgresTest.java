@@ -22,7 +22,7 @@ import static org.mockito.ArgumentMatchers.*;
 
 /** Guarded dedicated container only. Real gateway HTTP is replaced by MockRestServiceServer. */
 @IsolatedTestMode(IsolatedTestMode.Mode.SHARED)
-class LegacyOrderEvidenceEnrollmentPostgresTest {
+class OrderEvidenceEnrollmentPostgresTest {
     static PaymentSafetyExpandPostgresTest db;static JdbcTemplate jdbc;
     static final CaptureConnectionIdentity C=new CaptureConnectionIdentity("test","merchant","TEST","https://api.pay.jp");
     record Fixture(long order,long payment,long auth) {}
@@ -50,7 +50,7 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
         var g=mock(PaymentGateway.class);when(g.observeOrderAuthorization(any())).thenAnswer(call->{
             assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();return body.apply(call.getArgument(0));});return g;
     }
-    LegacyOrderEvidenceEnrollment service(PaymentGateway g){return new LegacyOrderEvidenceEnrollment(db.source,g,C);}
+    OrderEvidenceEnrollment service(PaymentGateway g){return new OrderEvidenceEnrollment(db.source,g,C);}
     JdbcOrderPaymentEvidenceReader.Read read(long order) {
         var tx=new TransactionTemplate(new DataSourceTransactionManager(db.source));tx.setReadOnly(true);tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         return tx.execute(s->new JdbcOrderPaymentEvidenceReader(jdbc).read(order));
@@ -65,13 +65,13 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
             return new OrderEditPreviewService.PageContext(OrderEditCandidateSources.context(r,owner,now),r.decision().locallyVerified()?null:"確認が必要です");
         });
         var beans=new org.springframework.beans.factory.support.StaticListableBeanFactory(Map.of("legacy",service(g)));
-        var browser=new OrderEditBrowserService(previews,beans.getBeanProvider(LegacyOrderEvidenceEnrollment.class),jdbc,
+        var browser=new OrderEditBrowserService(previews,beans.getBeanProvider(OrderEvidenceEnrollment.class),jdbc,
             beans.getBeanProvider(OrderEditAdmissionService.class),beans.getBeanProvider(OrderEditExecutionService.class),beans.getBeanProvider(OrderEditCardService.class));
         var principal=new com.example.ecsite.security.CustomUserDetails(owner,"buyer","unused",true,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")));
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(principal,"unused",principal.getAuthorities()));
         try{
-            assertThat(browser.startEditing(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
-            assertThat(browser.startEditing(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
+            assertThat(browser.startEditing(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
+            assertThat(browser.startEditing(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
             verify(g,times(1)).observeOrderAuthorization(any());verifyNoMoreInteractions(g);
             assertThat(jdbc.queryForObject("select count(*) from order_payment_evidence_epochs where order_id=?",Integer.class,f.order())).isOne();
             assertThat(jdbc.queryForMap("select content_revision,total_amount,status from orders where id=?",f.order())).isEqualTo(before);
@@ -80,7 +80,7 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
     @Test void customerBoundEnrollmentRejectsForeignOwnerWithoutObservation(){
         var f=fixture();long owner=jdbc.queryForObject("select user_id from orders where id=?",Long.class,f.order());
         var g=gateway(MockOrderAuthorizationTransport::observe);
-        assertThat(service(g).enrollForCustomer(f.order(),owner+100000).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.NOT_FOUND);
+        assertThat(service(g).enrollForCustomer(f.order(),owner+100000).status()).isEqualTo(OrderEvidenceEnrollment.Status.NOT_FOUND);
         verifyNoInteractions(g);
         assertThat(jdbc.queryForObject("select count(*) from order_payment_evidence_epochs where order_id=?",Integer.class,f.order())).isZero();
     }
@@ -88,8 +88,8 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
         var f=fixture();long owner=jdbc.queryForObject("select user_id from orders where id=?",Long.class,f.order());
         var before=jdbc.queryForMap("select content_revision,total_amount,status from orders where id=?",f.order());
         var g=gateway(MockOrderAuthorizationTransport::observe);var enrollment=service(g);
-        assertThat(enrollment.enrollForCustomer(f.order(),owner).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
-        assertThat(enrollment.enrollForCustomer(f.order(),owner).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
+        assertThat(enrollment.enrollForCustomer(f.order(),owner).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
+        assertThat(enrollment.enrollForCustomer(f.order(),owner).status()).isEqualTo(OrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
         assertThat(jdbc.queryForMap("select content_revision,total_amount,status from orders where id=?",f.order())).isEqualTo(before);
         verify(g,times(1)).observeOrderAuthorization(any());
         assertThat(read(f.order()).decision().locallyVerified()).isTrue();
@@ -98,26 +98,26 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
         var f=fixture();long owner=jdbc.queryForObject("select user_id from orders where id=?",Long.class,f.order());
         long other=db.order();long otherOwner=jdbc.queryForObject("select user_id from orders where id=?",Long.class,other);
         var g=gateway(expected->{jdbc.update("update orders set user_id=? where id=?",otherOwner,f.order());return MockOrderAuthorizationTransport.observe(expected);});
-        assertThat(service(g).enrollForCustomer(f.order(),owner).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.NOT_FOUND);
+        assertThat(service(g).enrollForCustomer(f.order(),owner).status()).isEqualTo(OrderEvidenceEnrollment.Status.NOT_FOUND);
         assertThat(jdbc.queryForObject("select count(*) from order_payment_evidence_epochs where order_id=?",Integer.class,f.order())).isZero();
     }
     @Test void equalAmountAndRevisionEnrollsWithoutChangingOrderOrPaymentAndIsIdempotent() {
         var f=fixture();var before=jdbc.queryForMap("select content_revision,total_amount,status from orders where id=?",f.order());
         var g=gateway(MockOrderAuthorizationTransport::observe);var s=service(g);
-        var result=s.enroll(f.order());assertThat(result.status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
+        var result=s.enroll(f.order());assertThat(result.status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
         var r=read(f.order());assertThat(r.state()).isEqualTo(JdbcOrderPaymentEvidenceReader.State.READ);assertThat(r.decision().locallyVerified()).isTrue();
         assertThat(r.facts().epoch().origin()).isEqualTo(OrderPaymentEvidence.Origin.LEGACY_CURRENT_CHECKPOINT);
         assertThat(r.facts().current().items().getFirst().productName()).isEqualTo("保存商品名");
         assertThat(jdbc.queryForMap("select content_revision,total_amount,status from orders where id=?",f.order())).isEqualTo(before);
         assertThat(jdbc.queryForObject("select status from payments where id=?",String.class,f.payment())).isEqualTo("AUTHORIZED");
-        assertThat(s.enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ALREADY_ENROLLED);verify(g,times(1)).observeOrderAuthorization(any());
+        assertThat(s.enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ALREADY_ENROLLED);verify(g,times(1)).observeOrderAuthorization(any());
         assertThat(jdbc.queryForObject("select count(*) from order_payment_evidence_epochs where order_id=?",Integer.class,f.order())).isOne();
     }
     @ParameterizedTest @ValueSource(ints={5000,6000})
     void increasedRevisionCheckpointMayBeDecreasedOrEqual(int amount) {
         var f=fixture();jdbc.update("update orders set content_revision=2,total_amount=?,item_subtotal=?,tax_amount=? where id=?",amount,amount,amount*10/110,f.order());
         jdbc.update("update order_items set price=?,subtotal=? where order_id=?",amount,amount,f.order());
-        assertThat(service(gateway(MockOrderAuthorizationTransport::observe)).enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
+        assertThat(service(gateway(MockOrderAuthorizationTransport::observe)).enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
     }
     @ParameterizedTest @ValueSource(strings={"over","oldRevision","pending","ambiguousPayment","ambiguousAuth","deadline","preparing","cancelled","badTotal","badSnapshot","successfulCapture"})
     void invalidCandidatesNeverCallGet(String kind) {
@@ -135,7 +135,7 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
             default -> {long t=db.transaction(f.payment(),"CAPTURE","SUCCEEDED",null);jdbc.update("update payment_transactions set completed_at=localtimestamp where id=?",t);}
         }
         var g=gateway(MockOrderAuthorizationTransport::observe);var result=service(g).enroll(f.order());
-        assertThat(result.status()).isIn(LegacyOrderEvidenceEnrollment.Status.BLOCKED,LegacyOrderEvidenceEnrollment.Status.REVIEW_REQUIRED);verifyNoInteractions(g);
+        assertThat(result.status()).isIn(OrderEvidenceEnrollment.Status.BLOCKED,OrderEvidenceEnrollment.Status.REVIEW_REQUIRED);verifyNoInteractions(g);
     }
     @ParameterizedTest @ValueSource(strings={"order","payment","cancel","shipping"})
     void changesDuringGetDoNotEnroll(String kind) {
@@ -147,35 +147,35 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
                 default -> jdbc.update("update orders set shipping_preparation_started_at=localtimestamp,shipping_preparation_started_by_account_id=1,shipping_preparation_started_by_username='admin' where id=?",f.order());
             }return MockOrderAuthorizationTransport.observe(e);
         });
-        assertThat(service(g).enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.CONFLICT);
+        assertThat(service(g).enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.CONFLICT);
         assertThat(jdbc.queryForObject("select count(*) from order_payment_evidence_epochs where order_id=?",Integer.class,f.order())).isZero();
     }
     @Test void concurrentEnrollmentHasOneRoot() throws Exception {
         var f=fixture();var barrier=new CyclicBarrier(2);var g=gateway(e->{var token=MockOrderAuthorizationTransport.observe(e);try{barrier.await(5,TimeUnit.SECONDS);}catch(Exception x){throw new AssertionError(x);}return token;});
         var s=service(g);var pool=Executors.newFixedThreadPool(2);
         try {var a=pool.submit(()->s.enroll(f.order()));var b=pool.submit(()->s.enroll(f.order()));
-            assertThat(List.of(a.get(15,TimeUnit.SECONDS).status(),b.get(15,TimeUnit.SECONDS).status())).containsExactlyInAnyOrder(LegacyOrderEvidenceEnrollment.Status.ENROLLED,LegacyOrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
+            assertThat(List.of(a.get(15,TimeUnit.SECONDS).status(),b.get(15,TimeUnit.SECONDS).status())).containsExactlyInAnyOrder(OrderEvidenceEnrollment.Status.ENROLLED,OrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
         } finally {pool.shutdownNow();}
         assertThat(jdbc.queryForObject("select count(*) from order_payment_evidence_epochs where order_id=?",Integer.class,f.order())).isOne();
     }
     @Test void failedGetLeavesNoEvidence() {
         var f=fixture();var g=gateway(e->{throw new org.springframework.web.client.ResourceAccessException("mock timeout");});
-        assertThat(service(g).enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.OBSERVATION_UNAVAILABLE);
+        assertThat(service(g).enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.OBSERVATION_UNAVAILABLE);
         assertThat(jdbc.queryForObject("select current_evidence_epoch_id from orders where id=?",UUID.class,f.order())).isNull();
     }
     @Test void databaseRollbackAndRetry() {
         var f=fixture();jdbc.execute("create function mock_enrollment_failure() returns trigger language plpgsql as $$ begin raise exception 'mock rollback'; end $$");
         jdbc.execute("create trigger mock_enrollment_failure before insert on order_payment_evidence_epochs for each row execute function mock_enrollment_failure()");
         var s=service(gateway(MockOrderAuthorizationTransport::observe));
-        try {assertThat(s.enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.COMMIT_UNKNOWN);}
+        try {assertThat(s.enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.COMMIT_UNKNOWN);}
         finally {jdbc.execute("drop trigger mock_enrollment_failure on order_payment_evidence_epochs");jdbc.execute("drop function mock_enrollment_failure()");}
         assertThat(jdbc.queryForObject("select current_evidence_epoch_id from orders where id=?",UUID.class,f.order())).isNull();
-        assertThat(s.enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
+        assertThat(s.enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
     }
     @Test void delayedObservationIsNotPersisted() {
         var f=fixture();var ticks=new AtomicLong();
         var g=gateway(e->{var token=MockOrderAuthorizationTransport.observe(e,java.time.Clock.systemUTC(),ticks::get);ticks.set(6_000_000_000L);return token;});
-        assertThat(service(g).enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.OBSERVATION_UNAVAILABLE);
+        assertThat(service(g).enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.OBSERVATION_UNAVAILABLE);
         assertThat(jdbc.queryForObject("select current_evidence_epoch_id from orders where id=?",UUID.class,f.order())).isNull();
     }
     @Test void lostCommitResponseIsResolvedByRereadingWithoutAnotherGet() {
@@ -190,9 +190,9 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
                 });
             }
         };
-        var g=gateway(MockOrderAuthorizationTransport::observe);var s=new LegacyOrderEvidenceEnrollment(proxy,g,C);
-        assertThat(s.enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.COMMIT_UNKNOWN);
-        assertThat(s.enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
+        var g=gateway(MockOrderAuthorizationTransport::observe);var s=new OrderEvidenceEnrollment(proxy,g,C);
+        assertThat(s.enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.COMMIT_UNKNOWN);
+        assertThat(s.enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
         verify(g,times(1)).observeOrderAuthorization(any());
         assertThat(jdbc.queryForObject("select count(*) from order_payment_evidence_epochs where order_id=?",Integer.class,f.order())).isOne();
     }
@@ -208,7 +208,7 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
             """,op,UUID.randomUUID(),f.payment(),p,f.order());
         long auth=db.transaction(p,"AUTHORIZE","FAILED",null);
         jdbc.update("update payment_transactions set purpose='ORDER_CHANGE_AUTHORIZATION',order_change_operation_id=?,order_change_order_id=? where id=?",op,f.order(),auth);
-        assertThat(service(gateway(MockOrderAuthorizationTransport::observe)).enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
+        assertThat(service(gateway(MockOrderAuthorizationTransport::observe)).enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
     }
     void appendRetainedHistory(Fixture f,int amount,boolean corruptDigest) {
         var before=read(f.order());var base=before.facts().current();var e=before.facts().epoch();
@@ -245,18 +245,18 @@ class LegacyOrderEvidenceEnrollmentPostgresTest {
         });
     }
     @Test void readerAssemblesWholeRetainedChainAndRejectsBadStoredDigest() {
-        var f=fixture();var s=service(gateway(MockOrderAuthorizationTransport::observe));assertThat(s.enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
+        var f=fixture();var s=service(gateway(MockOrderAuthorizationTransport::observe));assertThat(s.enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
         appendRetainedHistory(f,5000,false);appendRetainedHistory(f,6000,false);
         var read=read(f.order());assertThat(read.decision().disposition()).isEqualTo(OrderPaymentEvidenceDecision.Disposition.EVIDENCE_RETAINED_AUTH);assertThat(read.facts().histories()).hasSize(2);
-        var bad=fixture();assertThat(s.enroll(bad.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
+        var bad=fixture();assertThat(s.enroll(bad.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
         appendRetainedHistory(bad,5000,true);assertThat(read(bad.order()).decision().locallyVerified()).isFalse();
-        assertThat(s.enroll(bad.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.REVIEW_REQUIRED);
+        assertThat(s.enroll(bad.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.REVIEW_REQUIRED);
     }
     @ParameterizedTest @ValueSource(strings={"initialAmount","initialRevision","checkpointOver","checkpointOlder","digestShape","fingerprint"})
     void postgresStillRejectsInvalidOriginBoundariesAndHashShapes(String mutation) {
         var f=fixture();
         if(mutation.equals("checkpointOlder")) {jdbc.update("update orders set content_revision=1 where id=?",f.order());jdbc.update("update payment_transactions set order_content_revision=1 where id=?",f.auth());}
-        assertThat(service(gateway(MockOrderAuthorizationTransport::observe)).enroll(f.order()).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
+        assertThat(service(gateway(MockOrderAuthorizationTransport::observe)).enroll(f.order()).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
         var current=read(f.order()).facts().current();var original=current.items().getFirst();
         int amount=mutation.equals("initialAmount")?5000:mutation.equals("checkpointOver")?6500:6000;
         int revision=mutation.equals("initialRevision")?1:0;

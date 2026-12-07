@@ -1,10 +1,7 @@
 package com.example.ecsite.service.changeclosure;
 
-import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import com.example.ecsite.payment.PaymentGateway;
+import com.example.ecsite.payment.payjp.ExpiredFlowObservation;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,8 +14,13 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.example.ecsite.payment.PaymentGateway;
-import com.example.ecsite.payment.payjp.ExpiredFlowObservation;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Feature144: closes a not-adopted owned order change whose new authorization expired at PAY.JP
@@ -105,7 +107,7 @@ public class ExpiredChangeClosureService {
         document.put("canceledAt", flow.canceledAt() == null ? null : flow.canceledAt().toString());
         document.put("order", flow.orderId());
         document.put("operation", flow.operationId());
-        return tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(document);
+        return JsonMapper.builder().build().writeValueAsString(document);
     }
 
     private static Outcome logged(long orderId, Outcome outcome) {

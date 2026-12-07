@@ -130,8 +130,8 @@ class Feature125DisplayRenderingTest {
         }
         when(browser.result(ORDER,RECEIPT)).thenReturn(new OrderEditBrowserService.BrowserResult(RECEIPT,"受付済み",true,false,new OrderEditBrowserService.NextStep(OrderEditBrowserService.NextAction.AUTO_CONTINUE_ALLOWED,"DISPLAY_FIXTURE")));
         capture("result-auto",EDIT+"/result?case=auto",render(get(EDIT+"/result").param("admission",RECEIPT.toString()),"orders/edit-result"));
-        capture("edit-card",CARD,render(post(CARD).with(csrf()),"orders/increase-payment"));
-        capture("edit-return",CARD+"/return",render(get(CARD+"/return"),"orders/increase-payment-return"));
+        capture("edit-card",CARD,render(post(CARD).with(csrf()),"orders/edit-payment"));
+        capture("edit-return",CARD+"/return",render(get(CARD+"/return"),"orders/edit-payment-return"));
         capture("checkout-payment","/checkout/payment",render(get("/checkout/payment").session(checkoutSession()),"checkout/payment"));
         capture("checkout-return","/checkout/payment/return",render(get("/checkout/payment/return").session(checkoutSession()),"checkout/payment-return"));
         capture("checkout-complete","/checkout/complete",render(get("/checkout/complete").flashAttr("orderId",ORDER),"checkout/complete"));

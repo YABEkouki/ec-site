@@ -1,10 +1,14 @@
 package com.example.ecsite.payment.payjp;
 
 import com.example.ecsite.payment.capture.CaptureConnectionIdentity;
+
 import tools.jackson.databind.JsonNode;
 
+import java.util.List;
+
 /** Pure, old-authorization cancellation evidence. Never authorizes a POST or NEW_ABORT closure.
- * Keeps only checked scalars, never the response body/client secret. Null received is not normalized. */
+ * Keeps only checked scalars, never the response body/client secret. Null received is not normalized.
+ * "Old" is the authorization an order edit replaces (OLD_CANCEL), not old code. */
 public final class OldAuthorizationCancellationEvidence {
     private final String flowId;
     private final long amount;
@@ -18,7 +22,7 @@ public final class OldAuthorizationCancellationEvidence {
     }
     public static OldAuthorizationCancellationEvidence fromJson(JsonNode body,CaptureConnectionIdentity connection){
         boolean valid=body!=null&&body.isObject()&&connection!=null;
-        for(String key:java.util.List.of("id","status","currency","capture_method"))
+        for(String key:List.of("id","status","currency","capture_method"))
             valid=valid&&body.get(key)!=null&&body.get(key).isString();
         if(!valid)return new OldAuthorizationCancellationEvidence(null,0,null,0,connection,false);
         var amount=body.get("amount");var received=body.get("amount_received");var capturable=body.get("amount_capturable");var mode=body.get("livemode");

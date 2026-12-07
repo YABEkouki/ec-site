@@ -86,8 +86,37 @@ class IsolatedTestLauncherTest {
         assertThatThrownBy(()->IsolatedTestLauncher.resetTestDatabase(DB,wrong.connection())).isInstanceOf(IllegalStateException.class);
         verify(wrong.statement(),never()).execute(anyString());
         var busy=jdbc("ecsite_test",1);
-        assertThatThrownBy(()->IsolatedTestLauncher.resetTestDatabase(DB,busy.connection())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(()->IsolatedTestLauncher.resetTestDatabase(DB,busy.connection(),java.time.Duration.ZERO,millis->fail("no wait")))
+            .isInstanceOf(IllegalStateException.class);
         verify(busy.statement(),never()).execute(anyString());
+    }
+    /** Feature157-E1: the previous class's sessions may still be closing; wait for them, but never past the limit. */
+    @Test void resetWaitsForClosingSessionsThenProceeds()throws Exception {
+        var db=jdbc("ecsite_test",0);
+        var sessions=db.statement().executeQuery(IsolatedTestLauncher.OTHER_SESSIONS);
+        when(sessions.getLong(1)).thenReturn(2L,1L,0L);
+        var pauses=new java.util.ArrayList<Long>();
+        IsolatedTestLauncher.resetTestDatabase(DB,db.connection(),java.time.Duration.ofSeconds(10),pauses::add);
+        assertThat(pauses).containsExactly(IsolatedTestLauncher.SESSION_POLL_MILLIS,IsolatedTestLauncher.SESSION_POLL_MILLIS);
+        verify(db.statement()).execute("CREATE SCHEMA public AUTHORIZATION CURRENT_USER");
+    }
+    @Test void resetStopsWithoutDdlWhenSessionsOutlastTheWait()throws Exception {
+        var busy=jdbc("ecsite_test",3);
+        var pauses=new java.util.ArrayList<Long>();
+        assertThatThrownBy(()->IsolatedTestLauncher.resetTestDatabase(DB,busy.connection(),java.time.Duration.ofSeconds(1),pauses::add))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("(3 after waiting 1s)");
+        assertThat(pauses).hasSize((int)(1000/IsolatedTestLauncher.SESSION_POLL_MILLIS));
+        verify(busy.statement(),never()).execute(anyString());
+        verify(busy.connection(),never()).commit();
+    }
+    @Test void failureLineNamesStageAndCauseWithoutConnectionFacts() {
+        var cause=new SQLException("connect to "+DB.url()+" as "+DB.user()+" failed, password="+DB.password(),"08001",
+            new java.net.SocketTimeoutException("Read timed out"));
+        String line=IsolatedTestLauncher.failureLine("RESET_TEST_DB before X",new IllegalStateException("wrapped",cause),DB);
+        assertThat(line).startsWith("Test launch failed at RESET_TEST_DB before X (")
+            .contains("IllegalStateException: wrapped","SQLException[SQLState=08001]","SocketTimeoutException: Read timed out",
+                "[test-db]","[test-user]","no retry or development database fallback was attempted")
+            .doesNotContain(DB.url(),DB.password(),"ecsite_test");
     }
     @Test void resetQuotesSchemasAndCommitsOnlyThisTestDatabase()throws Exception {
         var db=jdbc("ecsite_test",0);IsolatedTestLauncher.resetTestDatabase(DB,db.connection());

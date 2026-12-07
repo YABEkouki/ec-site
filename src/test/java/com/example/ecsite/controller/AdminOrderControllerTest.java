@@ -57,6 +57,7 @@ import com.example.ecsite.service.OrderContentChangeHistoryService;
 import com.example.ecsite.service.OrderCsvService;
 import com.example.ecsite.service.OrderHandlingStatusHistoryService;
 import com.example.ecsite.service.OrderNoteService;
+import com.example.ecsite.service.AdminOrderQueryService;
 import com.example.ecsite.service.OrderService;
 import com.example.ecsite.service.OrderShippingAddressHistoryService;
 import com.example.ecsite.service.OrderStatusHistoryService;
@@ -69,6 +70,9 @@ class AdminOrderControllerTest {
 
     @Mock
     private OrderService orderService;
+
+    @Mock
+    private AdminOrderQueryService orderQueries;
 
     @Mock
     private Model model;
@@ -111,6 +115,8 @@ class AdminOrderControllerTest {
 
     @Mock private OrderPaymentViewReadService paymentViewReader;
     private AdminOrderController adminOrderController;
+    private AdminOrderPaymentController paymentController;
+    private AdminOrderWorkQueueController workQueueController;
 
     private static final Long ADMIN_ID = 20L;
     private static final String ADMIN_USERNAME = "admin";
@@ -128,11 +134,15 @@ class AdminOrderControllerTest {
                 orderAssigneeHistoryService,
                 orderContentChangeHistoryService,
                 adminAccountService,
-                paymentService,
+                new OrderShippingPreparationViewFactory(new com.example.ecsite.service.OrderModificationPolicy(),
+                        java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo"))), paymentViewReader, mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class),
+                new AdminOrderViewParts(),
+                orderQueries);
+        paymentController = new AdminOrderPaymentController(
                 paymentCaptureService,
                 adminPaymentCancellationService,
-                new OrderShippingPreparationViewFactory(new com.example.ecsite.service.OrderModificationPolicy(),
-                        java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo"))), paymentViewReader, mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class));
+                mock(com.example.ecsite.service.payment.ExpiredAuthorizationCancellationService.class));
+        workQueueController = new AdminOrderWorkQueueController(orderQueries, adminAccountService);
     }
 
     @Test
@@ -150,7 +160,7 @@ class AdminOrderControllerTest {
                 LocalDateTime.of(2026, 9, 28, 14, 0));
         Page<Order> orderPage = new PageImpl<>(List.of(order));
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -183,7 +193,7 @@ class AdminOrderControllerTest {
                 "admin/orders/list",
                 viewName);
 
-        verify(orderService).searchOrders(
+        verify(orderQueries).searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -231,7 +241,7 @@ class AdminOrderControllerTest {
                 LocalDateTime.of(2026, 9, 28, 14, 0));
         Page<Order> orderPage = new PageImpl<>(List.of(order));
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -249,7 +259,7 @@ class AdminOrderControllerTest {
                 "admin/orders/list",
                 viewName);
 
-        verify(orderService).searchOrders(
+        verify(orderQueries).searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -486,49 +496,6 @@ class AdminOrderControllerTest {
     }
 
     @Test
-    void markAsShippedChangesOrderStatusAndRedirectsToDetail() {
-
-        when(loginUser.getId())
-                .thenReturn(ADMIN_ID);
-
-        when(loginUser.getUsername())
-                .thenReturn(ADMIN_USERNAME);
-
-        Long orderId = 1L;
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-
-        BindingResult bindingResult = mock(BindingResult.class);
-
-        String viewName = adminOrderController.markAsShipped(
-                orderId,
-                form,
-                bindingResult,
-                null,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/" + orderId
-                        + "?returnUrl=%2Fadmin%2Forders",
-                viewName);
-
-        verify(orderService)
-                .markAsShipped(
-                        orderId,
-                        ADMIN_ID,
-                        ADMIN_USERNAME,
-                        null);
-
-        verify(redirectAttributes)
-                .addFlashAttribute(
-                        "successMessage",
-                        "注文を発送済みに変更しました。");
-    }
-
-    @Test
     void cancelCancelsOrderAndRedirectsToDetail() {
 
         when(loginUser.getId())
@@ -548,7 +515,7 @@ class AdminOrderControllerTest {
         when(adminPaymentCancellationService.cancel(orderId, ADMIN_ID, ADMIN_USERNAME, null))
                 .thenReturn(new CancellationResult(CancellationResultStatus.CANCELLED, null));
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -572,186 +539,6 @@ class AdminOrderControllerTest {
                 .addFlashAttribute(
                         "successMessage",
                         "注文をキャンセルしました。");
-    }
-
-    @Test
-    void markAsPaidPassesInternalNoteToOrderService() {
-
-        when(loginUser.getId())
-                .thenReturn(ADMIN_ID);
-
-        when(loginUser.getUsername())
-                .thenReturn(ADMIN_USERNAME);
-
-        Long orderId = 1L;
-
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-        form.setInternalNote("入金を確認したため");
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        BindingResult bindingResult = mock(BindingResult.class);
-
-        String viewName = adminOrderController.markAsPaid(
-                orderId,
-                form,
-                bindingResult,
-                null,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/" + orderId
-                        + "?returnUrl=%2Fadmin%2Forders",
-                viewName);
-
-        verify(orderService)
-                .markAsPaid(
-                        orderId,
-                        ADMIN_ID,
-                        ADMIN_USERNAME,
-                        "入金を確認したため");
-
-        verify(redirectAttributes)
-                .addFlashAttribute(
-                        "successMessage",
-                        "注文を支払済みに変更しました。");
-    }
-
-    @Test
-    void markAsPaidDisplaysErrorWhenStatusIsInvalid() {
-
-        when(loginUser.getId())
-                .thenReturn(ADMIN_ID);
-
-        when(loginUser.getUsername())
-                .thenReturn(ADMIN_USERNAME);
-
-        Long orderId = 1L;
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-
-        BindingResult bindingResult = mock(BindingResult.class);
-
-        InvalidOrderStatusException exception = new InvalidOrderStatusException(
-                "注文受付中の注文だけを支払済みに変更できます。");
-
-        doThrow(exception)
-                .when(orderService)
-                .markAsPaid(
-                        orderId,
-                        ADMIN_ID,
-                        ADMIN_USERNAME,
-                        null);
-
-        String viewName = adminOrderController.markAsPaid(
-                orderId,
-                form,
-                bindingResult,
-                null,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/" + orderId
-                        + "?returnUrl=%2Fadmin%2Forders",
-                viewName);
-
-        verify(redirectAttributes)
-                .addFlashAttribute(
-                        "errorMessage",
-                        exception.getMessage());
-    }
-
-    @Test
-    void markAsPaidRejectsAuthorizedCardPayment() {
-
-        Long orderId = 1L;
-
-        when(paymentService.hasAuthorizedCardPayment(orderId))
-                .thenReturn(true);
-
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-
-        form.setInternalNote("入金確認");
-
-        BindingResult bindingResult = mock(BindingResult.class);
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        String viewName = adminOrderController.markAsPaid(
-                orderId,
-                form,
-                bindingResult,
-                null,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/" + orderId
-                        + "?returnUrl=%2Fadmin%2Forders",
-                viewName);
-
-        verify(orderService, never())
-                .markAsPaid(
-                        any(),
-                        any(),
-                        any(),
-                        any());
-
-        verify(redirectAttributes)
-                .addFlashAttribute(
-                        "errorMessage",
-                        "カード与信済みの注文は、発送準備後に発送・売上確定操作を実行してください。");
-    }
-
-    @Test
-    void markAsShippedDisplaysErrorWhenStatusIsInvalid() {
-
-        when(loginUser.getId())
-                .thenReturn(ADMIN_ID);
-
-        when(loginUser.getUsername())
-                .thenReturn(ADMIN_USERNAME);
-
-        Long orderId = 1L;
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-
-        BindingResult bindingResult = mock(BindingResult.class);
-
-        InvalidOrderStatusException exception = new InvalidOrderStatusException(
-                "支払済みの注文だけを発送済みに変更できます。");
-
-        doThrow(exception)
-                .when(orderService)
-                .markAsShipped(
-                        orderId,
-                        ADMIN_ID,
-                        ADMIN_USERNAME,
-                        null);
-
-        String viewName = adminOrderController.markAsShipped(
-                orderId,
-                form,
-                bindingResult,
-                null,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/" + orderId
-                        + "?returnUrl=%2Fadmin%2Forders",
-                viewName);
-
-        verify(redirectAttributes)
-                .addFlashAttribute(
-                        "errorMessage",
-                        exception.getMessage());
     }
 
     @Test
@@ -782,7 +569,7 @@ class AdminOrderControllerTest {
                         ADMIN_USERNAME,
                         null);
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -811,7 +598,7 @@ class AdminOrderControllerTest {
 
         Page<Order> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -829,7 +616,7 @@ class AdminOrderControllerTest {
                 "admin/orders/list",
                 viewName);
 
-        verify(orderService).searchOrders(
+        verify(orderQueries).searchOrders(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -860,7 +647,7 @@ class AdminOrderControllerTest {
         byte[] csvBytes = "csv-data".getBytes(
                 StandardCharsets.UTF_8);
 
-        when(orderService.searchAllOrders(
+        when(orderQueries.searchAllOrders(
                 searchForm,
                 ADMIN_ID))
                 .thenReturn(orders);
@@ -893,93 +680,13 @@ class AdminOrderControllerTest {
                 csvBytes,
                 response.getBody());
 
-        verify(orderService)
+        verify(orderQueries)
                 .searchAllOrders(
                         searchForm,
                         ADMIN_ID);
 
         verify(orderCsvService)
                 .createCsv(orders);
-    }
-
-    @Test
-    void markAsPaidDoesNotCallServiceWhenFormHasValidationErrors() {
-
-        Long orderId = 1L;
-
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        BindingResult bindingResult = mock(BindingResult.class);
-
-        when(bindingResult.hasErrors())
-                .thenReturn(true);
-
-        String viewName = adminOrderController.markAsPaid(
-                orderId,
-                form,
-                bindingResult,
-                null,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/" + orderId
-                        + "?returnUrl=%2Fadmin%2Forders",
-                viewName);
-
-        verify(orderService, org.mockito.Mockito.never())
-                .markAsPaid(
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any());
-
-        verify(redirectAttributes)
-                .addFlashAttribute(
-                        "errorMessage",
-                        "変更理由・備考は500文字以内で入力してください。");
-    }
-
-    @Test
-    void markAsShippedDoesNotCallServiceWhenFormHasValidationErrors() {
-
-        Long orderId = 1L;
-
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        BindingResult bindingResult = mock(BindingResult.class);
-
-        when(bindingResult.hasErrors())
-                .thenReturn(true);
-
-        String viewName = adminOrderController.markAsShipped(
-                orderId,
-                form,
-                bindingResult,
-                null,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/" + orderId
-                        + "?returnUrl=%2Fadmin%2Forders",
-                viewName);
-
-        verify(orderService, org.mockito.Mockito.never())
-                .markAsShipped(
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any());
-
-        verify(redirectAttributes)
-                .addFlashAttribute(
-                        "errorMessage",
-                        "変更理由・備考は500文字以内で入力してください。");
     }
 
     @Test
@@ -996,7 +703,7 @@ class AdminOrderControllerTest {
         when(bindingResult.hasErrors())
                 .thenReturn(true);
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -1255,7 +962,7 @@ class AdminOrderControllerTest {
         disabledAdmin.setUsername("admin02");
         disabledAdmin.setEnabled(false);
 
-        when(orderService.searchActionRequiredOrderDetails(
+        when(orderQueries.searchActionRequiredOrderDetails(
                 searchForm,
                 20L,
                 0,
@@ -1267,7 +974,7 @@ class AdminOrderControllerTest {
                         enabledAdmin,
                         disabledAdmin));
 
-        String viewName = adminOrderController.actionRequiredOrders(
+        String viewName = workQueueController.actionRequiredOrders(
                 searchForm,
                 0,
                 10,
@@ -1278,7 +985,7 @@ class AdminOrderControllerTest {
                 "admin/orders/action-required",
                 viewName);
 
-        verify(orderService)
+        verify(orderQueries)
                 .searchActionRequiredOrderDetails(
                         searchForm,
                         20L,
@@ -1330,7 +1037,7 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchActionRequiredOrderDetails(
+        when(orderQueries.searchActionRequiredOrderDetails(
                 searchForm,
                 20L,
                 0,
@@ -1340,7 +1047,7 @@ class AdminOrderControllerTest {
         when(adminAccountService.findAll())
                 .thenReturn(List.of());
 
-        String viewName = adminOrderController.actionRequiredOrders(
+        String viewName = workQueueController.actionRequiredOrders(
                 searchForm,
                 -1,
                 999,
@@ -1351,7 +1058,7 @@ class AdminOrderControllerTest {
                 "admin/orders/action-required",
                 viewName);
 
-        verify(orderService)
+        verify(orderQueries)
                 .searchActionRequiredOrderDetails(
                         searchForm,
                         20L,
@@ -1428,14 +1135,14 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchMyAssignedOrderDetails(
+        when(orderQueries.searchMyAssignedOrderDetails(
                 searchForm,
                 ADMIN_ID,
                 0,
                 10))
                 .thenReturn(orderPage);
 
-        String viewName = adminOrderController.myAssignedOrders(
+        String viewName = workQueueController.myAssignedOrders(
                 searchForm,
                 0,
                 10,
@@ -1446,7 +1153,7 @@ class AdminOrderControllerTest {
                 "admin/orders/my-assigned",
                 viewName);
 
-        verify(orderService).searchMyAssignedOrderDetails(
+        verify(orderQueries).searchMyAssignedOrderDetails(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -1485,14 +1192,14 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchMyAssignedOrderDetails(
+        when(orderQueries.searchMyAssignedOrderDetails(
                 searchForm,
                 ADMIN_ID,
                 0,
                 100))
                 .thenReturn(orderPage);
 
-        String viewName = adminOrderController.myAssignedOrders(
+        String viewName = workQueueController.myAssignedOrders(
                 searchForm,
                 -1,
                 999,
@@ -1503,7 +1210,7 @@ class AdminOrderControllerTest {
                 "admin/orders/my-assigned",
                 viewName);
 
-        verify(orderService).searchMyAssignedOrderDetails(
+        verify(orderQueries).searchMyAssignedOrderDetails(
                 searchForm,
                 ADMIN_ID,
                 0,
@@ -1517,13 +1224,13 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchUnassignedOrderDetails(
+        when(orderQueries.searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 10))
                 .thenReturn(orderPage);
 
-        String viewName = adminOrderController.unassignedOrders(
+        String viewName = workQueueController.unassignedOrders(
                 searchForm,
                 0,
                 10,
@@ -1533,7 +1240,7 @@ class AdminOrderControllerTest {
                 "admin/orders/unassigned",
                 viewName);
 
-        verify(orderService).searchUnassignedOrderDetails(
+        verify(orderQueries).searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 10);
@@ -1568,13 +1275,13 @@ class AdminOrderControllerTest {
 
         Page<AdminActionRequiredOrderDto> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchUnassignedOrderDetails(
+        when(orderQueries.searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 100))
                 .thenReturn(orderPage);
 
-        String viewName = adminOrderController.unassignedOrders(
+        String viewName = workQueueController.unassignedOrders(
                 searchForm,
                 -1,
                 999,
@@ -1584,7 +1291,7 @@ class AdminOrderControllerTest {
                 "admin/orders/unassigned",
                 viewName);
 
-        verify(orderService).searchUnassignedOrderDetails(
+        verify(orderQueries).searchUnassignedOrderDetails(
                 searchForm,
                 0,
                 100);
@@ -1600,7 +1307,7 @@ class AdminOrderControllerTest {
 
         Page<Order> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 2,
@@ -1636,7 +1343,7 @@ class AdminOrderControllerTest {
 
         Page<Order> orderPage = new PageImpl<>(List.of());
 
-        when(orderService.searchOrders(
+        when(orderQueries.searchOrders(
                 searchForm,
                 ADMIN_ID,
                 1,
@@ -1663,73 +1370,6 @@ class AdminOrderControllerTest {
     }
 
     @Test
-    void markAsPaidPreservesReturnUrl() {
-
-        when(loginUser.getId())
-                .thenReturn(ADMIN_ID);
-
-        when(loginUser.getUsername())
-                .thenReturn(ADMIN_USERNAME);
-
-        Long orderId = 1L;
-
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-
-        BindingResult bindingResult = mock(BindingResult.class);
-
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        String returnUrl = "/admin/orders?status=PAID&page=2&size=20";
-
-        String viewName = adminOrderController.markAsPaid(
-                orderId,
-                form,
-                bindingResult,
-                returnUrl,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/1"
-                        + "?returnUrl=%2Fadmin%2Forders%3Fstatus%3DPAID%26page%3D2%26size%3D20",
-                viewName);
-
-        verify(orderService)
-                .markAsPaid(
-                        orderId,
-                        ADMIN_ID,
-                        ADMIN_USERNAME,
-                        null);
-    }
-
-    @Test
-    void markAsShippedPreservesReturnUrl() {
-
-        when(loginUser.getId()).thenReturn(ADMIN_ID);
-        when(loginUser.getUsername()).thenReturn(ADMIN_USERNAME);
-
-        Long orderId = 1L;
-        AdminOrderStatusChangeForm form = new AdminOrderStatusChangeForm();
-        BindingResult bindingResult = mock(BindingResult.class);
-        RedirectAttributes redirectAttributes = mock(RedirectAttributes.class);
-
-        String returnUrl = "/admin/orders?status=PAID&page=2&size=20";
-
-        String viewName = adminOrderController.markAsShipped(
-                orderId,
-                form,
-                bindingResult,
-                returnUrl,
-                loginUser,
-                redirectAttributes);
-
-        assertEquals(
-                "redirect:/admin/orders/1"
-                        + "?returnUrl=%2Fadmin%2Forders%3Fstatus%3DPAID%26page%3D2%26size%3D20",
-                viewName);
-    }
-
-    @Test
     void cancelPreservesReturnUrl() {
 
         when(loginUser.getId()).thenReturn(ADMIN_ID);
@@ -1745,7 +1385,7 @@ class AdminOrderControllerTest {
         when(adminPaymentCancellationService.cancel(orderId, ADMIN_ID, ADMIN_USERNAME, null))
                 .thenReturn(new CancellationResult(CancellationResultStatus.CANCELLED, null));
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -1858,7 +1498,7 @@ class AdminOrderControllerTest {
                 "管理者キャンセル"))
                 .thenReturn(result);
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -1921,7 +1561,7 @@ class AdminOrderControllerTest {
                 "管理者キャンセル"))
                 .thenReturn(result);
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -1984,7 +1624,7 @@ class AdminOrderControllerTest {
                         com.example.ecsite.service.payment.PaymentSafetyStopException.Reason.PROVIDER_ID_MISSING,orderId)
                         : new PaymentGatewayException("PAY.JP cancellation failed"));
 
-        String viewName = adminOrderController.cancel(
+        String viewName = paymentController.cancel(
                 orderId,
                 form,
                 bindingResult,
@@ -2027,7 +1667,7 @@ class AdminOrderControllerTest {
                 com.example.ecsite.service.payment.PaymentSafetyStopException.Reason.RESULT_PERSISTENCE_UNKNOWN,1L)
                 : new IllegalStateException("existing general validation");
         when(paymentCaptureService.captureForShipment(1L,ADMIN_ID,ADMIN_USERNAME,null)).thenThrow(failure);
-        adminOrderController.captureAndShip(1L,form,binding,null,loginUser,attributes);
+        paymentController.captureAndShip(1L,form,binding,null,loginUser,attributes);
         String message=(String)attributes.getFlashAttributes().get("errorMessage");
         if(safetyStop) assertEquals("決済状態を安全に確認できないため、自動処理を停止しています。管理者による確認が必要です。",message);
         else assertEquals("発送・売上確定を実行できません。発送準備・注文状態・決済状況をご確認ください。",message);

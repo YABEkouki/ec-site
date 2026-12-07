@@ -147,7 +147,7 @@ class CustomerOrderChangeEvidencePostgresTest extends OrderEditReauthorizationIn
         }finally{release.countDown();executor.shutdownNow();}
     }
     @Test void savedLegacyDecreaseAndDeletionAreRead(){
-        var old=new LegacyOrderEvidenceEnrollmentPostgresTest().fixture();long owner=db.jdbc.queryForObject("select user_id from orders where id=?",Long.class,old.order());
+        var old=new OrderEvidenceEnrollmentPostgresTest().fixture();long owner=db.jdbc.queryForObject("select user_id from orders where id=?",Long.class,old.order());
         db.jdbc.update("update order_items set quantity=2,subtotal=12000 where order_id=?",old.order());
         db.jdbc.update("insert into order_items(order_id,product_id,product_name,category_id,category_name,price,quantity,subtotal,tax_category_id,tax_category_code,tax_category_name,tax_rate) select order_id,product_id,product_name,category_id,category_name,price,1,6000,tax_category_id,tax_category_code,tax_category_name,tax_rate from order_items where order_id=?",old.order());
         db.jdbc.update("update orders set total_amount=18000,item_subtotal=18000,tax_amount=1636 where id=?",old.order());
@@ -219,7 +219,7 @@ class CustomerOrderChangeEvidencePostgresTest extends OrderEditReauthorizationIn
         verifyNoInteractions(gateway);
     }
     @Test void largeUnverifiedPayloadIsBoundedBeforeTransferAndNeverDecoded(){
-        var legacy=new LegacyOrderEvidenceEnrollmentPostgresTest().fixture();
+        var legacy=new OrderEvidenceEnrollmentPostgresTest().fixture();
         long owner=db.jdbc.queryForObject("select user_id from orders where id=?",Long.class,legacy.order());
         byte[] observation=new byte[2*1024*1024];observation[observation.length-1]=127;
         OrderEditAdmissionServicePostgresTest.tx(()->{

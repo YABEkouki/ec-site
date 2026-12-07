@@ -66,8 +66,9 @@ public final class IsolatedDatabaseGuard {
     }
     public static void verify(Environment env) {
         String stage="CONFIGURATION";
+        Connection ds=null;
         try {
-            Connection ds=configuration(env);
+            ds=configuration(env);
             Address target=address(ds.url());
             if(env.getProperty("ecsite.test.database-mode","shared").equals("testcontainers")) {
                 stage="DOCKER_HOST";
@@ -91,9 +92,40 @@ public final class IsolatedDatabaseGuard {
             }
             stage="READ_ONLY_CONNECTION";
             var props=new Properties();props.setProperty("user",ds.user());props.setProperty("password",ds.password());
-            props.setProperty("connectTimeout","3");props.setProperty("socketTimeout","3");
+            props.setProperty("connectTimeout",TIMEOUT_SECONDS);props.setProperty("socketTimeout",TIMEOUT_SECONDS);
             try(var connection=DriverManager.getConnection(ds.url(),props)) { assertConnected(ds,connection); }
-        } catch(Exception e) { throw new IllegalStateException("Test database verification failed at "+stage+"; no fallback is permitted"); }
+        } catch(Exception e) {
+            throw new IllegalStateException("Test database verification failed at "+stage+" ("+describe(e,ds)+"); no fallback is permitted");
+        }
+    }
+    /** Feature157-E1: seconds to connect and to wait for an answer when checking a test database (was 3). */
+    static final String TIMEOUT_SECONDS="10";
+    /**
+     * Feature157-E1: why a check stopped, without the connection facts. Lists each cause as its class, SQLState and
+     * message, with the URL, user and password of every given connection replaced, on one line.
+     */
+    public static String describe(Throwable failure,Connection... known) {
+        var parts=new ArrayList<String>();var seen=Collections.newSetFromMap(new IdentityHashMap<Throwable,Boolean>());
+        for(Throwable t=failure;t!=null && parts.size()<5 && seen.add(t);t=t.getCause()) {
+            String part=t.getClass().getSimpleName();
+            if(t instanceof java.sql.SQLException sql && sql.getSQLState()!=null) part+="[SQLState="+sql.getSQLState()+"]";
+            String message=redact(t.getMessage(),known);
+            if(!message.isEmpty()) part+=": "+message;
+            parts.add(part);
+        }
+        return String.join(" <- ",parts);
+    }
+    static String redact(String message,Connection... known) {
+        if(message==null) return "";
+        String text=message;
+        for(Connection c:known) {
+            if(c==null) continue;
+            if(c.url()!=null && !c.url().isBlank()) text=text.replace(c.url(),"[test-db]");
+            if(c.password()!=null && !c.password().isBlank()) text=text.replace(c.password(),"[redacted]");
+            if(c.user()!=null && !c.user().isBlank()) text=text.replace(c.user(),"[test-user]");
+        }
+        text=text.replaceAll("(?i)(password\\s*[=:]\\s*)\\S+","$1[redacted]").replaceAll("\\s+"," ").trim();
+        return text.length()>300 ? text.substring(0,300)+"..." : text;
     }
     private static IllegalStateException rejected() { return new IllegalStateException("Test database verification failed; no fallback is permitted"); }
 }

@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -39,7 +40,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentReconciliationFairnessPostgresTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean CaptureShipmentOperations captureOperations;
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer POSTGRES=TestPostgres.container()
             .withDatabaseName("feature120_fairness").withUsername("feature120").withPassword("feature120-test")
             .withCommand("postgres","-c","lock_timeout=10000","-c","statement_timeout=15000");
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
@@ -170,7 +171,7 @@ class PaymentReconciliationFairnessPostgresTest {
             LocalDateTime now=LocalDateTime.now(clock);User u=new User();u.setUsername("fair-"+UUID.randomUUID());u.setPassword("dummy");u.setEnabled(true);u.setCreatedAt(now);u.setUpdatedAt(now);users.saveAndFlush(u);
             List<Long> ids=new ArrayList<>();
             for(int i=0;i<count;i++) {
-                Order o=orders.saveAndFlush(TestOrders.legacy(u.getId(),3000,now.minus(age),now.plusDays(1)));
+                Order o=orders.saveAndFlush(TestOrders.awaiting(u.getId(),3000,now.minus(age)));
                 Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now.minus(age));
                 if(providerKnown)p.setProviderPaymentId("pf_"+UUID.randomUUID(),now);payments.saveAndFlush(p);
                 // Feature147: checkout binds the payment as the order's active payment at once.

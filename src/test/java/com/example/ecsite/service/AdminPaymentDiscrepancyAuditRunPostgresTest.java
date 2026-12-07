@@ -1,5 +1,6 @@
 package com.example.ecsite.service;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 import java.time.*;
 import java.util.*;
@@ -39,7 +40,7 @@ import com.example.ecsite.service.payment.PaymentDiscrepancyAuditRunSummary;
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AdminPaymentDiscrepancyAuditRunPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer POSTGRES = TestPostgres.container()
         .withDatabaseName("feature114_monitoring").withUsername("test").withPassword("test");
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url", POSTGRES::getJdbcUrl); r.add("spring.datasource.username",POSTGRES::getUsername);
@@ -307,7 +308,7 @@ class AdminPaymentDiscrepancyAuditRunPostgresTest {
     private void discrepancy(LocalDateTime first,PaymentDiscrepancyHandlingStatus handling,boolean resolved) {
         var user=new User(); user.setUsername("monitor-"+UUID.randomUUID());user.setPassword("test");user.setEnabled(true);
         user.setCreatedAt(first);user.setUpdatedAt(first);users.saveAndFlush(user);
-        var order=orders.saveAndFlush(com.example.ecsite.support.TestOrders.legacy(user.getId(),1000,first,first.plusHours(4)));
+        var order=orders.saveAndFlush(com.example.ecsite.support.TestOrders.awaiting(user.getId(),1000,first));
         var payment=payments.saveAndFlush(new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,1000,first));
         // Feature147: checkout binds the payment as the order's active payment at once.
         order.bindActivePayment(payment);orders.saveAndFlush(order);

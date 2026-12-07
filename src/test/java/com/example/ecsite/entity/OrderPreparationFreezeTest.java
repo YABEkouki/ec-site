@@ -60,6 +60,5 @@ class OrderPreparationFreezeTest {
         assertThat(order.getContentRevision()).isZero();
         assertThat(order.getItems()).singleElement().satisfies(i -> assertThat(i.getQuantity()).isEqualTo(2));
         assertThat(order.getStatus()).isEqualTo(OrderStatus.ORDERED);
-        assertThatCode(order::markAsPaid).doesNotThrowAnyException();
     }
 }

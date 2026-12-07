@@ -130,7 +130,7 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
             users.saveAndFlush(user); userIds.add(user.getId());
             LocalDateTime orderedAt = now.minusDays(1).toLocalDate().atTime(10, 0);
             Order order = TestOrders.legacy(user.getId(), 100, orderedAt, orderedAt.withHour(14));
-            if (!kind.equals("card") && !kind.equals("missing-card")) order.markAsPaid();
+            if (!kind.equals("card") && !kind.equals("missing-card")) com.example.ecsite.support.TestOrders.markPaid(order);
             if (kind.equals("before")) ReflectionTestUtils.setField(order, "changeDeadlineAt", now.plusDays(1));
             if (kind.equals("SHIPPED") || kind.equals("CANCELLED"))
                 ReflectionTestUtils.setField(order, "status", OrderStatus.valueOf(kind));
@@ -278,9 +278,10 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
         String html = mvc.perform(get("/admin/orders/" + id).with(admin()).param("returnUrl", "/admin/orders?page=2"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("history-admin", "発送準備を開始する", "name=\"returnUrl\"", "page=2");
-        if (kind.equals("manual")) assertThat(html).doesNotContain("/admin/orders/" + id + "/ship");
+        assertThat(html).doesNotContain("/admin/orders/" + id + "/ship\"", "発送済みにする");
         if (kind.equals("card")) assertThat(html).doesNotContain("/admin/orders/" + id + "/capture-and-ship");
-        if (kind.equals("missing-card")) assertThat(html).contains("formaction=\"/admin/orders/" + id + "/pay\"");
+        // Feature157-A: the manual "支払済み" is gone for every kind.
+        assertThat(html).doesNotContain("/admin/orders/" + id + "/pay\"", "支払済みにする");
         assertThat(html).doesNotContain("/admin/orders/" + id + "/cancel");
         var tags = Pattern.compile("</?form\\b[^>]*>").matcher(html);
         int depth = 0;
@@ -345,7 +346,8 @@ class AdminOrderShippingPreparationSecurityPostgresTest {
         if (!kind.equals("legacy")) assertThat(html).contains("&lt;preparer&gt;");
         if (kind.equals("prepared-card")) assertThat(html).contains("発送を確定して売上確定を実行する", "発送済みを先に確定", "/capture-and-ship");
         else assertThat(html).doesNotContain("/capture-and-ship");
-        if (kind.equals("manual")) assertThat(html).contains("/admin/orders/" + id + "/ship");
+        // Feature157-A: the manual "発送済み" is gone, also for an old PAID order.
+        assertThat(html).doesNotContain("/admin/orders/" + id + "/ship\"", "発送済みにする");
         assertThat(row(id)).isEqualTo(before);
         assertThat(jdbc.queryForList("select * from payments where order_id=? order by id", id)).isEqualTo(paymentRows);
         assertThat(jdbc.queryForList("select t.* from payment_transactions t join payments p on p.id=t.payment_id where p.order_id=? order by t.id", id)).isEqualTo(transactionRows);

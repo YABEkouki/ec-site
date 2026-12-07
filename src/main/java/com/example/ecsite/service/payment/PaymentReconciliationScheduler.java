@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,6 @@ public class PaymentReconciliationScheduler {
             fixedDelayString = "${app.payment.reconciliation.fixed-delay}")
     public void reconcile() {
         try{reconciliationService.reconcilePendingTransactions();}
-        catch(RuntimeException failure){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Payment reconciliation scan deferred");}
+        catch(RuntimeException failure){LoggerFactory.getLogger(getClass()).warn("Payment reconciliation scan deferred");}
     }
 }

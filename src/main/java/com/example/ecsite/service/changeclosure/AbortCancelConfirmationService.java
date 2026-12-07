@@ -1,14 +1,13 @@
 package com.example.ecsite.service.changeclosure;
 
-import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import com.example.ecsite.payment.PaymentGateway;
+import com.example.ecsite.payment.payjp.PayJpPaymentFlowObservation;
+import com.example.ecsite.service.orderchange.OrderReauthorizationService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -18,9 +17,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.example.ecsite.payment.PaymentGateway;
-import com.example.ecsite.payment.payjp.PayJpPaymentFlowObservation;
-import com.example.ecsite.service.orderchange.OrderReauthorizationService;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Feature156-C: an owned order change whose sent new-authorization cancel stopped in MANUAL_REVIEW
@@ -45,17 +49,17 @@ public class AbortCancelConfirmationService {
 
     private final JdbcTemplate jdbc;
     private final PaymentGateway gateway;
-    private final java.util.function.Supplier<OrderReauthorizationService> reauthorization;
+    private final Supplier<OrderReauthorizationService> reauthorization;
     private final TransactionTemplate tx;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public AbortCancelConfirmationService(JdbcTemplate jdbc, PaymentGateway gateway,
             ObjectProvider<OrderReauthorizationService> reauthorization, PlatformTransactionManager transactions) {
-        this(jdbc, gateway, (java.util.function.Supplier<OrderReauthorizationService>) reauthorization::getObject, transactions);
+        this(jdbc, gateway, (Supplier<OrderReauthorizationService>) reauthorization::getObject, transactions);
     }
 
     public AbortCancelConfirmationService(JdbcTemplate jdbc, PaymentGateway gateway,
-            java.util.function.Supplier<OrderReauthorizationService> reauthorization, PlatformTransactionManager transactions) {
+            Supplier<OrderReauthorizationService> reauthorization, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
         this.gateway = gateway;
         this.reauthorization = reauthorization;
@@ -133,7 +137,7 @@ public class AbortCancelConfirmationService {
         document.put("canceledAt", flow.canceledAt().toString());
         document.put("order", metadata == null ? null : metadata.get("order_id"));
         document.put("operation", metadata == null ? null : metadata.get("order_change_operation_id"));
-        return tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(document);
+        return JsonMapper.builder().build().writeValueAsString(document);
     }
 
     private static Outcome logged(long orderId, Outcome outcome) {

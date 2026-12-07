@@ -1,5 +1,6 @@
 package com.example.ecsite.repository;
 
+import com.example.ecsite.support.TestPostgres;
 import static org.assertj.core.api.Assertions.*;
 
 import java.time.LocalDateTime;
@@ -23,7 +24,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class OrderShippingMetadataPostgresTest {
-    @Container static final PostgreSQLContainer DB = new PostgreSQLContainer("postgres:17")
+    @Container static final PostgreSQLContainer DB = TestPostgres.container()
             .withDatabaseName("feature123_shipping_isolated");
 
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {

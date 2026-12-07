@@ -1,10 +1,11 @@
 package com.example.ecsite.service;
 
-import java.time.LocalDateTime;
+import com.example.ecsite.entity.Order;
+import com.example.ecsite.entity.OrderAcceptanceMode;
 
 import org.springframework.stereotype.Component;
 
-import com.example.ecsite.entity.Order;
+import java.time.LocalDateTime;
 
 /**
  * Side-effect-free deadline and preparation checks, not operation permissions.
@@ -38,7 +39,7 @@ public class OrderModificationPolicy {
      */
     public boolean allowsSameDayEmergency(Order order, LocalDateTime now) {
         if (!hasValidDeadline(order, now) || !isPreparationUnstarted(order) || order.getAcceptedAt() == null
-                || order.getAcceptanceMode() != com.example.ecsite.entity.OrderAcceptanceMode.AUTHORIZED_ACCEPTANCE) {
+                || order.getAcceptanceMode() != OrderAcceptanceMode.AUTHORIZED_ACCEPTANCE) {
             return false;
         }
         LocalDateTime acceptedAt = order.getAcceptedAt();

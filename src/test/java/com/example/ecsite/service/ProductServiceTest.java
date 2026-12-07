@@ -76,7 +76,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         List<Product> actualProducts = productService.findLowStockProducts(
                 threshold);
@@ -106,7 +106,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         productService.delete(productId);
 
@@ -133,7 +133,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         productService.restore(productId);
 
@@ -158,7 +158,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Page<Product> actual = productService.search(
                 null,
@@ -190,7 +190,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Page<Product> actual = productService.search(
                 "  商品  ",
@@ -223,7 +223,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Page<Product> actual = productService.search(
                 null,
@@ -257,7 +257,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Page<Product> actual = productService.search(
                 "  商品  ",
@@ -309,7 +309,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product result = productService.update(
                 productId,
@@ -364,7 +364,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product result = productService.update(
                 productId,
@@ -421,7 +421,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         assertThrows(
                 CategoryNotFoundException.class,
@@ -484,7 +484,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product result = productService.create(form);
 
@@ -548,7 +548,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product result = productService.update(
                 productId,
@@ -599,7 +599,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product result = productService.update(
                 productId,
@@ -651,7 +651,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         productService.update(
                 productId,
@@ -693,7 +693,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product result = productService.create(form);
 
@@ -738,7 +738,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product result = productService.update(
                 productId,
@@ -765,7 +765,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         List<String> actual = productService.findSearchKeywords(productId);
 
@@ -798,7 +798,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Page<Product> actual = productService.searchForUser(
                 form,
@@ -842,7 +842,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         productService.searchForUser(
                 form,
@@ -918,7 +918,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         List<Product> result = productService.findLatestAvailableProducts(limit);
 
@@ -968,7 +968,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         productService.searchForUser(
                 form,
@@ -1072,7 +1072,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product savedProduct = productService.create(form);
 
@@ -1122,7 +1122,7 @@ class ProductServiceTest {
                 categoryService,
                 productImageService,
                 productSearchKeywordService,
-                taxCategoryService);
+                taxCategoryService, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
 
         Product result = productService.update(
                 productId,

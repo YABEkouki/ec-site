@@ -1,9 +1,11 @@
 package com.example.ecsite.payment.payjp;
 
-import org.springframework.stereotype.Component;
-
 import com.example.ecsite.payment.AuthorizationResult;
 import com.example.ecsite.payment.AuthorizationResultStatus;
+
+import org.springframework.stereotype.Component;
+
+import java.time.OffsetDateTime;
 
 @Component
 class PayJpAuthorizationMapper {
@@ -41,7 +43,7 @@ class PayJpAuthorizationMapper {
         };
     }
 
-    private AuthorizationResult authorized(String flowId, java.time.OffsetDateTime expiredAt) {
+    private AuthorizationResult authorized(String flowId, OffsetDateTime expiredAt) {
         // The Gateway verifies this response ID against the requested Payment Flow before mapping.
         if (flowId == null || flowId.isBlank()) {
             throw new IllegalStateException("Authorized Payment Flow ID is required");

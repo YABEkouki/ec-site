@@ -1,7 +1,7 @@
 package com.example.ecsite.payment.safety;
 
 import com.example.ecsite.payment.PaymentGateway;
-import com.example.ecsite.service.order.evidence.LegacyOrderEvidenceEnrollment;
+import com.example.ecsite.service.order.evidence.OrderEvidenceEnrollment;
 import com.example.ecsite.service.order.evidence.OrderChangeRoutePolicy;
 import com.example.ecsite.service.order.evidence.OrderEditExecutionService;
 import org.junit.jupiter.api.TestInfo;
@@ -38,7 +38,7 @@ final class CustomerOrderChangeSavedHistoryFixture {
     record Legacy(long order, long owner, long item, long removed, long product) {}
 
     Legacy legacyWithTwoItems(String name) {
-        var base = new LegacyOrderEvidenceEnrollmentPostgresTest().fixture();
+        var base = new OrderEvidenceEnrollmentPostgresTest().fixture();
         var jdbc = writer.db.jdbc;
         long owner = jdbc.queryForObject("select user_id from orders where id=?", Long.class, base.order());
         jdbc.update("update order_items set product_name=?,price=3000,quantity=3,subtotal=9000 where order_id=?", name, base.order());
@@ -65,9 +65,9 @@ final class CustomerOrderChangeSavedHistoryFixture {
     }
 
     OrderEditAdmissionServicePostgresTest.Fixture enroll(Legacy order) {
-        var enrolled = new LegacyOrderEvidenceEnrollment(writer.db.source, writer.gateway,
+        var enrolled = new OrderEvidenceEnrollment(writer.db.source, writer.gateway,
                 OrderEditReauthorizationIntegrationTest.CONNECTION).enrollForCustomer(order.order(), order.owner());
-        assertThat(enrolled.status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);
+        assertThat(enrolled.status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);
         var jdbc = writer.db.jdbc;
         long payment = jdbc.queryForObject("select active_payment_id from orders where id=?", Long.class, order.order());
         long auth = jdbc.queryForObject("select id from payment_transactions where payment_id=? and transaction_type='AUTHORIZE'", Long.class, payment);

@@ -306,6 +306,20 @@ class ThreeDsFlowCancellationPostgresTest {
         paymentUnchanged();
     }
 
+    /** Feature157-C: a provider code the send table does not accept is not recorded, so the send does not stay PENDING. */
+    @Test void anErrorCodeTheTableDoesNotAcceptIsLeftOutAndTheAnswerIsRecorded() {
+        withdrawn();
+        when(gateway.retrievePaymentFlow(flow)).thenReturn(new PaymentFlowState(flow, PaymentFlowStatus.REQUIRES_PAYMENT_METHOD, null, null));
+        when(gateway.cancelWithdrawnChangeFlow(any())).thenThrow(
+                new PaymentGatewayException(PaymentGatewayErrorCategory.OTHER_HTTP_ERROR, 500, "server-error.v2", false));
+        assertThat(service.cancel(candidate())).isEqualTo(Outcome.UNCONFIRMED);
+        assertThat(sends()).containsExactly("ERROR");
+        assertThat(jdbc.queryForList("select error_code from three_ds_flow_cancellation_sends s join three_ds_flow_cancellations c "
+                + "on c.id=s.cancellation_id where c.closure_control_id=?", String.class, basis.control)).containsExactly((String) null);
+        assertThat(status()).isEqualTo("OPEN");
+        paymentUnchanged();
+    }
+
     @Test void databaseAcceptsOnlyTheWithdrawnFlowAndKeepsTheRecords() {
         withdrawn();
         long order = basis.fixture.f.order();

@@ -22,7 +22,14 @@ public final class ShiftableClockPostgres {
     public static final String IMAGE="ecsite-test/postgres-faketime:17";
     private static final String OFFSET="/etc/faketime/offset";
     private static final Map<String,Long> OFFSETS=new ConcurrentHashMap<>();
+    private static volatile PostgreSQLContainer REGISTERED;
     private ShiftableClockPostgres() {}
+
+    /** The container the last {@link #register} call started (test classes run one after another). */
+    public static PostgreSQLContainer registered() {
+        if(REGISTERED==null) throw new IllegalStateException("No ShiftableClockPostgres was registered");
+        return REGISTERED;
+    }
 
     /** Builds the image (the first build downloads libfaketime from Debian; later builds use the Docker cache),
      * applies the caller's database name and server settings, and starts the container. */
@@ -40,16 +47,57 @@ public final class ShiftableClockPostgres {
             .env("FAKETIME_NO_CACHE","1")
             .env("FAKETIME_DONT_FAKE_MONOTONIC","1")
             .build()).get();
-        var container=configure.apply(new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres")));
+        var container=configure.apply(TestPostgres.ready(new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))));
         container.start();
         OFFSETS.put(container.getContainerId(),0L);
         return container;
+    }
+
+    /**
+     * Feature157-E4b: starts this container for one test class ({@code @DynamicPropertySource}) and points the
+     * application and Flyway at it. Stop it in {@code @AfterAll}.
+     */
+    public static PostgreSQLContainer register(org.springframework.test.context.DynamicPropertyRegistry properties, String name) {
+        return register(properties,name,c->c);
+    }
+
+    /** As {@link #register(org.springframework.test.context.DynamicPropertyRegistry,String)}, with more container settings. */
+    public static PostgreSQLContainer register(org.springframework.test.context.DynamicPropertyRegistry properties, String name,
+            java.util.function.UnaryOperator<PostgreSQLContainer> more) {
+        // PostgreSQL cuts names at 63 bytes; the database guard then sees another name, so refuse that here.
+        String databaseName="isolated_"+name+"_"+java.util.UUID.randomUUID().toString().replace("-","").substring(0,16);
+        if(!name.matches("[a-z0-9_]+") || databaseName.length()>63) throw new IllegalArgumentException("Test database name too long or invalid: "+name);
+        var database=start(c->more.apply(c.withDatabaseName(databaseName)
+            .withUsername(name+"_test").withPassword(java.util.UUID.randomUUID().toString())));
+        REGISTERED=database;
+        properties.add("ecsite.test.database-mode",()->"testcontainers");
+        properties.add("spring.datasource.url",database::getJdbcUrl);
+        properties.add("spring.datasource.username",database::getUsername);
+        properties.add("spring.datasource.password",database::getPassword);
+        properties.add("spring.flyway.url",database::getJdbcUrl);
+        properties.add("spring.flyway.user",database::getUsername);
+        properties.add("spring.flyway.password",database::getPassword);
+        return database;
     }
 
     /** The Java clock moved by the same offset, for test doubles whose timestamps the database compares with its
      * own clock (for example a mocked PAY.JP observation time). */
     public static java.time.Clock clock(PostgreSQLContainer container) {
         return java.time.Clock.offset(java.time.Clock.systemUTC(),Duration.ofSeconds(OFFSETS.getOrDefault(container.getContainerId(),0L)));
+    }
+
+    /**
+     * Feature157-E4b: the application's clock moved with this database, reading the current offset on every call.
+     * Production compares the Java clock with database times (for example the capture POST window), and there
+     * both clocks agree; register it as the primary {@link java.time.Clock} bean of a test on this database.
+     */
+    public static java.time.Clock applicationClock(PostgreSQLContainer container,java.time.ZoneId zone) {
+        String id=container.getContainerId();
+        return new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return zone; }
+            @Override public java.time.Clock withZone(java.time.ZoneId other) { return applicationClock(container,other); }
+            @Override public java.time.Instant instant() { return java.time.Instant.now().plusSeconds(OFFSETS.getOrDefault(id,0L)); }
+        };
     }
 
     /** Moves the server clock forward by {@code by} (whole seconds, rounded up). Never backwards. */

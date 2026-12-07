@@ -1,13 +1,16 @@
 package com.example.ecsite.service.payment;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.entity.PaymentTransactionInitiatorType;
 import com.example.ecsite.exception.OrderNotFoundException;
 import com.example.ecsite.payment.*;
 import com.example.ecsite.repository.OrderRepository;
 import com.example.ecsite.service.OrderService;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Objects;
 
 @Service
 public class PaymentCancellationResultService {
@@ -26,7 +29,7 @@ public class PaymentCancellationResultService {
         Order order = orderRepository.findByIdForUpdate(snapshot.orderId())
                 .orElseThrow(() -> new OrderNotFoundException(snapshot.orderId()));
         if (snapshot.initiatorType() != PaymentTransactionInitiatorType.USER
-                || !java.util.Objects.equals(order.getUserId(), snapshot.initiatorId())) return PaymentResultApplication.CONFLICT;
+                || !Objects.equals(order.getUserId(), snapshot.initiatorId())) return PaymentResultApplication.CONFLICT;
         PaymentResultApplication outcome = paymentService.applyCancellationResult(order, snapshot, result);
         if (outcome == PaymentResultApplication.APPLIED && result.status() == CancellationResultStatus.CANCELLED)
             orderService.cancelOrderForUserAfterPaymentCancellation(snapshot.orderId(), snapshot.initiatorId(), snapshot.initiatorUsername());

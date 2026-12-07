@@ -1,5 +1,6 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.support.TestPostgres;
 import com.example.ecsite.support.TestOrders;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -41,15 +42,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @ActiveProfiles("test")
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@org.springframework.context.annotation.Import(com.example.ecsite.support.ShiftableClockConfiguration.class)
 class OrderModificationGuardPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17")
-            .withDatabaseName("feature120_modification_guard").withUsername("feature120").withPassword("feature120-test")
-            .withCommand("postgres", "-c", "lock_timeout=10000", "-c", "statement_timeout=15000");
+    /** Feature157-E4b: card orders are accepted as in production; this database's clock is first moved so the
+     * deadline is ten minutes ahead (AcceptedOrders.openFor), and past it where a test needs an expired order. */
+    static PostgreSQLContainer POSTGRES;
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", POSTGRES::getJdbcUrl); r.add("spring.datasource.username", POSTGRES::getUsername);
-        r.add("spring.datasource.password", POSTGRES::getPassword); r.add("spring.flyway.url", POSTGRES::getJdbcUrl);
-        r.add("spring.flyway.user", POSTGRES::getUsername); r.add("spring.flyway.password", POSTGRES::getPassword);
+        POSTGRES = com.example.ecsite.support.ShiftableClockPostgres.register(r, "modification_guard", c -> c.withCommand("postgres", "-c", "lock_timeout=10000", "-c", "statement_timeout=15000"));
     }
+    @org.junit.jupiter.api.AfterAll static void stopDatabase() { if (POSTGRES != null) POSTGRES.stop(); }
+    @Autowired org.springframework.context.ApplicationContext context;
     @Autowired OrderService orderService;
     @Autowired PaymentAuthorizationStartService authorizationStart;
     @Autowired PaymentCaptureStartService captureStart;
@@ -77,7 +79,7 @@ class OrderModificationGuardPostgresTest {
     @AfterEach void cleanup() throws Exception {
         release.countDown(); workers.shutdownNow(); assertThat(workers.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
     }
-    enum Operation { ADDRESS, ADDRESS_NO_OP, LOCAL_USER_CANCEL, LOCAL_ADMIN_CANCEL, CARD_USER_CANCEL, CARD_ADMIN_CANCEL }
+    enum Operation { ADDRESS, ADDRESS_NO_OP, LOCAL_ADMIN_CANCEL, CARD_USER_CANCEL, CARD_ADMIN_CANCEL }
     @ParameterizedTest @EnumSource(Operation.class)
     void expiredDeadlineRejectsEveryNewModificationWithoutSideEffects(Operation operation) {
         assertRejected(operation, false);
@@ -106,16 +108,21 @@ class OrderModificationGuardPostgresTest {
     private void assertRejected(Operation operation, boolean prepared) {
         Fixture f=fixture(operation==Operation.CARD_USER_CANCEL || operation==Operation.CARD_ADMIN_CANCEL);
         if(prepared) prepare(f);
-        else jdbc.update("update orders set ordered_at=timezone('Asia/Tokyo',clock_timestamp())-interval '2 days', change_deadline_at=timezone('Asia/Tokyo',clock_timestamp())-interval '1 day' where id=?",f.orderId);
+        else expire(f);
         Map<String,Object> before=state(f);
         assertThatThrownBy(() -> perform(operation,f)).isInstanceOf(InvalidOrderStatusException.class);
         assertThat(state(f)).isEqualTo(before);
         verifyNoInteractions(gateway,calculator);
     }
+    /** Feature157-E4b: an accepted deadline cannot move, so the database clock moves past it; a pre-V81 order's deadline is moved back. */
+    private void expire(Fixture f) {
+        if("LEGACY".equals(jdbc.queryForObject("select acceptance_mode from orders where id=?",String.class,f.orderId)))
+            jdbc.update("update orders set ordered_at=timezone('Asia/Tokyo',clock_timestamp())-interval '2 days', change_deadline_at=timezone('Asia/Tokyo',clock_timestamp())-interval '1 day' where id=?",f.orderId);
+        else com.example.ecsite.support.AcceptedOrders.pastDeadline(POSTGRES,jdbc,f.orderId,java.time.Duration.ofMinutes(1));
+    }
     private void perform(Operation operation,Fixture f) {
         switch(operation) {
             case ADDRESS, ADDRESS_NO_OP -> orderService.changeShippingAddressForUser(f.orderId,f.userId,"user",address(operation==Operation.ADDRESS?"Changed":"Original"));
-            case LOCAL_USER_CANCEL -> orderService.cancelOrderForUser(f.orderId,f.userId,"user");
             case LOCAL_ADMIN_CANCEL -> orderService.cancelOrder(f.orderId,1L,"admin",null);
             case CARD_USER_CANCEL -> userCancel.cancelForUser(f.orderId,f.userId,"user");
             case CARD_ADMIN_CANCEL -> adminCancel.cancel(f.orderId,1L,"admin",null);
@@ -124,7 +131,7 @@ class OrderModificationGuardPostgresTest {
     @Test void acceptedCancellationResultAfterExpiryIsAppliedOnce() {
         Fixture f=fixture(true);
         PaymentCancellationStart start=userCancelStart.start(f.orderId,f.userId,"original-user");
-        jdbc.update("update orders set ordered_at=timezone('Asia/Tokyo',clock_timestamp())-interval '2 days', change_deadline_at=timezone('Asia/Tokyo',clock_timestamp())-interval '1 day' where id=?",f.orderId);
+        expire(f);
         CancellationResult result=new CancellationResult(CancellationResultStatus.CANCELLED,f.providerId);
         assertThat(cancellationResult.apply(start.snapshot(),result)).isEqualTo(PaymentResultApplication.APPLIED);
         Map<String,Object> after=state(f);
@@ -137,7 +144,7 @@ class OrderModificationGuardPostgresTest {
         Fixture f=fixture(true);
         when(gateway.cancelAuthorization(any())).thenReturn(new CancellationResult(CancellationResultStatus.PENDING,f.providerId));
         assertThat(adminCancel.cancel(f.orderId,1L,"original-admin","original-note").status()).isEqualTo(CancellationResultStatus.PENDING);
-        jdbc.update("update orders set ordered_at=timezone('Asia/Tokyo',clock_timestamp())-interval '2 days', change_deadline_at=timezone('Asia/Tokyo',clock_timestamp())-interval '1 day' where id=?",f.orderId);
+        expire(f);
         when(gateway.retrievePaymentFlow(f.providerId)).thenReturn(new PaymentFlowState(f.providerId,PaymentFlowStatus.CANCELED,null,null));
         assertThat(userCancel.cancelForUser(f.orderId,f.userId,"retry-user").status()).isEqualTo(CancellationResultStatus.CANCELLED);
         assertRestoredOnce(f,"ADMIN","original-admin");
@@ -225,11 +232,13 @@ class OrderModificationGuardPostgresTest {
         fail("Expected independent DB connection waiting for Order lock");
     }
     private Fixture fixture(boolean authorized) {
+        if(authorized) com.example.ecsite.support.AcceptedOrders.openFor(POSTGRES,jdbc,java.time.Duration.ofMinutes(10));
         return tx(() -> {
-            String unique=UUID.randomUUID().toString();LocalDateTime now=LocalDateTime.now();
+            String unique=UUID.randomUUID().toString();LocalDateTime now=orders.findCurrentTimeInTokyo();
             User u=new User();u.setUsername("f120-"+unique);u.setPassword("password");u.setEnabled(true);u.setCreatedAt(now);u.setUpdatedAt(now);users.saveAndFlush(u);
             Category c=categories.saveAndFlush(new Category("f120-"+unique));TaxCategory tax=taxCategories.findAll().getFirst();
-            Order o=TestOrders.legacy(u.getId(),3000,now,now.plusDays(1));List<Long> productIds=new ArrayList<>();
+            // Feature157-E4b: an order without a card payment can only be the pre-V81 shape (kept by decision 18.4-2).
+            Order o=authorized?TestOrders.awaiting(u.getId(),3000,now):TestOrders.legacy(u.getId(),3000,now,now.plusDays(1));List<Long> productIds=new ArrayList<>();
             for(int price:List.of(1000,500)) {
                 Product p=new Product();p.setName("fixture");p.setPrice(price);p.setStock(10);p.setCategory(c);p.setTaxCategory(tax);products.saveAndFlush(p);productIds.add(p.getId());
                 o.addItem(new OrderItem(p.getId(),p.getName(),c.getId(),c.getName(),tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),price,2));
@@ -243,10 +252,13 @@ class OrderModificationGuardPostgresTest {
         });
     }
     private void createAuthorized(Order o,String provider) {
-        LocalDateTime now=LocalDateTime.now();Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now);p.setProviderPaymentId(provider,now);p.markAuthorized(now);payments.saveAndFlush(p);
+        LocalDateTime now=orders.findCurrentTimeInTokyo();Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now);p.setProviderPaymentId(provider,now);p.markAuthorized(now);payments.saveAndFlush(p);
         // Feature147: checkout binds the authorization as the order's active payment at once.
         o.bindActivePayment(p);orders.saveAndFlush(o);
-        PaymentTransaction t=new PaymentTransaction(p,PaymentTransactionType.AUTHORIZE,3000,0,UUID.randomUUID().toString(),now);t.markSucceeded(provider,now);transactions.saveAndFlush(t);
+        PaymentTransaction t=new PaymentTransaction(p,PaymentTransactionType.AUTHORIZE,3000,0,UUID.randomUUID().toString(),now,
+                PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION);t.markSucceeded(provider,now);transactions.saveAndFlush(t);
+        // Feature157-E4b: production accepts the order with its successful initial authorization.
+        com.example.ecsite.support.AcceptedOrders.accept(context,o,p,t);
     }
     private <T>T tx(Supplier<T> action) { return new TransactionTemplate(manager).execute(s -> action.get()); }
     private static void await(CountDownLatch latch)throws InterruptedException { assertThat(latch.await(20,TimeUnit.SECONDS)).as("controlled interleaving").isTrue(); }

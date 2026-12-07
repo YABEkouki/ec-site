@@ -1,5 +1,6 @@
 package com.example.ecsite.support.browser;
 
+import com.example.ecsite.support.TestPostgres;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
@@ -26,7 +27,7 @@ public final class IsolatedBrowserLauncher {
         System.setProperty("spring.devtools.restart.enabled","false");
         int result=0;
         Path privateDir=null;
-        try(var db=new PostgreSQLContainer("postgres:17").withDatabaseName("browser117_"+UUID.randomUUID().toString().replace("-",""))
+        try(var db=TestPostgres.container().withDatabaseName("browser117_"+UUID.randomUUID().toString().replace("-",""))
             .withUsername("browser117_user").withPassword(randomSecret()).withLabel("ecsite.browser117","true")) {
             db.start();
             Runtime.getRuntime().addShutdownHook(new Thread(db::stop,"browser117-db-cleanup"));

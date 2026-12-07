@@ -1,10 +1,11 @@
 package com.example.ecsite.service.payment;
 
-import org.springframework.stereotype.Component;
-
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.entity.Payment;
 import com.example.ecsite.entity.PaymentTransaction;
+import com.example.ecsite.payment.PaymentContentEvidence;
+
+import org.springframework.stereotype.Component;
 
 @Component
 public class PaymentConsistencyEvaluator {
@@ -46,9 +47,9 @@ public class PaymentConsistencyEvaluator {
                 authorizationContentRevision);
     }
     public PaymentConsistency evaluate(Order order,Payment payment,PaymentTransaction authorization,
-            com.example.ecsite.payment.PaymentContentEvidence proof){
+            PaymentContentEvidence proof){
         if(proof==null)return evaluate(order,payment,authorization);
-        if(proof!=null&&proof.state()==com.example.ecsite.payment.PaymentContentEvidence.State.LEGACY)
+        if(proof!=null&&proof.state()==PaymentContentEvidence.State.LEGACY)
             return evaluate(order,payment,authorization);
         PaymentConsistencyStatus status=proof!=null&&proof.matches(order,payment,authorization)
             ?PaymentConsistencyStatus.EVIDENCE_VERIFIED:PaymentConsistencyStatus.EVIDENCE_REQUIRED;

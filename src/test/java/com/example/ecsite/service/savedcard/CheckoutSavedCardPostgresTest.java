@@ -132,7 +132,7 @@ class CheckoutSavedCardPostgresTest {
             } else {
                 customer = users.findById(existingUser).orElseThrow();
             }
-            var order = TestOrders.legacy(customer.getId(), 750, now, now.plusHours(1));
+            var order = TestOrders.awaiting(customer.getId(), 750, now);
             orders.saveAndFlush(order);
             histories.record(order, null, OrderStatus.ORDERED, OrderStatusHistoryActorType.USER, customer.getId(), customer.getUsername(), null);
             var payment = new Payment(order, PaymentProvider.PAYJP, PaymentMethod.CARD, 750, now);

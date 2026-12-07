@@ -1,9 +1,14 @@
 package com.example.ecsite.service.changeclosure;
 
-import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.Optional;
-import java.util.Set;
+import com.example.ecsite.payment.PaymentGateway;
+import com.example.ecsite.payment.payjp.PayJpPaymentFlowObservation;
+import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Actor;
+import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Closure;
+import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.ReleaseReason;
+import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Send;
+import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Status;
+import com.example.ecsite.service.flowcancel.FlowCancelSends;
+import com.example.ecsite.service.flowcancel.SendStatus;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,18 +18,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.ecsite.payment.CancellationRequest;
-import com.example.ecsite.payment.CancellationResultStatus;
-import com.example.ecsite.payment.PaymentGateway;
-import com.example.ecsite.payment.PaymentGatewayErrorCategory;
-import com.example.ecsite.payment.PaymentGatewayException;
-import com.example.ecsite.payment.payjp.PayJpPaymentFlowObservation;
-import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Actor;
-import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Closure;
-import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.ReleaseReason;
-import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Send;
-import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.SendStatus;
-import com.example.ecsite.service.changeclosure.ChangeFlowClosureStore.Status;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Feature143-A/B: closes an order change whose re-authorization was never completed (docs/feature143/unfinished-change-closure.md).
@@ -51,9 +50,7 @@ public class ChangeFlowClosureService {
     public record Timing(Duration staleRequest, Duration sendAnswerWait, Duration keyLifetime, Duration errorRetryAfter) {
         public static final Timing DEFAULT = new Timing(Duration.ofMinutes(10), Duration.ofMinutes(2), Duration.ofHours(23), Duration.ofMinutes(10));
     }
-    static final int MAX_AUTOMATIC_SENDS = 5;
-    /** PAY.JP answered that the Payment Flow is in a state that cannot be canceled. */
-    private static final Set<String> REJECTIONS = Set.of("invalid_status", "payment_flow_not_cancelable");
+    static final int MAX_AUTOMATIC_SENDS = FlowCancelSends.MAX_AUTOMATIC_SENDS;
 
     private final ChangeFlowClosureStore store;
     private final PaymentGateway gateway;
@@ -164,30 +161,8 @@ public class ChangeFlowClosureService {
     }
 
     private void dispatch(Closure closure, Send send) {
-        SendStatus status;
-        String code = null;
-        try {
-            var result = gateway.cancelUnpaidCheckout(new CancellationRequest(closure.flowId(), send.idempotencyKey()));
-            boolean canceled = result != null && result.status() == CancellationResultStatus.CANCELLED;
-            status = canceled ? SendStatus.ACCEPTED : SendStatus.ERROR;
-            if (!canceled) code = "unexpected_status";
-        } catch (PaymentGatewayException failure) {
-            code = failure.providerErrorCode();
-            status = classify(failure);
-        } catch (RuntimeException failure) {
-            status = SendStatus.UNCONFIRMED;
-        }
-        store.finishSend(send.id(), status, code);
-    }
-
-    private static SendStatus classify(PaymentGatewayException failure) {
-        Integer http = failure.httpStatus();
-        if (http == null) return SendStatus.UNCONFIRMED;
-        if (http == 400 && failure.providerErrorCode() != null && REJECTIONS.contains(failure.providerErrorCode()))
-            return SendStatus.REJECTED;
-        if (http == 429 || http == 502 || http == 503 || http == 504
-                || failure.category() == PaymentGatewayErrorCategory.IDEMPOTENCY_WAIT_TIMEOUT) return SendStatus.UNCONFIRMED;
-        return SendStatus.ERROR;
+        var answer = FlowCancelSends.send(gateway::cancelUnpaidCheckout, closure.flowId(), send.idempotencyKey());
+        store.finishSend(send.id(), answer.status(), answer.errorCode());
     }
 
     private Outcome settle(Closure closure, Optional<Observed> observed) {
@@ -216,7 +191,7 @@ public class ChangeFlowClosureService {
     }
 
     private static String evidence(PayJpPaymentFlowObservation flow) {
-        var metadata = flow.metadata() == null ? java.util.Map.<String, Object>of() : flow.metadata();
+        var metadata = flow.metadata() == null ? Map.<String, Object>of() : flow.metadata();
         var document = new LinkedHashMap<String, Object>();
         document.put("flow", flow.id());
         document.put("status", flow.status());
@@ -228,7 +203,7 @@ public class ChangeFlowClosureService {
         document.put("livemode", flow.livemode());
         document.put("order", metadata.get("order_id"));
         document.put("operation", metadata.get("order_change_operation_id"));
-        return tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(document);
+        return JsonMapper.builder().build().writeValueAsString(document);
     }
 
     /** False when V111 refuses the evidence or the change is no longer the one that was requested. */

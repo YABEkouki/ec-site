@@ -1,8 +1,13 @@
 package com.example.ecsite.service.threedsflow;
 
-import java.time.Duration;
-import java.util.Optional;
-import java.util.Set;
+import com.example.ecsite.payment.PaymentFlowState;
+import com.example.ecsite.payment.PaymentFlowStatus;
+import com.example.ecsite.payment.PaymentGateway;
+import com.example.ecsite.service.flowcancel.FlowCancelSends;
+import com.example.ecsite.service.flowcancel.SendStatus;
+import com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore.Cancellation;
+import com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore.Candidate;
+import com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore.Send;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,17 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.ecsite.payment.CancellationRequest;
-import com.example.ecsite.payment.CancellationResultStatus;
-import com.example.ecsite.payment.PaymentFlowState;
-import com.example.ecsite.payment.PaymentFlowStatus;
-import com.example.ecsite.payment.PaymentGateway;
-import com.example.ecsite.payment.PaymentGatewayErrorCategory;
-import com.example.ecsite.payment.PaymentGatewayException;
-import com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore.Cancellation;
-import com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore.Candidate;
-import com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore.Send;
-import com.example.ecsite.service.threedsflow.ThreeDsFlowCancellationStore.SendStatus;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Feature153-A: cancels the PAY.JP Payment Flow of a change the customer withdrew after a verified 3D Secure failure
@@ -42,9 +39,7 @@ public class ThreeDsFlowCancellationService {
     public record Timing(Duration sendAnswerWait, Duration keyLifetime, Duration errorRetryAfter) {
         static final Timing DEFAULT = new Timing(Duration.ofMinutes(2), Duration.ofHours(23), Duration.ofMinutes(10));
     }
-    public static final int MAX_AUTOMATIC_SENDS = 5;
-    /** PAY.JP answered that the Payment Flow is in a state that cannot be canceled. */
-    private static final Set<String> REJECTIONS = Set.of("invalid_status", "payment_flow_not_cancelable");
+    public static final int MAX_AUTOMATIC_SENDS = FlowCancelSends.MAX_AUTOMATIC_SENDS;
     /** Flows that may still become, or already are, an authorization of the withdrawn change. */
     private static final Set<PaymentFlowStatus> CANCELLABLE = Set.of(PaymentFlowStatus.REQUIRES_PAYMENT_METHOD,
             PaymentFlowStatus.REQUIRES_CONFIRMATION, PaymentFlowStatus.REQUIRES_ACTION, PaymentFlowStatus.REQUIRES_CAPTURE);
@@ -132,30 +127,8 @@ public class ThreeDsFlowCancellationService {
     }
 
     private void dispatch(Cancellation cancellation, Send send) {
-        SendStatus status;
-        String code = null;
-        try {
-            var result = gateway.cancelWithdrawnChangeFlow(new CancellationRequest(cancellation.flowId(), send.idempotencyKey()));
-            boolean canceled = result != null && result.status() == CancellationResultStatus.CANCELLED;
-            status = canceled ? SendStatus.ACCEPTED : SendStatus.ERROR;
-            if (!canceled) code = "unexpected_status";
-        } catch (PaymentGatewayException failure) {
-            code = failure.providerErrorCode();
-            status = classify(failure);
-        } catch (RuntimeException failure) {
-            status = SendStatus.UNCONFIRMED;
-        }
-        store.finishSend(send.id(), status, code);
-    }
-
-    private static SendStatus classify(PaymentGatewayException failure) {
-        Integer http = failure.httpStatus();
-        if (http == null) return SendStatus.UNCONFIRMED;
-        if (http == 400 && failure.providerErrorCode() != null && REJECTIONS.contains(failure.providerErrorCode()))
-            return SendStatus.REJECTED;
-        if (http == 429 || http == 502 || http == 503 || http == 504
-                || failure.category() == PaymentGatewayErrorCategory.IDEMPOTENCY_WAIT_TIMEOUT) return SendStatus.UNCONFIRMED;
-        return SendStatus.ERROR;
+        var answer = FlowCancelSends.send(gateway::cancelWithdrawnChangeFlow, cancellation.flowId(), send.idempotencyKey());
+        store.finishSend(send.id(), answer.status(), answer.errorCode());
     }
 
     private Outcome settle(Cancellation cancellation, Optional<PaymentFlowState> observed) {

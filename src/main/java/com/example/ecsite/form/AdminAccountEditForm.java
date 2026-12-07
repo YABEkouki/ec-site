@@ -1,10 +1,11 @@
 package com.example.ecsite.form;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public class AdminAccountEditForm {
 
-    @jakarta.validation.constraints.NotBlank
+    @NotBlank
     @Size(max = 100)
     private String username;
 

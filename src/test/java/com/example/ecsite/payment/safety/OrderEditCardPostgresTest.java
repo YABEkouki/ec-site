@@ -40,7 +40,7 @@ class OrderEditCardPostgresTest {
     @BeforeEach void fixture(TestInfo info){
         var db=OrderEditAdmissionFoundationPostgresTest.open(null);db.schema="public";db.source.setCurrentSchema("public");
         OrderEditAdmissionServicePostgresTest.db=db;OrderEditAdmissionServicePostgresTest.jdbc=db.jdbc;
-        LegacyOrderEvidenceEnrollmentPostgresTest.db=db;LegacyOrderEvidenceEnrollmentPostgresTest.jdbc=db.jdbc;
+        OrderEvidenceEnrollmentPostgresTest.db=db;OrderEvidenceEnrollmentPostgresTest.jdbc=db.jdbc;
         OrderEditAdmissionFoundationPostgresTest.jdbc=jdbc;configureRuntime(info);
         f=OrderEditAdmissionServicePostgresTest.fixture(false);var command=OrderEditAdmissionServicePostgresTest.command(f,3,UUID.randomUUID());
         receipt=new OrderEditAdmissionService(db.source).submit(command).admissionId();assertThat(receipt).isNotNull();

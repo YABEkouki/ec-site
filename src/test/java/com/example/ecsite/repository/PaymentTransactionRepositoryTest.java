@@ -295,11 +295,10 @@ class PaymentTransactionRepositoryTest {
         user = userRepository.save(user);
 
         Order order = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         10_000,
-                        LocalDateTime.of(2026, 10, 1, 9, 0),
-                        LocalDateTime.of(2026, 10, 1, 13, 0)));
+                        LocalDateTime.of(2026, 10, 1, 9, 0)));
 
         return paymentRepository.save(
                 new Payment(

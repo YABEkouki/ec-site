@@ -1,8 +1,18 @@
 package com.example.ecsite.service.unpaidclosure;
 
-import java.time.Duration;
-import java.util.Optional;
-import java.util.Set;
+import com.example.ecsite.payment.AuthorizationResult;
+import com.example.ecsite.payment.AuthorizationResultStatus;
+import com.example.ecsite.payment.PaymentGateway;
+import com.example.ecsite.service.flowcancel.FlowCancelSends;
+import com.example.ecsite.service.flowcancel.SendStatus;
+import com.example.ecsite.service.payment.PaymentAuthorizationResultService;
+import com.example.ecsite.service.payment.PaymentOperationSnapshotService;
+import com.example.ecsite.service.payment.PaymentResultApplication;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Actor;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Closure;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.ReleaseReason;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Send;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Status;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,22 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.ecsite.payment.AuthorizationResult;
-import com.example.ecsite.payment.AuthorizationResultStatus;
-import com.example.ecsite.payment.CancellationRequest;
-import com.example.ecsite.payment.CancellationResultStatus;
-import com.example.ecsite.payment.PaymentGateway;
-import com.example.ecsite.payment.PaymentGatewayErrorCategory;
-import com.example.ecsite.payment.PaymentGatewayException;
-import com.example.ecsite.service.payment.PaymentAuthorizationResultService;
-import com.example.ecsite.service.payment.PaymentOperationSnapshotService;
-import com.example.ecsite.service.payment.PaymentResultApplication;
-import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Actor;
-import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Closure;
-import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.ReleaseReason;
-import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Send;
-import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.SendStatus;
-import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.Status;
+import java.time.Duration;
+import java.util.Optional;
 
 /**
  * Feature142-A: closes an order whose checkout payment was never completed (docs/feature142/unpaid-order-closure.md).
@@ -47,9 +43,7 @@ public class UnpaidOrderClosureService {
     record Timing(Duration staleRequest, Duration sendAnswerWait, Duration keyLifetime, Duration errorRetryAfter) {
         static final Timing DEFAULT = new Timing(Duration.ofMinutes(10), Duration.ofMinutes(2), Duration.ofHours(23), Duration.ofMinutes(10));
     }
-    static final int MAX_AUTOMATIC_SENDS = 5;
-    /** PAY.JP answered that the Payment Flow is in a state that cannot be canceled. */
-    private static final Set<String> REJECTIONS = Set.of("invalid_status", "payment_flow_not_cancelable");
+    static final int MAX_AUTOMATIC_SENDS = FlowCancelSends.MAX_AUTOMATIC_SENDS;
 
     private final UnpaidOrderClosureStore store;
     private final PaymentGateway gateway;
@@ -163,30 +157,8 @@ public class UnpaidOrderClosureService {
     }
 
     private void dispatch(Closure closure, Send send) {
-        SendStatus status;
-        String code = null;
-        try {
-            var result = gateway.cancelUnpaidCheckout(new CancellationRequest(closure.flowId(), send.idempotencyKey()));
-            boolean canceled = result != null && result.status() == CancellationResultStatus.CANCELLED;
-            status = canceled ? SendStatus.ACCEPTED : SendStatus.ERROR;
-            if (!canceled) code = "unexpected_status";
-        } catch (PaymentGatewayException failure) {
-            code = failure.providerErrorCode();
-            status = classify(failure);
-        } catch (RuntimeException failure) {
-            status = SendStatus.UNCONFIRMED;
-        }
-        store.finishSend(send.id(), status, code);
-    }
-
-    private static SendStatus classify(PaymentGatewayException failure) {
-        Integer http = failure.httpStatus();
-        if (http == null) return SendStatus.UNCONFIRMED;
-        if (http == 400 && failure.providerErrorCode() != null && REJECTIONS.contains(failure.providerErrorCode()))
-            return SendStatus.REJECTED;
-        if (http == 429 || http == 502 || http == 503 || http == 504
-                || failure.category() == PaymentGatewayErrorCategory.IDEMPOTENCY_WAIT_TIMEOUT) return SendStatus.UNCONFIRMED;
-        return SendStatus.ERROR;
+        var answer = FlowCancelSends.send(gateway::cancelUnpaidCheckout, closure.flowId(), send.idempotencyKey());
+        store.finishSend(send.id(), answer.status(), answer.errorCode());
     }
 
     private Outcome settle(Closure closure, Optional<AuthorizationResult> observed) {

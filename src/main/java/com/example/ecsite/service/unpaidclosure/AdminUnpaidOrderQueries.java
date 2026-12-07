@@ -1,10 +1,12 @@
 package com.example.ecsite.service.unpaidclosure;
 
-import java.time.LocalDateTime;
-import java.util.List;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Feature142-B: read models of the unpaid order list and the dashboard count. Read only.
@@ -69,12 +71,12 @@ public class AdminUnpaidOrderQueries {
 
     private final String stuckAfter;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public AdminUnpaidOrderQueries(JdbcTemplate jdbc) {
-        this(jdbc, java.time.Duration.ofMinutes(10));
+        this(jdbc, Duration.ofMinutes(10));
     }
 
-    AdminUnpaidOrderQueries(JdbcTemplate jdbc, java.time.Duration stuckAfter) {
+    AdminUnpaidOrderQueries(JdbcTemplate jdbc, Duration stuckAfter) {
         this.jdbc = jdbc;
         this.stuckAfter = stuckAfter.toMillis() + " milliseconds";
     }

@@ -86,18 +86,19 @@ class OrderShipmentTrackingViewTest {
         when(orders.findOrderWithItems(42L)).thenReturn(order);
         var paymentViewReader = mock(OrderPaymentViewReadService.class);
         when(paymentViewReader.read(order)).thenReturn(OrderPaymentViewFactory.unavailable());
+        var parts = new AdminOrderViewParts();
         var controller = new AdminOrderController(orders, mock(OrderCsvService.class),
                 mock(OrderStatusHistoryService.class), mock(OrderNoteService.class),
                 mock(OrderHandlingStatusHistoryService.class), mock(OrderShippingAddressHistoryService.class),
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
-                mock(AdminAccountService.class), mock(PaymentService.class), mock(PaymentCaptureService.class),
-                mock(AdminPaymentCancellationService.class),
+                mock(AdminAccountService.class),
                 new OrderShippingPreparationViewFactory(new OrderModificationPolicy(), java.time.Clock.systemDefaultZone()),
                 paymentViewReader,
-                mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class));
+                mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class),
+                parts, mock(com.example.ecsite.service.AdminOrderQueryService.class));
         var reader = mock(OrderShipmentTrackingReader.class);
         when(reader.find(42L)).thenReturn(Optional.of(TRACKING));
-        controller.setShipmentTracking(reader);
+        parts.setShipmentTracking(reader);
         var mvc = MockMvcBuilders.standaloneSetup(controller).setViewResolvers(views()).build();
 
         String html = mvc.perform(get("/admin/orders/42")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);

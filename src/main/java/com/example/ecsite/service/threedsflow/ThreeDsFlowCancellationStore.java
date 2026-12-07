@@ -1,10 +1,7 @@
 package com.example.ecsite.service.threedsflow;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import com.example.ecsite.service.flowcancel.FlowCancelSends;
+import com.example.ecsite.service.flowcancel.SendStatus;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -12,6 +9,12 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Feature153-A: the records of cancelling the PAY.JP Payment Flow of a change withdrawn after a verified 3D Secure
@@ -21,8 +24,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ThreeDsFlowCancellationStore {
 
     public enum Status { OPEN, CANCELED, REJECTED }
-
-    public enum SendStatus { PENDING, ACCEPTED, REJECTED, UNCONFIRMED, ERROR, EXPIRED }
 
     public record Cancellation(long id, UUID controlId, long orderId, long paymentId, String flowId, Status status,
             LocalDateTime createdAt, LocalDateTime completedAt) {}
@@ -141,7 +142,7 @@ public class ThreeDsFlowCancellationStore {
             if (current.isEmpty() || !current.get().inFlight()) return false;
             if (current.get().status() == status) return true;
             return jdbc.update("update three_ds_flow_cancellation_sends set status=?, error_code=? where id=?",
-                    status.name(), errorCode, sendId) == 1;
+                    status.name(), FlowCancelSends.storableErrorCode(errorCode), sendId) == 1;
         });
         return Boolean.TRUE.equals(updated);
     }
@@ -173,8 +174,7 @@ public class ThreeDsFlowCancellationStore {
     }
 
     public boolean sendOlderThan(long sendId, Duration age) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("select created_at <= timezone('Asia/Tokyo', clock_timestamp()) - ?::interval "
-                + "from three_ds_flow_cancellation_sends where id=?", Boolean.class, age.toMillis() + " milliseconds", sendId));
+        return FlowCancelSends.olderThan(jdbc, "three_ds_flow_cancellation_sends", "created_at", sendId, age);
     }
 
     private boolean lockOpen(long cancellationId) {

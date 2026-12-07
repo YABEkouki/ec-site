@@ -56,10 +56,22 @@ import org.hibernate.Session;
 import org.hibernate.stat.Statistics;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * Feature157-E4a: a card order is accepted as production accepts it (AcceptedOrders), so its change deadline is
+ * fixed by the database clock. This class runs on its own PostgreSQL whose clock is moved past each deadline
+ * (ShiftableClockPostgres); the clock only moves forward.
+ */
 @SpringBootTest(properties = {"logging.level.root=WARN", "spring.jpa.show-sql=false"})
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class OrderShippingPreparationPostgresTest {
+
+    static org.testcontainers.postgresql.PostgreSQLContainer database;
+    @org.springframework.test.context.DynamicPropertySource
+    static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
+        database = com.example.ecsite.support.ShiftableClockPostgres.register(properties, "shipping_preparation");
+    }
+    @AfterAll static void stopDatabase() { if (database != null) database.stop(); }
 
     @Autowired OrderShippingPreparationService preparation;
     @Autowired OrderService orderService;
@@ -120,6 +132,12 @@ class OrderShippingPreparationPostgresTest {
         assertThat(withoutPreparation(state(f))).isEqualTo(withoutPreparation(before));
         assertThat(orderRow(f)).containsEntry("status", card ? "ORDERED" : "PAID")
                 .containsEntry("shipment_capture_payment_id", null);
+        // Feature157-E4a: a card order is accepted as in production, on this class's own database with a moved clock.
+        assertThat(orderRow(f)).containsEntry("acceptance_mode", card ? "AUTHORIZED_ACCEPTANCE" : "LEGACY");
+        assertThat(jdbc.queryForObject("select count(*) from order_acceptances where order_id=?", Integer.class, f.orderId()))
+                .isEqualTo(card ? 1 : 0);
+        assertThat(jdbc.queryForObject("select current_database()", String.class)).startsWith("isolated_shipping_preparation_");
+        assertThat(f.deadline()).isBefore(earliest);
         assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(122);
         assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
         assertThat(jdbc.queryForObject("select count(*) from pg_constraint where conrelid='orders'::regclass "
@@ -134,7 +152,7 @@ class OrderShippingPreparationPostgresTest {
         var original = start(f);
         // Make a new start ineligible. An accepted preparation must still be reusable.
         jdbc.update("update payments set status='FAILED' where id=?", f.paymentId());
-        jdbc.update("update orders set change_deadline_at=? where id=?", dbNow().plusDays(1), f.orderId());
+        // Feature157-E4a: an accepted deadline cannot move; the retry must not read the clock at all (verified below).
         var before = state(f);
         clearInvocations(orders, paymentService, evaluator);
         authenticate(retryActor, "retry-" + retryActor, "ROLE_ADMIN");
@@ -413,21 +431,20 @@ class OrderShippingPreparationPostgresTest {
         assertStored(f, result);
     }
 
-    enum Modification { ADDRESS, ADDRESS_NO_OP, LOCAL_CUSTOMER_CANCEL, LOCAL_ADMIN_CANCEL, CARD_CUSTOMER_CANCEL, CARD_ADMIN_CANCEL }
+    enum Modification { ADDRESS, ADDRESS_NO_OP, LOCAL_ADMIN_CANCEL, CARD_CUSTOMER_CANCEL, CARD_ADMIN_CANCEL }
     @ParameterizedTest @EnumSource(Modification.class)
     void preparationBlocksExistingModificationAndCancellationRoutes(Modification operation) {
         Fixture f = fixture(true);
         start(f);
-        // Keep deadline open to isolate preparation guards from deadline guards.
-        jdbc.update("update orders set change_deadline_at=? where id=?", dbNow().plusDays(1), f.orderId());
-        if (operation == Modification.LOCAL_CUSTOMER_CANCEL || operation == Modification.LOCAL_ADMIN_CANCEL)
+        // Keep deadline open to isolate preparation guards from deadline guards (the accepted deadline cannot move).
+        doReturn(f.deadline().minusMinutes(1)).when(orders).findCurrentTimeInTokyo();
+        if (operation == Modification.LOCAL_ADMIN_CANCEL)
             jdbc.update("update payments set status='CANCELLED' where id=?", f.paymentId());
         var before = state(f);
         assertThatThrownBy(() -> {
             switch (operation) {
                 case ADDRESS, ADDRESS_NO_OP -> orderService.changeShippingAddressForUser(f.orderId(), f.userId(), "customer",
                         address(operation == Modification.ADDRESS ? "Changed" : "Original"));
-                case LOCAL_CUSTOMER_CANCEL -> orderService.cancelOrderForUser(f.orderId(), f.userId(), "customer");
                 case LOCAL_ADMIN_CANCEL -> orderService.cancelOrder(f.orderId(), firstAdmin, "first", null);
                 case CARD_CUSTOMER_CANCEL -> cancellation.start(f.orderId(), f.userId(), "customer");
                 case CARD_ADMIN_CANCEL -> adminCancellation.cancel(f.orderId(), firstAdmin, "first", null);
@@ -860,14 +877,17 @@ class OrderShippingPreparationPostgresTest {
     }
 
     private Fixture fixture(boolean card) {
-        return tx(() -> {
+        Fixture f = tx(() -> {
             String unique = UUID.randomUUID().toString(); LocalDateTime now = dbNow();
             User user = new User(); user.setUsername("preparation-" + unique); user.setPassword("password");
             user.setEnabled(true); user.setCreatedAt(now); user.setUpdatedAt(now); users.saveAndFlush(user);
             Category category = categories.saveAndFlush(new Category("preparation-" + unique));
             TaxCategory tax = taxes.findAll().getFirst();
             LocalDateTime orderedAt = now.minusDays(1).toLocalDate().atTime(10, 0);
-            Order order = TestOrders.legacy(user.getId(), 3000, orderedAt, orderedAt.withHour(14));
+            // Feature157-E4a: a manual payment (PAID, no card payment) has no initial authorization to accept with,
+            // so it can only be the pre-V81 shape.
+            Order order = card ? Order.awaitingAcceptance(user.getId(), now)
+                    : TestOrders.legacy(user.getId(), 3000, orderedAt, orderedAt.withHour(14));
             List<Long> productIds = new ArrayList<>();
             for (int price : List.of(1000, 500)) {
                 Product product = new Product(); product.setName("preparation fixture"); product.setPrice(price);
@@ -879,7 +899,7 @@ class OrderShippingPreparationPostgresTest {
             order.addCharge(new OrderCharge(OrderChargeType.SHIPPING, "shipping", 0, tax.getId(), tax.getCode(), tax.getName(), tax.getTaxRate(), 1));
             order.applyAmount(amount(tax.getId(), 3000));
             order.setShippingAddress("Original", "100-0001", "Tokyo", "Chiyoda", "1-1", "09012345678");
-            if (!card) order.markAsPaid();
+            if (!card) com.example.ecsite.support.TestOrders.markPaid(order);
             orders.saveAndFlush(order);
             Long paymentId = null;
             if (card) {
@@ -888,12 +908,16 @@ class OrderShippingPreparationPostgresTest {
                 payments.saveAndFlush(payment); paymentId = payment.getId();
                 // Feature147: checkout binds the authorization as the order's active payment at once.
                 order.bindActivePayment(payment); orders.saveAndFlush(order);
-                PaymentTransaction authorization = new PaymentTransaction(payment, PaymentTransactionType.AUTHORIZE, 3000, 0, unique, now);
+                PaymentTransaction authorization = new PaymentTransaction(payment, PaymentTransactionType.AUTHORIZE, 3000, 0, unique, now,
+                        PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION);
                 authorization.markSucceeded(providerId, now); transactions.saveAndFlush(authorization);
+                com.example.ecsite.support.AcceptedOrders.accept(context, order, payment, authorization);
             }
             return new Fixture(order.getId(), user.getId(), paymentId, productIds,
                     order.getItems().stream().map(OrderItem::getId).toList(), tax.getId(), order.getChangeDeadlineAt());
         });
+        if (card) com.example.ecsite.support.AcceptedOrders.pastDeadline(database, jdbc, f.orderId(), java.time.Duration.ofMinutes(1));
+        return f;
     }
 
     private OrderAmount amount(Long taxId, int total) {

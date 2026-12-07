@@ -1,16 +1,5 @@
 package com.example.ecsite.repository;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
-
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.entity.OrderHandlingStatus;
 import com.example.ecsite.entity.OrderStatus;
@@ -25,18 +14,22 @@ import com.example.ecsite.repository.projection.ProductSalesRankingProjection;
 
 import jakarta.persistence.LockModeType;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
 public interface OrderRepository
         extends JpaRepository<Order, Long> {
 
     Page<Order> findByUserIdOrderByOrderedAtDesc(
             Long userId,
-            Pageable pageable);
-
-    Page<Order> findAllByOrderByOrderedAtDesc(
-            Pageable pageable);
-
-    Page<Order> findByStatusOrderByOrderedAtDesc(
-            OrderStatus status,
             Pageable pageable);
 
     @Query("""

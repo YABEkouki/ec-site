@@ -1,5 +1,6 @@
 package com.example.ecsite.service.changeclosure;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -19,7 +20,7 @@ public class ChangeFlowClosureRecoveryScheduler {
         try {
             service.recover(100);
         } catch (RuntimeException failure) {
-            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Order change flow closure recovery deferred");
+            LoggerFactory.getLogger(getClass()).warn("Order change flow closure recovery deferred");
         }
     }
 }

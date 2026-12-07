@@ -8,15 +8,11 @@ import com.example.ecsite.entity.*;
 import com.example.ecsite.entity.Order;
 import com.example.ecsite.exception.InvalidOrderStatusException;
 import com.example.ecsite.repository.OrderRepository;
-import com.example.ecsite.security.AdminUserDetails;
 import com.example.ecsite.service.payment.OrderPaymentGuard;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ManualOrderShipmentServiceTest {
@@ -28,19 +24,23 @@ class ManualOrderShipmentServiceTest {
     private final ManualOrderShipmentService service = new ManualOrderShipmentService(orders, context, guard, payments, histories);
     private static final LocalDateTime NOW = LocalDateTime.of(2026,10,16,15,0,0,123456000);
     private Order order;
+    private static final com.example.ecsite.service.warehouse.WarehouseShipmentActor SYSTEM =
+            com.example.ecsite.service.warehouse.WarehouseShipmentActors.SYSTEM;
+    private final com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard exportGuard =
+            mock(com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard.class);
+    /** Feature157-A: the administrator's manual "発送済み" is gone; the warehouse import ships a PAID order as the system. */
     @BeforeEach void setup() {
-        var roles = List.of(new SimpleGrantedAuthority("ROLE_ADMIN"));
-        var actor = new AdminUserDetails(9L,"shipper","password",true,roles);
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,"password",roles));
-        order = com.example.ecsite.support.TestOrders.accepted(1L,100,NOW.withHour(10),NOW.withHour(14)); order.markAsPaid();
+        service.setExportGuard(exportGuard);
+        order = com.example.ecsite.support.TestOrders.accepted(1L,100,NOW.withHour(10),NOW.withHour(14)); com.example.ecsite.support.TestOrders.markPaid(order);
         order.beginShippingPreparation(NOW.minusHours(1),7L,"preparer");
         when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
         when(orders.findCurrentTimeInTokyo()).thenReturn(NOW);
+        when(exportGuard.allowsSystemShipment(order)).thenReturn(true);
+        when(exportGuard.matchesExport(order,null)).thenReturn(true);
     }
-    @AfterEach void clear() { SecurityContextHolder.clearContext(); }
-    @Test void validatesInLockOrderThenUsesDbTimeAndAuthenticatedActor() {
+    @Test void validatesInLockOrderThenUsesDbTimeAndTheSystemActor() {
         var paidAt = order.getPaidAt();
-        service.ship(42L,9L,"shipper","note");
+        service.shipAsWarehouseImport(42L,SYSTEM);
         var sequence = inOrder(context,orders,guard,payments,histories);
         sequence.verify(context).requireCleanWritableReadCommitted();
         sequence.verify(orders).findByIdForUpdate(42L);
@@ -49,10 +49,10 @@ class ManualOrderShipmentServiceTest {
         sequence.verify(context).refreshPayments(order);
         sequence.verify(payments).validateManualShipment(order);
         sequence.verify(orders).findCurrentTimeInTokyo();
-        sequence.verify(histories).record(order,OrderStatus.PAID,OrderStatus.SHIPPED,OrderStatusHistoryActorType.ADMIN,9L,"shipper","note");
+        sequence.verify(histories).record(order,OrderStatus.PAID,OrderStatus.SHIPPED,OrderStatusHistoryActorType.SYSTEM,null,Order.WAREHOUSE_SHIPMENT_IMPORTER,null);
         assertThat(order.getShippedAt()).isEqualTo(NOW);
-        assertThat(order.getShippedByAccountId()).isEqualTo(9L);
-        assertThat(order.getShippedByUsername()).isEqualTo("shipper");
+        assertThat(order.getShippedByAccountId()).isNull();
+        assertThat(order.getShippedByUsername()).isEqualTo(Order.WAREHOUSE_SHIPMENT_IMPORTER);
         assertThat(order.getShippingPreparationStartedByAccountId()).isEqualTo(7L);
         assertThat(order.getPaidAt()).isEqualTo(paidAt);
         assertThat(order.getShipmentCapturePaymentId()).isNull();
@@ -62,42 +62,42 @@ class ManualOrderShipmentServiceTest {
         ReflectionTestUtils.setField(order,"shippingPreparationStartedAt",(mask&1)!=0?NOW:null);
         ReflectionTestUtils.setField(order,"shippingPreparationStartedByAccountId",(mask&2)!=0?7L:null);
         ReflectionTestUtils.setField(order,"shippingPreparationStartedByUsername",(mask&4)!=0?"preparer":null);
-        assertThatThrownBy(() -> service.ship(42L,9L,"shipper",null)).isInstanceOf(InvalidOrderStatusException.class);
+        assertThatThrownBy(() -> service.shipAsWarehouseImport(42L,SYSTEM)).isInstanceOf(InvalidOrderStatusException.class);
         assertUnshipped(); verifyNoInteractions(payments,histories); verify(orders,never()).findCurrentTimeInTokyo();
     }
     @ParameterizedTest @EnumSource(value=OrderStatus.class,names={"ORDERED","SHIPPED","CANCELLED"})
     void wrongStatusIsRejected(OrderStatus status) {
         ReflectionTestUtils.setField(order,"status",status);
-        assertThatThrownBy(() -> service.ship(42L,9L,"shipper",null)).isInstanceOf(InvalidOrderStatusException.class);
+        assertThatThrownBy(() -> service.shipAsWarehouseImport(42L,SYSTEM)).isInstanceOf(InvalidOrderStatusException.class);
         assertThat(order.getShippedAt()).isNull(); verifyNoInteractions(payments,histories);
     }
     @Test void invalidPaymentDoesNotMutateOrReadTime() {
         doThrow(new InvalidOrderStatusException("pending")).when(payments).validateManualShipment(order);
-        assertThatThrownBy(() -> service.ship(42L,9L,"shipper",null)).isInstanceOf(InvalidOrderStatusException.class);
+        assertThatThrownBy(() -> service.shipAsWarehouseImport(42L,SYSTEM)).isInstanceOf(InvalidOrderStatusException.class);
         assertUnshipped(); verifyNoInteractions(histories); verify(orders,never()).findCurrentTimeInTokyo();
     }
-    @Test void missingAuthenticationFailsBeforeContextAndQueries() {
-        SecurityContextHolder.clearContext();
-        assertThatThrownBy(() -> service.ship(42L,9L,"shipper",null)).isInstanceOf(AccessDeniedException.class);
+    @Test void missingSystemActorFailsBeforeContextAndQueries() {
+        assertThatThrownBy(() -> service.shipAsWarehouseImport(42L,null)).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(context,histories); verify(orders,never()).findByIdForUpdate(any());
     }
-    @Test void forgedActorFailsBeforeContextAndQueries() {
-        assertThatThrownBy(() -> service.ship(42L,99L,"forged",null)).isInstanceOf(AccessDeniedException.class);
-        verifyNoInteractions(context,histories); verify(orders,never()).findByIdForUpdate(any());
+    @Test void anOrderThatWasNotExportedOrEmergencyShippedIsRejectedBeforePaymentAndTime() {
+        when(exportGuard.allowsSystemShipment(order)).thenReturn(false);
+        assertThatThrownBy(() -> service.shipAsWarehouseImport(42L,SYSTEM)).isInstanceOf(InvalidOrderStatusException.class);
+        assertUnshipped(); verifyNoInteractions(payments,histories); verify(orders,never()).findCurrentTimeInTokyo();
     }
     @Test void dirtyContextFailsBeforeLock() {
         doThrow(new IllegalStateException("dirty")).when(context).requireCleanWritableReadCommitted();
-        assertThatIllegalStateException().isThrownBy(() -> service.ship(42L,9L,"shipper",null));
+        assertThatIllegalStateException().isThrownBy(() -> service.shipAsWarehouseImport(42L,SYSTEM));
         verify(orders,never()).findByIdForUpdate(any()); assertUnshipped();
     }
     @Test void readOnlyOrderFailsBeforePaymentAndTime() {
         doThrow(new IllegalStateException("readonly")).when(context).refreshWritableOrder(order);
-        assertThatIllegalStateException().isThrownBy(() -> service.ship(42L,9L,"shipper",null));
+        assertThatIllegalStateException().isThrownBy(() -> service.shipAsWarehouseImport(42L,SYSTEM));
         verifyNoInteractions(payments,histories); verify(orders,never()).findCurrentTimeInTokyo(); assertUnshipped();
     }
     @Test void dbTimeFailureDoesNotMutate() {
         when(orders.findCurrentTimeInTokyo()).thenThrow(new IllegalStateException("db time"));
-        assertThatIllegalStateException().isThrownBy(() -> service.ship(42L,9L,"shipper",null));
+        assertThatIllegalStateException().isThrownBy(() -> service.shipAsWarehouseImport(42L,SYSTEM));
         verifyNoInteractions(histories); assertUnshipped();
     }
     private void assertUnshipped() {

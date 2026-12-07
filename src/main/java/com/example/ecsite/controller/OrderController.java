@@ -1,40 +1,52 @@
 package com.example.ecsite.controller;
 
-import org.springframework.data.domain.Page;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
-import org.springframework.validation.BindingResult;
-import org.springframework.validation.Validator;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
 import com.example.ecsite.entity.Order;
+import com.example.ecsite.entity.OrderStatus;
 import com.example.ecsite.entity.ShippingAddress;
 import com.example.ecsite.exception.InvalidOrderStatusException;
+import com.example.ecsite.exception.OrderNotFoundException;
 import com.example.ecsite.form.OrderShippingAddressForm;
 import com.example.ecsite.payment.CancellationResult;
 import com.example.ecsite.payment.CancellationResultStatus;
 import com.example.ecsite.payment.PaymentGatewayException;
 import com.example.ecsite.payment.PaymentSafetyMessages;
 import com.example.ecsite.security.CustomUserDetails;
-import com.example.ecsite.service.order.history.CustomerOrderChangeHistoryViewService;
 import com.example.ecsite.service.OrderService;
 import com.example.ecsite.service.OrderShippingAddressHistoryService;
 import com.example.ecsite.service.OrderStatusHistoryService;
 import com.example.ecsite.service.ShippingAddressService;
-import com.example.ecsite.service.payment.PaymentAuthorizationPreparation;
+import com.example.ecsite.service.order.evidence.OrderEditBrowserService;
+import com.example.ecsite.service.order.history.CustomerOrderChangeHistoryPage;
+import com.example.ecsite.service.order.history.CustomerOrderChangeHistoryViewService;
+import com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore;
 import com.example.ecsite.service.payment.PaymentAuthorizationRecovery;
 import com.example.ecsite.service.payment.PaymentAuthorizationService;
 import com.example.ecsite.service.payment.PaymentCancellationService;
 import com.example.ecsite.service.payment.PaymentService;
+import com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore;
+import com.example.ecsite.service.warehouse.OrderShipmentTrackingReader;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.Validator;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 @RequestMapping("/orders")
@@ -71,23 +83,23 @@ public class OrderController {
         this.paymentAuthorizationService = paymentAuthorizationService;
     }
 
-    private com.example.ecsite.service.warehouse.OrderShipmentTrackingReader shipmentTracking;
+    private OrderShipmentTrackingReader shipmentTracking;
 
     /** Feature132-C. Spring always injects it; hand-built unit fixtures predate it and show no tracking. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void setShipmentTracking(com.example.ecsite.service.warehouse.OrderShipmentTrackingReader shipmentTracking) {
+    @Autowired
+    void setShipmentTracking(OrderShipmentTrackingReader shipmentTracking) {
         this.shipmentTracking = shipmentTracking;
     }
 
-    private com.example.ecsite.service.warehouse.OrderShipmentTrackingReader.Tracking shipmentTracking(Order order) {
+    private OrderShipmentTrackingReader.Tracking shipmentTracking(Order order) {
         return shipmentTracking == null ? null : shipmentTracking.find(order.getId()).orElse(null);
     }
 
-    private com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore unpaidClosures;
+    private UnpaidOrderClosureStore unpaidClosures;
 
     /** Feature142-A. Spring always injects it; hand-built unit fixtures predate it. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void setUnpaidClosures(com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore unpaidClosures) {
+    @Autowired
+    void setUnpaidClosures(UnpaidOrderClosureStore unpaidClosures) {
         this.unpaidClosures = unpaidClosures;
     }
 
@@ -162,31 +174,31 @@ public class OrderController {
                 canResumePayment && !requiresPaymentConfirmation && !closing);
         model.addAttribute("unpaidClosureInProgress", closing);
         model.addAttribute("closedAsUnpaid", unpaidClosures != null
-                && order.getStatus() == com.example.ecsite.entity.OrderStatus.CANCELLED && unpaidClosures.closed(id));
+                && order.getStatus() == OrderStatus.CANCELLED && unpaidClosures.closed(id));
         model.addAttribute("shipmentTracking", shipmentTracking(order));
         if (orderEdits != null)
             orderEdits.openAdmission(order.getId(), loginUser.getId())
                     .ifPresent(open -> model.addAttribute("openEditAdmission", open));
         model.addAttribute("cancelledForExpiredAuthorization", authorizationExpiries != null
-                && order.getStatus() == com.example.ecsite.entity.OrderStatus.CANCELLED
+                && order.getStatus() == OrderStatus.CANCELLED
                 && authorizationExpiries.cancelledForExpiredAuthorization(order.getId()));
 
         return "orders/detail";
     }
 
-    private com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore authorizationExpiries;
+    private PaymentAuthorizationExpiryStore authorizationExpiries;
 
-    private com.example.ecsite.service.order.evidence.OrderEditBrowserService orderEdits;
+    private OrderEditBrowserService orderEdits;
 
     /** Feature155: links an unfinished order edit to its result page. Hand-built unit fixtures and MVC slices go without it. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setOrderEdits(com.example.ecsite.service.order.evidence.OrderEditBrowserService orderEdits) {
+    @Autowired(required = false)
+    void setOrderEdits(OrderEditBrowserService orderEdits) {
         this.orderEdits = orderEdits;
     }
 
     /** Feature135-C2. Spring always injects it; hand-built unit fixtures predate it. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void setAuthorizationExpiries(com.example.ecsite.service.payment.PaymentAuthorizationExpiryStore authorizationExpiries) {
+    @Autowired
+    void setAuthorizationExpiries(PaymentAuthorizationExpiryStore authorizationExpiries) {
         this.authorizationExpiries = authorizationExpiries;
     }
 
@@ -195,26 +207,26 @@ public class OrderController {
             @PathVariable Long id,
             @RequestParam(defaultValue = "1") String page,
             Model model,
-            jakarta.servlet.http.HttpServletResponse response) {
+            HttpServletResponse response) {
         int requestedPage;
         try {
             requestedPage = Integer.parseInt(page);
             if (requestedPage < 1) throw new NumberFormatException();
         } catch (NumberFormatException invalidPage) {
-            throw new HistoryRequestException(org.springframework.http.HttpStatus.BAD_REQUEST,
+            throw new HistoryRequestException(HttpStatus.BAD_REQUEST,
                     "ページ番号を確認してください。");
         }
         try {
             var historyPage = customerHistory.load(id, requestedPage);
             model.addAttribute("historyPage", historyPage);
-            if (historyPage.state() == com.example.ecsite.service.order.history.CustomerOrderChangeHistoryPage.State.UNAVAILABLE)
-                response.setStatus(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE.value());
+            if (historyPage.state() == CustomerOrderChangeHistoryPage.State.UNAVAILABLE)
+                response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
             return "orders/content-change-history";
-        } catch (com.example.ecsite.exception.OrderNotFoundException notFound) {
-            throw new HistoryRequestException(org.springframework.http.HttpStatus.NOT_FOUND,
+        } catch (OrderNotFoundException notFound) {
+            throw new HistoryRequestException(HttpStatus.NOT_FOUND,
                     "指定された注文は見つかりません。");
-        } catch (org.springframework.security.access.AccessDeniedException denied) {
-            throw new HistoryRequestException(org.springframework.http.HttpStatus.FORBIDDEN,
+        } catch (AccessDeniedException denied) {
+            throw new HistoryRequestException(HttpStatus.FORBIDDEN,
                     "このページを表示する権限がありません。");
         }
     }
@@ -223,17 +235,17 @@ public class OrderController {
     public record HistoryRequestError(int status, String message) {}
 
     private static final class HistoryRequestException extends RuntimeException {
-        final org.springframework.http.HttpStatus status;
+        final HttpStatus status;
         final String safeMessage;
-        HistoryRequestException(org.springframework.http.HttpStatus status, String safeMessage) {
+        HistoryRequestException(HttpStatus status, String safeMessage) {
             this.status = status;
             this.safeMessage = safeMessage;
         }
     }
 
-    @org.springframework.web.bind.annotation.ExceptionHandler(HistoryRequestException.class)
-    public org.springframework.web.servlet.ModelAndView historyRequestError(HistoryRequestException error) {
-        var view = new org.springframework.web.servlet.ModelAndView("orders/content-change-history-error",
+    @ExceptionHandler(HistoryRequestException.class)
+    public ModelAndView historyRequestError(HistoryRequestException error) {
+        var view = new ModelAndView("orders/content-change-history-error",
                 "historyError", new HistoryRequestError(error.status.value(), error.safeMessage));
         view.setStatus(error.status);
         return view;

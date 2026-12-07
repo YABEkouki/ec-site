@@ -1,5 +1,7 @@
 package com.example.ecsite.service.payment;
 
+import com.example.ecsite.service.warehouse.WarehouseShipmentActor;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,7 +16,7 @@ public class PaymentCaptureStartService {
     }
 
     @Transactional
-    public PaymentCaptureStart startAsWarehouseImport(Long orderId, com.example.ecsite.service.warehouse.WarehouseShipmentActor actor) {
+    public PaymentCaptureStart startAsWarehouseImport(Long orderId, WarehouseShipmentActor actor) {
         return operations.startAsWarehouseImport(orderId, actor);
     }
 }

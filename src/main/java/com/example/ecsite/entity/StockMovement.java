@@ -1,7 +1,5 @@
 package com.example.ecsite.entity;
 
-import java.time.LocalDateTime;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,6 +11,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "stock_movements")
@@ -175,7 +176,7 @@ public class StockMovement {
     }
 
     public static StockMovement createOrderChange(Product product,int before,int after,int quantity,
-            Long orderId,java.util.UUID operationId,Long itemId) {
+            Long orderId,UUID operationId,Long itemId) {
         StockMovement movement=createOrderItemChange(product,before,after,quantity,orderId);
         movement.movementType=quantity<0?StockMovementType.ORDER_CHANGE_RESERVATION:StockMovementType.ORDER_CHANGE_RELEASE;
         movement.reason="order_change="+operationId+", order_item="+itemId;

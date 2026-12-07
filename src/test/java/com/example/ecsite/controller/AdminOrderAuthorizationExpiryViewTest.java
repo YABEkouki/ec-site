@@ -40,7 +40,9 @@ class AdminOrderAuthorizationExpiryViewTest {
     private final OrderPaymentViewReadService paymentViewReader = mock(OrderPaymentViewReadService.class);
     private final AdminAuthorizationExpiryQueries expiries = mock(AdminAuthorizationExpiryQueries.class);
     private final ExpiredAuthorizationCancellationService expiredCancellations = mock(ExpiredAuthorizationCancellationService.class);
+    private final com.example.ecsite.service.AdminOrderQueryService queries = mock(com.example.ecsite.service.AdminOrderQueryService.class);
     private AdminOrderController controller;
+    private AdminOrderPaymentController paymentController;
     private final Order order = com.example.ecsite.support.TestOrders.accepted(1L, 100, DEADLINE.withHour(10), DEADLINE);
 
     private MockMvc mvc() {
@@ -49,15 +51,17 @@ class AdminOrderAuthorizationExpiryViewTest {
         when(paymentViewReader.read(order)).thenReturn(OrderPaymentViewFactory.unavailable());
         var factory = new OrderShippingPreparationViewFactory(new OrderModificationPolicy(),
                 Clock.fixed(DEADLINE.plusDays(1).atZone(ZoneId.of("Asia/Tokyo")).toInstant(), ZoneId.of("Asia/Tokyo")));
+        var parts = new AdminOrderViewParts();
         controller = new AdminOrderController(orders, mock(OrderCsvService.class),
                 mock(OrderStatusHistoryService.class), mock(OrderNoteService.class),
                 mock(OrderHandlingStatusHistoryService.class), mock(OrderShippingAddressHistoryService.class),
                 mock(OrderAssigneeHistoryService.class), mock(OrderContentChangeHistoryService.class),
-                mock(AdminAccountService.class), mock(PaymentService.class), mock(PaymentCaptureService.class),
-                mock(AdminPaymentCancellationService.class), factory, paymentViewReader,
-                mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class));
-        ReflectionTestUtils.invokeMethod(controller, "setAuthorizationExpiries", expiries);
-        ReflectionTestUtils.invokeMethod(controller, "setExpiredCancellations", expiredCancellations);
+                mock(AdminAccountService.class), factory, paymentViewReader,
+                mock(com.example.ecsite.service.orderchange.AdminOrderHoldViewService.class), parts, queries);
+        parts.setAuthorizationExpiries(expiries);
+        parts.setExpiredCancellations(expiredCancellations);
+        paymentController = new AdminOrderPaymentController(mock(PaymentCaptureService.class),
+                mock(AdminPaymentCancellationService.class), expiredCancellations);
         var resolver = new ClassLoaderTemplateResolver();
         resolver.setPrefix("templates/"); resolver.setSuffix(".html");
         resolver.setTemplateMode("HTML"); resolver.setCharacterEncoding("UTF-8");
@@ -109,7 +113,7 @@ class AdminOrderAuthorizationExpiryViewTest {
         var binding = new org.springframework.validation.BeanPropertyBindingResult(form, "form");
         java.util.function.Supplier<Object> run = () -> {
             var flash = new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
-            assertThat(controller.cancelExpiredAuthorization(42L, form, binding, null, admin, flash)).startsWith("redirect:/admin/orders/42");
+            assertThat(paymentController.cancelExpiredAuthorization(42L, form, binding, null, admin, flash)).startsWith("redirect:/admin/orders/42");
             return flash.getFlashAttributes().containsKey("successMessage") ? "ok:" + flash.getFlashAttributes().get("successMessage")
                     : "ng:" + flash.getFlashAttributes().get("errorMessage");
         };
@@ -170,7 +174,7 @@ class AdminOrderAuthorizationExpiryViewTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(admin, "password", admin.getAuthorities()));
         try {
-            when(orders.searchOrders(any(AdminOrderSearchForm.class), eq(5L), eq(0), eq(10)))
+            when(queries.searchOrders(any(AdminOrderSearchForm.class), eq(5L), eq(0), eq(10)))
                     .thenReturn(new PageImpl<>(List.of(order), PageRequest.of(0, 10), 1));
             when(expiries.badges(List.of(42L))).thenReturn(Map.of(42L, badge(Level.SOON, 5, true)));
             var html = mvc.perform(get("/admin/orders").param("authorizationExpiry", "ATTENTION")
@@ -179,7 +183,7 @@ class AdminOrderAuthorizationExpiryViewTest {
             assertThat(html).contains("カード与信期限", "期限切れ・24時間未満", "与信期限まで5時間", "expiry-soon", "推定",
                     "authorizationExpiry=ATTENTION");
             assertThat(html).containsPattern("<option value=\"ATTENTION\" selected=\"selected\"");
-            verify(orders).searchOrders(argThat(f -> f.getAuthorizationExpiry() == AdminAuthorizationExpiryFilter.ATTENTION),
+            verify(queries).searchOrders(argThat(f -> f.getAuthorizationExpiry() == AdminAuthorizationExpiryFilter.ATTENTION),
                     eq(5L), eq(0), eq(10));
         } finally {
             SecurityContextHolder.clearContext();

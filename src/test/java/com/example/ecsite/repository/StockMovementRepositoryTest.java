@@ -180,11 +180,10 @@ class StockMovementRepositoryTest {
         int stockBefore = product.getStock();
 
         Order order = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         1000,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         stockMovementRepository.save(
                 StockMovement.createAdminAdjustment(

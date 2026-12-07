@@ -29,7 +29,7 @@ class OrderEditOperationalRuntimePostgresTest {
         }
         db=OrderEditAdmissionFoundationPostgresTest.open(OrderEditAdmissionFoundationPostgresTest.container);db.migrate("76");jdbc=db.jdbc;
         OrderEditAdmissionServicePostgresTest.db=db;OrderEditAdmissionServicePostgresTest.jdbc=jdbc;
-        LegacyOrderEvidenceEnrollmentPostgresTest.db=db;LegacyOrderEvidenceEnrollmentPostgresTest.jdbc=jdbc;
+        OrderEvidenceEnrollmentPostgresTest.db=db;OrderEvidenceEnrollmentPostgresTest.jdbc=jdbc;
         Flyway.configure().dataSource(db.source).defaultSchema(db.schema).target("76").load().validate();
     }
     @AfterEach void stopRestartContainer(){
@@ -126,7 +126,7 @@ class OrderEditOperationalRuntimePostgresTest {
             });
         }catch(org.awaitility.core.ConditionTimeoutException failure){throw new AssertionError("Isolated restart reconnect failed at "+phase.get(),failure);}
         db.source=rebound.get();db.jdbc=new JdbcTemplate(db.source);jdbc=db.jdbc;
-        OrderEditAdmissionServicePostgresTest.jdbc=jdbc;LegacyOrderEvidenceEnrollmentPostgresTest.jdbc=jdbc;
+        OrderEditAdmissionServicePostgresTest.jdbc=jdbc;OrderEvidenceEnrollmentPostgresTest.jdbc=jdbc;
         assertThat(jdbc.queryForObject("select f125_operational_identity()->>'boot'",String.class)).isNotEqualTo(oldBoot);
         assertThat(jdbc.queryForObject("select state from order_edit_runtime_control where id=1",String.class)).isEqualTo("RUNNING");assertThat(available()).isFalse();
         db.rejects("55000",()->jdbc.queryForObject("select f125_admission_require_runtime(?)",UUID.class,g));
@@ -136,7 +136,7 @@ class OrderEditOperationalRuntimePostgresTest {
         assertThat(jdbc.queryForObject("select to_jsonb(e)::text from order_edit_admission_evidences e where admission_id=?",String.class,id)).isEqualTo(proof);
         var gateway=org.mockito.Mockito.mock(com.example.ecsite.payment.PaymentGateway.class);
         org.mockito.Mockito.when(gateway.observeOrderAuthorization(org.mockito.ArgumentMatchers.any())).thenAnswer(a->com.example.ecsite.payment.payjp.MockOrderAuthorizationTransport.observe(a.getArgument(0)));
-        assertThat(new OrderEditExecutionService(db.source,gateway,LegacyOrderEvidenceEnrollmentPostgresTest.C).execute(id).status()).isEqualTo(OrderEditExecutionService.Status.COMPLETED);
+        assertThat(new OrderEditExecutionService(db.source,gateway,OrderEvidenceEnrollmentPostgresTest.C).execute(id).status()).isEqualTo(OrderEditExecutionService.Status.COMPLETED);
     }
     @Test void rollbackAndInvalidSettingsNeverPersistAProbe(){
         UUID g=generation();assertThatThrownBy(()->tx(()->{probe();throw new IllegalStateException("mock rollback");})).isInstanceOf(IllegalStateException.class);
@@ -159,7 +159,7 @@ class OrderEditOperationalRuntimePostgresTest {
     }
     @Test void browserAvailabilityIsReadonlyAndChecksTheActualOperationalInstance(){
         var factory=new org.springframework.beans.factory.support.StaticListableBeanFactory();
-        var browser=new OrderEditBrowserService(org.mockito.Mockito.mock(OrderEditPreviewService.class),factory.getBeanProvider(LegacyOrderEvidenceEnrollment.class),jdbc,
+        var browser=new OrderEditBrowserService(org.mockito.Mockito.mock(OrderEditPreviewService.class),factory.getBeanProvider(OrderEvidenceEnrollment.class),jdbc,
             factory.getBeanProvider(OrderEditAdmissionService.class),factory.getBeanProvider(OrderEditExecutionService.class),factory.getBeanProvider(OrderEditCardService.class));
         var user=new com.example.ecsite.security.CustomUserDetails(1L,"test","unused",true,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")));
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(user,"unused",user.getAuthorities()));

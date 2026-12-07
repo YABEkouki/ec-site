@@ -26,7 +26,7 @@ class OrderEditAdmissionServicePostgresTest {
     record Fixture(long order,long customer,long payment,long auth,long item,long product,UUID epoch) {}
     @BeforeAll static void database(){
         OrderEditAdmissionFoundationPostgresTest.database();db=OrderEditAdmissionFoundationPostgresTest.db;jdbc=db.jdbc;
-        LegacyOrderEvidenceEnrollmentPostgresTest.db=db;LegacyOrderEvidenceEnrollmentPostgresTest.jdbc=jdbc;
+        OrderEvidenceEnrollmentPostgresTest.db=db;OrderEvidenceEnrollmentPostgresTest.jdbc=jdbc;
         OrderPaymentEvidenceFoundationPostgresTest.db=db;OrderPaymentEvidenceFoundationPostgresTest.jdbc=jdbc;
     }
     @AfterAll static void cleanup(){OrderEditAdmissionFoundationPostgresTest.cleanup();}
@@ -34,7 +34,7 @@ class OrderEditAdmissionServicePostgresTest {
     @AfterEach void actor(){org.springframework.security.core.context.SecurityContextHolder.clearContext();}
     static <T>T tx(Supplier<T> action){return new TransactionTemplate(new DataSourceTransactionManager(db.source)).execute(s->action.get());}
     static Fixture fixture(boolean past){
-        var legacy=new LegacyOrderEvidenceEnrollmentPostgresTest().fixture();long o=legacy.order();
+        var legacy=new OrderEvidenceEnrollmentPostgresTest().fixture();long o=legacy.order();
         jdbc.update("update orders set ordered_at=date_trunc('day',timezone('Asia/Tokyo',clock_timestamp()))+?::interval+interval '10 hours',change_deadline_at=date_trunc('day',timezone('Asia/Tokyo',clock_timestamp()))+?::interval+interval '14 hours' where id=?",past?"-2 days":"2 days",past?"-2 days":"2 days",o);
         jdbc.update("update order_items set price=3000,quantity=2,subtotal=6000 where order_id=?",o);
         long owner=jdbc.queryForObject("select user_id from orders where id=?",Long.class,o);

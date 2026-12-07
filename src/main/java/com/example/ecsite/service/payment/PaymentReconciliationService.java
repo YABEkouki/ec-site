@@ -2,7 +2,6 @@ package com.example.ecsite.service.payment;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -30,20 +29,9 @@ public class PaymentReconciliationService {
     private final Cursor providerMissing = new Cursor();
     private static class Cursor { long afterId; long upperId; }
 
+    /** Feature157-E4b: the shared application Clock (TimeConfig), not a clock of its own. */
     @Autowired
     public PaymentReconciliationService(
-            PaymentTransactionRepository paymentTransactionRepository,
-            PaymentReconciliationItemService itemService,
-            PaymentReconciliationProperties properties, PaymentPostGuardService diagnostics) {
-
-        this(
-                paymentTransactionRepository,
-                itemService,
-                properties,
-                Clock.system(ZoneId.of("Asia/Tokyo")), diagnostics);
-    }
-
-    PaymentReconciliationService(
             PaymentTransactionRepository paymentTransactionRepository,
             PaymentReconciliationItemService itemService,
             PaymentReconciliationProperties properties,
