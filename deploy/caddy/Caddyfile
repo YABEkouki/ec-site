@@ -1,0 +1,10 @@
+# Feature158-A: HTTPS in front of the application (certificate from Let's Encrypt, renewed by Caddy).
+# Install: /etc/caddy/Caddyfile; set ECSITE_DOMAIN for the caddy service (for example in
+# /etc/caddy/caddy.env with EnvironmentFile=). Ports 80 and 443 must be open to the internet.
+{$ECSITE_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 12MB
+	}
+	reverse_proxy 127.0.0.1:8080
+}
