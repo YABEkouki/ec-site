@@ -31,8 +31,8 @@ class OrderEditBrowserFlowPostgresTest {
         return MockOrderAuthorizationTransport.observe(a.getArgument(0));});return g;}
     OrderEditBrowserService browser(PaymentGateway gateway){
         var factory=new StaticListableBeanFactory(Map.of("admissions",new OrderEditAdmissionService(db.source),
-            "executions",new OrderEditExecutionService(db.source,gateway,LegacyOrderEvidenceEnrollmentPostgresTest.C)));
-        return new OrderEditBrowserService(mock(OrderEditPreviewService.class),factory.getBeanProvider(LegacyOrderEvidenceEnrollment.class),db.jdbc,
+            "executions",new OrderEditExecutionService(db.source,gateway,OrderEvidenceEnrollmentPostgresTest.C)));
+        return new OrderEditBrowserService(mock(OrderEditPreviewService.class),factory.getBeanProvider(OrderEvidenceEnrollment.class),db.jdbc,
             factory.getBeanProvider(OrderEditAdmissionService.class),factory.getBeanProvider(OrderEditExecutionService.class),factory.getBeanProvider(OrderEditCardService.class));
     }
     @Test void receiptExecutionReloadAndDuplicateSubmissionReuseOneApplyAndOneGet(){
@@ -108,7 +108,7 @@ class OrderEditBrowserFlowPostgresTest {
         var resolved=new OrderEditExecutionCoordinator(db.source).resolve(new OrderEditExecution.Resolution(r.admissionId(),UUID.randomUUID(),
             claim.view().activeAttemptId(),claim.view().token(),claim.view().version(),OrderEditExecution.Disposition.REQUEUE,"AUTO_GUARD_REQUEUE"));
         assertThat(resolved.outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
-        assertThat(new OrderEditExecutionService(db.source,g,LegacyOrderEvidenceEnrollmentPostgresTest.C).executeInitial(r.admissionId()).status())
+        assertThat(new OrderEditExecutionService(db.source,g,OrderEvidenceEnrollmentPostgresTest.C).executeInitial(r.admissionId()).status())
             .isEqualTo(OrderEditExecutionService.Status.BLOCKED);verifyNoInteractions(g);
         db.jdbc.update("update order_edit_runtime_control set state='STOPPED',generation_id=null,version=version+1 where id=1");
         assertThat(browser.result(f.order(),r.admissionId()).autoContinueAllowed()).isFalse();

@@ -9,7 +9,7 @@
 <p th:if="${errorMessage}" th:text="${errorMessage}" class="message-error" role="alert"></p>
 <p th:if="${successMessage}" th:text="${successMessage}" class="message-success" role="status"></p>
 <section th:if="${page != null}">
-    <section th:if="${page.legacyEnrollmentAvailable}">
+    <section th:if="${page.enrollmentAvailable}">
         <p>注文内容・金額を変更せず、決済情報を照会して編集可否を確認します。</p>
         <form th:action="@{/orders/{id}/edit/enroll(id=${orderId})}" method="post">
             <button type="submit" class="button-secondary">注文情報を確認して編集を開始する</button>

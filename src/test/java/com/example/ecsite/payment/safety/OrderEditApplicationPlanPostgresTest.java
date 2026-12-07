@@ -70,7 +70,7 @@ class OrderEditApplicationPlanPostgresTest {
         assertThat(db.jdbc.queryForObject("select evidence_document::text from order_edit_unapplied_evidences where admission_id=?",String.class,oldClosure.admissionId())).isEqualTo(oldClosureDocument);
     }
     OrderEditAdmissionServicePostgresTest.Fixture twoLines(){
-        var l=new LegacyOrderEvidenceEnrollmentPostgresTest().fixture();
+        var l=new OrderEvidenceEnrollmentPostgresTest().fixture();
         db.jdbc.update("update orders set ordered_at=date_trunc('day',timezone('Asia/Tokyo',clock_timestamp()))+interval '2 days 10 hours',change_deadline_at=date_trunc('day',timezone('Asia/Tokyo',clock_timestamp()))+interval '2 days 14 hours' where id=?",l.order());
         db.jdbc.update("update order_items set price=3000,quantity=1,subtotal=3000 where order_id=?",l.order());
         long first=db.jdbc.queryForObject("select id from order_items where order_id=?",Long.class,l.order());

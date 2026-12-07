@@ -57,7 +57,7 @@ class OrderEditControllerTest {
     }
     @ParameterizedTest @ValueSource(strings={"ENROLLED","ALREADY_ENROLLED"})
     void startEditingRedirectsWithoutSubmittingAnEdit(String statusName)throws Exception{
-        when(browser.startEditing(1)).thenReturn(new LegacyOrderEvidenceEnrollment.Result(LegacyOrderEvidenceEnrollment.Status.valueOf(statusName),UUID.randomUUID()));
+        when(browser.startEditing(1)).thenReturn(new OrderEvidenceEnrollment.Result(OrderEvidenceEnrollment.Status.valueOf(statusName),UUID.randomUUID()));
         for(int i=0;i<2;i++)mvc.perform(post(URL+"/start").with(user(customer)).with(csrf())).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl(URL));
         verify(browser,never()).submit(anyLong(),any(),any(),any());
     }
@@ -67,7 +67,7 @@ class OrderEditControllerTest {
     }
     @ParameterizedTest @ValueSource(strings={"OBSERVATION_UNAVAILABLE","COMMIT_UNKNOWN","REVIEW_REQUIRED"})
     void editStartFailurePreservesManualFallback(String statusName)throws Exception{
-        when(browser.startEditing(1)).thenReturn(new LegacyOrderEvidenceEnrollment.Result(LegacyOrderEvidenceEnrollment.Status.valueOf(statusName),null));
+        when(browser.startEditing(1)).thenReturn(new OrderEvidenceEnrollment.Result(OrderEvidenceEnrollment.Status.valueOf(statusName),null));
         mvc.perform(post(URL+"/start").with(user(customer)).with(csrf())).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl(URL)).andExpect(flash().attributeExists("errorMessage"));
         verify(browser,times(1)).startEditing(1);verify(browser,never()).enroll(anyLong());
     }
@@ -132,7 +132,7 @@ class OrderEditControllerTest {
         verify(browser,never()).enroll(anyLong());
     }
     @Test void explicitEnrollmentRedirectsToEditing()throws Exception{
-        when(browser.enroll(1)).thenReturn(new LegacyOrderEvidenceEnrollment.Result(LegacyOrderEvidenceEnrollment.Status.ENROLLED,null));
+        when(browser.enroll(1)).thenReturn(new OrderEvidenceEnrollment.Result(OrderEvidenceEnrollment.Status.ENROLLED,null));
         mvc.perform(post(URL+"/enroll").with(user(customer)).with(csrf())).andExpect(status().is3xxRedirection())
             .andExpect(redirectedUrl(URL)).andExpect(flash().attributeExists("successMessage"));
         verify(browser).enroll(1);
@@ -147,7 +147,7 @@ class OrderEditControllerTest {
         mvc.perform(post(URL+"/enroll").with(user(customer)).with(csrf())).andExpect(status().isNotFound());
     }
     @Test void unknownEnrollmentIsNotReportedAsSuccess()throws Exception{
-        when(browser.enroll(1)).thenReturn(new LegacyOrderEvidenceEnrollment.Result(LegacyOrderEvidenceEnrollment.Status.COMMIT_UNKNOWN,null));
+        when(browser.enroll(1)).thenReturn(new OrderEvidenceEnrollment.Result(OrderEvidenceEnrollment.Status.COMMIT_UNKNOWN,null));
         mvc.perform(post(URL+"/enroll").with(user(customer)).with(csrf())).andExpect(status().is3xxRedirection())
             .andExpect(flash().attributeExists("errorMessage")).andExpect(flash().attributeCount(1));
     }

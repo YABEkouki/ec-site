@@ -20,7 +20,7 @@ class OrderEditBackendConfigurationTest {
             assertThat(context.getBean(OrderEditCandidateCalculator.class)).isNotNull();
             assertThat(context.getBean(OrderEditAdmissionService.class)).isNotNull();
             assertThat(context.getBean(OrderEditExecutionService.class)).isNotNull();
-            assertThat(context.getBean(LegacyOrderEvidenceEnrollment.class)).isNotNull();
+            assertThat(context.getBean(OrderEvidenceEnrollment.class)).isNotNull();
             verifyNoInteractions(source,gateway,finance);
         }
     }

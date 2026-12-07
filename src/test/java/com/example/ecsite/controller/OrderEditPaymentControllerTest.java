@@ -35,7 +35,7 @@ class OrderEditPaymentControllerTest {
     final CustomUserDetails customer=new CustomUserDetails(2L,"buyer","unused",true,List.of(new SimpleGrantedAuthority("ROLE_USER")));
     @Test void explicitPostUsesExistingWidgetAndTrustedContinuation()throws Exception{
         when(browser.startCard(1,receipt)).thenReturn(Optional.of(new OrderChangeCard("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
-        mvc.perform(post(url()).with(user(customer)).with(csrf())).andExpect(status().isOk()).andExpect(view().name("orders/increase-payment"))
+        mvc.perform(post(url()).with(user(customer)).with(csrf())).andExpect(status().isOk()).andExpect(view().name("orders/edit-payment"))
             .andExpect(header().string("Referrer-Policy","no-referrer")).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(content().string(containsString("PayjpPayments"))).andExpect(content().string(containsString(url()+"/continue")))
             .andExpect(content().string(not(containsString("/increase/"))))
@@ -158,7 +158,7 @@ class OrderEditPaymentControllerTest {
     }
     @Test void usableSavedCardsAreOfferedBeforeAnyConfirmationStart()throws Exception{
         authenticationAvailable();when(savedCards.options(2L)).thenReturn(List.of(savedView("pm_default",true),savedView("pm_other",false)));
-        mvc.perform(post(url()).with(user(customer)).with(csrf())).andExpect(status().isOk()).andExpect(view().name("orders/increase-payment-choice"))
+        mvc.perform(post(url()).with(user(customer)).with(csrf())).andExpect(status().isOk()).andExpect(view().name("orders/edit-payment-choice"))
             .andExpect(content().string(containsString(url()+"/saved-card"))).andExpect(content().string(containsString(url()+"/manual")))
             .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*value=\"pm_default\" required\\s+checked=\"checked\".*")))
             .andExpect(content().string(not(org.hamcrest.Matchers.matchesPattern("(?s).*value=\"pm_other\" required\\s+checked.*"))))
@@ -168,8 +168,8 @@ class OrderEditPaymentControllerTest {
     @Test void withoutSavedCardsTheCardEntryStartsAsBefore()throws Exception{
         authenticationAvailable();when(savedCards.options(2L)).thenReturn(List.of());
         when(browser.startCard(1,receipt)).thenReturn(Optional.of(new OrderChangeCard("pk_test_dummy","widget_secret","http://localhost:8080"+url()+"/return")));
-        mvc.perform(post(url()).with(user(customer)).with(csrf())).andExpect(view().name("orders/increase-payment"));
-        mvc.perform(post(url()+"/manual").with(user(customer)).with(csrf())).andExpect(view().name("orders/increase-payment"));
+        mvc.perform(post(url()).with(user(customer)).with(csrf())).andExpect(view().name("orders/edit-payment"));
+        mvc.perform(post(url()+"/manual").with(user(customer)).with(csrf())).andExpect(view().name("orders/edit-payment"));
         verify(browser,times(2)).startCard(1,receipt);
     }
     @Test void savedCardThreeDSecureUsesHandleNextActionAndTheExistingContinuation()throws Exception{
@@ -178,7 +178,7 @@ class OrderEditPaymentControllerTest {
             com.example.ecsite.service.savedcard.OrderChangeSavedCardService.Outcome.REQUIRES_ACTION,card));
         var response=mvc.perform(post(url()+"/saved-card").param("paymentMethodId","pm_saved").param("cardNumber","4242424242424242")
                 .with(user(customer)).with(csrf()))
-            .andExpect(status().isOk()).andExpect(view().name("orders/increase-payment-action"))
+            .andExpect(status().isOk()).andExpect(view().name("orders/edit-payment-action"))
             .andExpect(header().string("Cache-Control","no-store")).andExpect(header().string("Referrer-Policy","no-referrer"))
             .andExpect(content().string(containsString("handleNextAction"))).andExpect(content().string(containsString(url()+"/continue")))
             .andReturn().getResponse();
@@ -189,7 +189,7 @@ class OrderEditPaymentControllerTest {
         when(savedCards.pay(2L,1L,receipt,"pm_saved")).thenReturn(new com.example.ecsite.service.savedcard.OrderChangeSavedCardService.Result(
             com.example.ecsite.service.savedcard.OrderChangeSavedCardService.Outcome.CONTINUE,null));
         mvc.perform(post(url()+"/saved-card").param("paymentMethodId","pm_saved").with(user(customer)).with(csrf()))
-            .andExpect(view().name("orders/increase-payment-return"));
+            .andExpect(view().name("orders/edit-payment-return"));
         when(savedCards.pay(2L,1L,receipt,"pm_saved")).thenReturn(new com.example.ecsite.service.savedcard.OrderChangeSavedCardService.Result(
             com.example.ecsite.service.savedcard.OrderChangeSavedCardService.Outcome.CARD_NOT_USABLE,null));
         mvc.perform(post(url()+"/saved-card").param("paymentMethodId","pm_saved").with(user(customer)).with(csrf()))

@@ -92,7 +92,7 @@ public class OrderEditPaymentController {
                 urls(id, admission, model);
                 model.addAttribute("admission", admission);
                 model.addAttribute("savedCards", options);
-                return "orders/increase-payment-choice";
+                return "orders/edit-payment-choice";
             }
         }
         return startCard(id, admission, model, flash);
@@ -129,10 +129,10 @@ public class OrderEditPaymentController {
         switch (result.outcome()) {
             case REQUIRES_ACTION -> {
                 model.addAttribute("card", result.card());
-                return "orders/increase-payment-action";
+                return "orders/edit-payment-action";
             }
             case CONTINUE -> {
-                return "orders/increase-payment-return";
+                return "orders/edit-payment-return";
             }
             case CARD_NOT_USABLE ->
                     flash.addFlashAttribute("errorMessage", "選択したカードは使えません。カードを選び直してください。");
@@ -169,7 +169,7 @@ public class OrderEditPaymentController {
         }
         urls(id, admission, model);
         model.addAttribute("card", card.get());
-        return "orders/increase-payment-action";
+        return "orders/edit-payment-action";
     }
 
     private String startCard(long id, UUID admission, Model model, RedirectAttributes flash) {
@@ -181,14 +181,14 @@ public class OrderEditPaymentController {
         }
         urls(id, admission, model);
         model.addAttribute("card", card.get());
-        return "orders/increase-payment";
+        return "orders/edit-payment";
     }
 
     @GetMapping("/return")
     public String returned(@PathVariable long id, @PathVariable UUID admission, Model model) {
         browser.admission(id, admission);
         urls(id, admission, model);
-        return "orders/increase-payment-return";
+        return "orders/edit-payment-return";
     }
 
     @PostMapping("/continue")

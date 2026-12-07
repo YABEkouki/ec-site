@@ -29,7 +29,7 @@ public class OrderEditBrowserService {
     public record Admission(UUID id, String admissionState, String executionState) {}
 
     private final OrderEditPreviewService previews;
-    private final ObjectProvider<LegacyOrderEvidenceEnrollment> enrollment;
+    private final ObjectProvider<OrderEvidenceEnrollment> enrollment;
     private final JdbcTemplate jdbc;
     private final ObjectProvider<OrderEditAdmissionService> admissions;
     private final ObjectProvider<OrderEditExecutionService> executions;
@@ -100,7 +100,7 @@ public class OrderEditBrowserService {
 
     public OrderEditBrowserService(
             OrderEditPreviewService previews,
-            ObjectProvider<LegacyOrderEvidenceEnrollment> enrollment,
+            ObjectProvider<OrderEvidenceEnrollment> enrollment,
             JdbcTemplate jdbc,
             ObjectProvider<OrderEditAdmissionService> admissions,
             ObjectProvider<OrderEditExecutionService> executions,
@@ -111,7 +111,7 @@ public class OrderEditBrowserService {
     @Autowired
     public OrderEditBrowserService(
             OrderEditPreviewService previews,
-            ObjectProvider<LegacyOrderEvidenceEnrollment> enrollment,
+            ObjectProvider<OrderEvidenceEnrollment> enrollment,
             JdbcTemplate jdbc,
             ObjectProvider<OrderEditAdmissionService> admissions,
             ObjectProvider<OrderEditExecutionService> executions,
@@ -145,7 +145,7 @@ public class OrderEditBrowserService {
     }
 
     /** Explicit edit-start command; display GETs never enroll or call the provider. */
-    public LegacyOrderEvidenceEnrollment.Result startEditing(long order) {
+    public OrderEvidenceEnrollment.Result startEditing(long order) {
         outside();
         long customer = customer();
         var page = previews.load(order, customer);
@@ -153,28 +153,28 @@ public class OrderEditBrowserService {
         if (reason != null) throw new InvalidOrderStatusException(reason);
         if (page.context().facts().evidenceRequired()) {
             if (!page.editable()) throw new InvalidOrderStatusException(page.unavailableReason());
-            return new LegacyOrderEvidenceEnrollment.Result(
-                    LegacyOrderEvidenceEnrollment.Status.ALREADY_ENROLLED,
+            return new OrderEvidenceEnrollment.Result(
+                    OrderEvidenceEnrollment.Status.ALREADY_ENROLLED,
                     page.context().facts().epoch().id());
         }
         return enroll(order);
     }
 
-    public LegacyOrderEvidenceEnrollment.Result enroll(long order) {
+    public OrderEvidenceEnrollment.Result enroll(long order) {
         outside();
         long customer = customer();
         var page = previews.load(order, customer);
         String reason = OrderEditPreviewService.stateReason(page.context());
         if (reason != null) throw new InvalidOrderStatusException(reason);
-        final LegacyOrderEvidenceEnrollment legacy;
+        final OrderEvidenceEnrollment service;
         try {
-            legacy = enrollment.getObject();
+            service = enrollment.getObject();
         } catch (BeanCreationException invalidConfiguration) {
-            return new LegacyOrderEvidenceEnrollment.Result(
-                    LegacyOrderEvidenceEnrollment.Status.REVIEW_REQUIRED, null);
+            return new OrderEvidenceEnrollment.Result(
+                    OrderEvidenceEnrollment.Status.REVIEW_REQUIRED, null);
         }
-        var result = legacy.enrollForCustomer(order, customer);
-        if (result.status() == LegacyOrderEvidenceEnrollment.Status.NOT_FOUND)
+        var result = service.enrollForCustomer(order, customer);
+        if (result.status() == OrderEvidenceEnrollment.Status.NOT_FOUND)
             throw new OrderNotFoundException(order);
         return result;
     }

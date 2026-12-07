@@ -18,8 +18,8 @@ import static org.assertj.core.api.Assertions.*;
 import static com.example.ecsite.service.order.evidence.OrderPaymentEvidenceValidatorTest.*;
 class OrderEditBrowserServiceTest {
     OrderEditPreviewService preview=mock(OrderEditPreviewService.class);
-    LegacyOrderEvidenceEnrollment legacy=mock(LegacyOrderEvidenceEnrollment.class);
-    @SuppressWarnings("unchecked") ObjectProvider<LegacyOrderEvidenceEnrollment> provider=mock(ObjectProvider.class);
+    OrderEvidenceEnrollment legacy=mock(OrderEvidenceEnrollment.class);
+    @SuppressWarnings("unchecked") ObjectProvider<OrderEvidenceEnrollment> provider=mock(ObjectProvider.class);
     JdbcTemplate jdbc=mock(JdbcTemplate.class);
     @SuppressWarnings("unchecked") ObjectProvider<OrderEditAdmissionService> admissions=mock(ObjectProvider.class);
     @SuppressWarnings("unchecked") ObjectProvider<OrderEditExecutionService> executions=mock(ObjectProvider.class);
@@ -167,15 +167,15 @@ class OrderEditBrowserServiceTest {
         assertThat(OrderEditBrowserService.class.getAnnotation(org.springframework.transaction.annotation.Transactional.class)).isNull();
     }
     @Test void editStartSkipsLegacyForVerifiedOrderAndForRepeatedStart(){
-        for(int i=0;i<2;i++)assertThat(service.startEditing(1).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
+        for(int i=0;i<2;i++)assertThat(service.startEditing(1).status()).isEqualTo(OrderEvidenceEnrollment.Status.ALREADY_ENROLLED);
         verifyNoInteractions(provider,legacy);
     }
     @Test void editStartEnrollsOnlyUnregisteredOrder(){
         var registered=page("ORDERED",now.plusHours(1),null);var f=registered.context().facts();
         var old=new OrderPaymentEvidence.Facts(f.current(),f.activePaymentId(),f.payments(),f.authorizations(),false,null,List.of(),null,false,false);
         when(preview.load(1,2)).thenReturn(new OrderEditPreviewService.PageContext(new OrderEditCandidate.Context(old,2,"ORDERED",now.minusDays(1),now.plusHours(1),null,null,null,now),"確認が必要です"));
-        when(legacy.enrollForCustomer(1,2)).thenReturn(new LegacyOrderEvidenceEnrollment.Result(LegacyOrderEvidenceEnrollment.Status.OBSERVATION_UNAVAILABLE,null));
-        assertThat(service.startEditing(1).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.OBSERVATION_UNAVAILABLE);
+        when(legacy.enrollForCustomer(1,2)).thenReturn(new OrderEvidenceEnrollment.Result(OrderEvidenceEnrollment.Status.OBSERVATION_UNAVAILABLE,null));
+        assertThat(service.startEditing(1).status()).isEqualTo(OrderEvidenceEnrollment.Status.OBSERVATION_UNAVAILABLE);
         verify(legacy,times(1)).enrollForCustomer(1,2);
     }
     @ParameterizedTest @ValueSource(strings={"expired","preparing","cancelled"})
@@ -192,8 +192,8 @@ class OrderEditBrowserServiceTest {
         assertThatThrownBy(()->service.startEditing(1)).isInstanceOf(InvalidOrderStatusException.class);verifyNoInteractions(provider,legacy);
     }
     @Test void explicitEnrollmentUsesServerCustomerAndDelegatesExistingLogic(){
-        when(legacy.enrollForCustomer(1,2)).thenReturn(new LegacyOrderEvidenceEnrollment.Result(LegacyOrderEvidenceEnrollment.Status.ENROLLED,UUID.randomUUID()));
-        assertThat(service.enroll(1).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.ENROLLED);verify(preview).load(1,2);verify(legacy).enrollForCustomer(1,2);
+        when(legacy.enrollForCustomer(1,2)).thenReturn(new OrderEvidenceEnrollment.Result(OrderEvidenceEnrollment.Status.ENROLLED,UUID.randomUUID()));
+        assertThat(service.enroll(1).status()).isEqualTo(OrderEvidenceEnrollment.Status.ENROLLED);verify(preview).load(1,2);verify(legacy).enrollForCustomer(1,2);
     }
     @Test void foreignOrderFailsBeforeResolvingLegacy(){
         when(preview.load(99,2)).thenThrow(new OrderNotFoundException(99L));
@@ -213,12 +213,12 @@ class OrderEditBrowserServiceTest {
     }
     @Test void unavailableProviderConfigurationIsSafeAndDoesNotEnroll(){
         when(provider.getObject()).thenThrow(new org.springframework.beans.factory.BeanCreationException("legacy","missing connection identity"));
-        assertThat(service.enroll(1).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.REVIEW_REQUIRED);
+        assertThat(service.enroll(1).status()).isEqualTo(OrderEvidenceEnrollment.Status.REVIEW_REQUIRED);
         verifyNoInteractions(legacy,jdbc);
     }
     @Test void unknownEnrollmentIsNotReportedAsSuccessOrRetried(){
-        when(legacy.enrollForCustomer(1,2)).thenReturn(new LegacyOrderEvidenceEnrollment.Result(LegacyOrderEvidenceEnrollment.Status.COMMIT_UNKNOWN,null));
-        assertThat(service.enroll(1).status()).isEqualTo(LegacyOrderEvidenceEnrollment.Status.COMMIT_UNKNOWN);verify(legacy,times(1)).enrollForCustomer(1,2);
+        when(legacy.enrollForCustomer(1,2)).thenReturn(new OrderEvidenceEnrollment.Result(OrderEvidenceEnrollment.Status.COMMIT_UNKNOWN,null));
+        assertThat(service.enroll(1).status()).isEqualTo(OrderEvidenceEnrollment.Status.COMMIT_UNKNOWN);verify(legacy,times(1)).enrollForCustomer(1,2);
     }
     @Test void receiptUuidRequiresMatchingOrderAndCustomerInOneRead(){
         var id=UUID.randomUUID();when(jdbc.queryForList(anyString(),eq(1L),eq(2L),eq(id))).thenReturn(List.of());

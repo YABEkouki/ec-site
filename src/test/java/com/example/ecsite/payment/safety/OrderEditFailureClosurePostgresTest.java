@@ -199,7 +199,7 @@ class OrderEditFailureClosurePostgresTest {
         var claimed=coordinator.claim(claim);
         assertThat(claimed.outcome()).isEqualTo(OrderEditExecution.Outcome.RECORDED);
         var owner=new OrderEditApplicationPlan.Ownership(receipt,claim.attemptId(),claimed.view().token(),claimed.view().version());
-        var application=new OrderEditApplicationTransactions(jdbc.getDataSource(),LegacyOrderEvidenceEnrollmentPostgresTest.C);
+        var application=new OrderEditApplicationTransactions(jdbc.getDataSource(),OrderEvidenceEnrollmentPostgresTest.C);
         var prepared=application.prepare(owner);
         UUID operation=application.initializeReauthorization(prepared,MockOrderAuthorizationTransport.observe(prepared.expected()));
         var ready=basis.fixture.transactions.prepareForOrderEdit(f.order(),operation,owner);

@@ -74,7 +74,7 @@ class OrderChangeHistoryVerifierMutationTest {
         assertTrue(r.issues().isEmpty(),r.toString());assertTrue(r.verifiedChanges().isEmpty());
     }}
     @Test void onlyPureDependencies(){
-        for(var type:List.of(OrderChangeHistoryVerifier.class,OrderChangeEvidenceIndex.class,Feature125OrderChangeVerifier.class,OrderChangeSnapshotChainVerifier.class,OrderChangeHistoryDifferenceVerifier.class,OrderChangeFinancialEvidenceVerifier.class,com.example.ecsite.service.order.evidence.HistoricalOrderCheckpointValidation.class))
+        for(var type:List.of(OrderChangeHistoryVerifier.class,OrderChangeEvidenceIndex.class,OrderChangeReceiptVerifier.class,OrderChangeSnapshotChainVerifier.class,OrderChangeHistoryDifferenceVerifier.class,OrderChangeFinancialEvidenceVerifier.class,com.example.ecsite.service.order.evidence.HistoricalOrderCheckpointValidation.class))
             for(var field:type.getDeclaredFields())assertFalse(field.getType().getName().matches(".*(DataSource|Repository|Gateway|SecurityContext|Clock|RestClient|JdbcTemplate).*"),field.toString());
     }
     @Test void noContentChangeIsRejected(){

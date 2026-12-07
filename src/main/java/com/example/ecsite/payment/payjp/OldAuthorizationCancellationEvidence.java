@@ -7,7 +7,8 @@ import tools.jackson.databind.JsonNode;
 import java.util.List;
 
 /** Pure, old-authorization cancellation evidence. Never authorizes a POST or NEW_ABORT closure.
- * Keeps only checked scalars, never the response body/client secret. Null received is not normalized. */
+ * Keeps only checked scalars, never the response body/client secret. Null received is not normalized.
+ * "Old" is the authorization an order edit replaces (OLD_CANCEL), not old code. */
 public final class OldAuthorizationCancellationEvidence {
     private final String flowId;
     private final long amount;
