@@ -1,0 +1,24 @@
+# Feature158-A: the EC site as a service on the AWS staging server.
+# Install: /etc/systemd/system/ecsite.service; the jar at /opt/ecsite/ec-site.jar;
+# environment at /etc/ecsite/ecsite.env (owner root, mode 600; names in deploy/env/ecsite.env.example).
+[Unit]
+Description=EC site (Spring Boot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ecsite
+Group=ecsite
+WorkingDirectory=/opt/ecsite
+EnvironmentFile=/etc/ecsite/ecsite.env
+Environment=TZ=Asia/Tokyo
+Environment=SPRING_PROFILES_ACTIVE=server
+ExecStart=/usr/bin/java -Duser.timezone=Asia/Tokyo -Xms256m -Xmx1g -jar /opt/ecsite/ec-site.jar
+# 143 = stopped by SIGTERM (systemctl stop)
+SuccessExitStatus=143
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
