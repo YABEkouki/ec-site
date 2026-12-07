@@ -105,7 +105,7 @@ class PaymentShippingPreparationValidationPostgresTest {
             user.setCreatedAt(now);
             user.setUpdatedAt(now);
             users.saveAndFlush(user);
-            Order order = TestOrders.legacy(user.getId(), orderAmount, now, now.plusDays(1));
+            Order order = TestOrders.awaiting(user.getId(), orderAmount, now);
             if (orderAmount < 1000) order.incrementContentRevision();
             orders.saveAndFlush(order);
 

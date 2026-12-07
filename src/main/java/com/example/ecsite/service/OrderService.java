@@ -35,7 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -60,40 +59,9 @@ public class OrderService {
     private final OrderModificationGuard orderModificationGuard;
     private final Clock clock;
 
+    /** Feature157-E4b: the shared application Clock (TimeConfig), not a clock of its own. */
     @Autowired
     public OrderService(
-            OrderRepository orderRepository,
-            ProductService productService,
-            InventoryService inventoryService,
-            OrderStatusHistoryService orderStatusHistoryService,
-            OrderHandlingStatusHistoryService orderHandlingStatusHistoryService,
-            OrderShippingAddressHistoryService orderShippingAddressHistoryService,
-            OrderAssigneeHistoryService orderAssigneeHistoryService,
-            AdminAccountService adminAccountService,
-            OrderDeadlineCalculator orderDeadlineCalculator,
-            TaxCategoryService taxCategoryService,
-            OrderAmountCalculator orderAmountCalculator,
-            OrderPaymentGuard orderPaymentGuard,
-            OrderModificationGuard orderModificationGuard) {
-
-        this(
-                orderRepository,
-                productService,
-                inventoryService,
-                orderStatusHistoryService,
-                orderHandlingStatusHistoryService,
-                orderShippingAddressHistoryService,
-                orderAssigneeHistoryService,
-                adminAccountService,
-                orderDeadlineCalculator,
-                taxCategoryService,
-                orderAmountCalculator,
-                orderPaymentGuard,
-                orderModificationGuard,
-                Clock.system(ZoneId.of("Asia/Tokyo")));
-    }
-
-    OrderService(
             OrderRepository orderRepository,
             ProductService productService,
             InventoryService inventoryService,

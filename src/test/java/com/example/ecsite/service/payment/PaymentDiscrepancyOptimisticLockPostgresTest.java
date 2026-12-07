@@ -143,7 +143,9 @@ class PaymentDiscrepancyOptimisticLockPostgresTest {
                     select id, user_id, total_amount, status, ordered_at,
                            shipping_name, shipping_postal_code, shipping_prefecture, shipping_city,
                            shipping_address_line, shipping_phone, paid_at, shipped_at, cancelled_at,
-                           handling_status, assigned_admin_account_id, change_deadline_at,
+                           handling_status, assigned_admin_account_id,
+                           -- Feature157-E4b: V47 rows always had a deadline; the fixture order is not accepted yet.
+                           coalesce(change_deadline_at, ordered_at + interval '4 hours'),
                            item_subtotal, charge_total, tax_amount, content_revision
                     from public.orders where id = ?
                     """, f.orderId());
@@ -384,7 +386,7 @@ class PaymentDiscrepancyOptimisticLockPostgresTest {
             user.setUsername("v113-" + unique); user.setPassword("test"); user.setEnabled(true);
             user.setCreatedAt(CREATED); user.setUpdatedAt(CREATED);
             users.saveAndFlush(user);
-            Order order = orders.saveAndFlush(TestOrders.legacy(user.getId(), 1000, CREATED, CREATED.plusHours(4)));
+            Order order = orders.saveAndFlush(TestOrders.awaiting(user.getId(), 1000, CREATED));
             Payment payment = new Payment(order, PaymentProvider.PAYJP, PaymentMethod.CARD, 1000, CREATED);
             payment.setProviderPaymentId("pfw_" + unique, CREATED); payment.markAuthorized(CREATED);
             payments.saveAndFlush(payment);

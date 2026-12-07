@@ -42,7 +42,15 @@ import org.springframework.transaction.support.*;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @com.example.ecsite.support.CaptureConnectionTest
+@org.springframework.context.annotation.Import(com.example.ecsite.support.ShiftableClockConfiguration.class)
 class PaymentSynchronizationPostgresTest {
+    /** Feature157-E4b: card orders are accepted as in production; this database's clock is first moved so the
+     * deadline is ten minutes ahead (AcceptedOrders.openFor), and past it where a test needs an expired order. */
+    static org.testcontainers.postgresql.PostgreSQLContainer POSTGRES;
+    @org.springframework.test.context.DynamicPropertySource static void database(org.springframework.test.context.DynamicPropertyRegistry r) {
+        POSTGRES = com.example.ecsite.support.ShiftableClockPostgres.register(r, "synchronization");
+    }
+    @org.junit.jupiter.api.AfterAll static void stopDatabase() { if (POSTGRES != null) POSTGRES.stop(); }
 
     @Autowired OrderService orderService;
     @Autowired OrderDeadlineCalculator deadlines;
@@ -52,6 +60,7 @@ class PaymentSynchronizationPostgresTest {
     @Autowired AdminPaymentCancellationService adminCancel;
     @Autowired PaymentCancellationService userCancel;
     @Autowired OrderRepository orders;
+    @Autowired org.springframework.context.ApplicationContext context;
     @Autowired UserRepository users;
     @Autowired ProductRepository products;
     @Autowired CategoryRepository categories;
@@ -447,12 +456,14 @@ class PaymentSynchronizationPostgresTest {
         return fixture(authorized,false);
     }
     private Fixture fixture(boolean authorized,boolean prepared) {
+        if(authorized) com.example.ecsite.support.AcceptedOrders.openFor(POSTGRES,jdbc,java.time.Duration.ofMinutes(10));
         return tx(() -> {
             String unique=UUID.randomUUID().toString();LocalDateTime now=orders.findCurrentTimeInTokyo();
             User u=new User();u.setUsername("f120-"+unique);u.setPassword("password");u.setEnabled(true);u.setCreatedAt(now);u.setUpdatedAt(now);users.saveAndFlush(u);
             Category c=categories.saveAndFlush(new Category("f120-"+unique));TaxCategory tax=taxCategories.findAll().getFirst();
             LocalDateTime orderedAt=prepared?now.minusDays(1).toLocalDate().atTime(10,0):now;
-            Order o=TestOrders.legacy(u.getId(),3000,orderedAt,deadlines.calculate(orderedAt));
+            // Feature157-E4b: a card order is accepted as in production (an order without a card payment stays pre-V81).
+            Order o=authorized?TestOrders.awaiting(u.getId(),3000,now):TestOrders.legacy(u.getId(),3000,orderedAt,deadlines.calculate(orderedAt));
             List<Long> productIds=new ArrayList<>();
             for(int price:List.of(1000,500)) {
                 Product p=new Product();p.setName("fixture");p.setPrice(price);p.setStock(10);p.setCategory(c);p.setTaxCategory(tax);products.saveAndFlush(p);productIds.add(p.getId());
@@ -462,15 +473,20 @@ class PaymentSynchronizationPostgresTest {
             o.applyAmount(amount(new Fixture(null,null,null,null,null,tax.getId()),3000));
             orders.saveAndFlush(o);String provider="pfw_"+unique;
             if(authorized) createAuthorized(o,provider);
-            if(prepared){com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,o,com.example.ecsite.support.EmergencyShippingFixtures.PREPARER,now.minusSeconds(1));orders.saveAndFlush(o);}
+            // Feature157-E4b: an accepted card order is prepared before its deadline, as a same-day emergency shipment.
+            if(prepared){com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,o,com.example.ecsite.support.EmergencyShippingFixtures.PREPARER,
+                    authorized?orders.findCurrentTimeInTokyo():now.minusSeconds(1));orders.saveAndFlush(o);}
             return new Fixture(o.getId(),u.getId(),provider,productIds,o.getItems().stream().map(OrderItem::getId).toList(),tax.getId());
         });
     }
     private void createAuthorized(Order o,String provider) {
-        LocalDateTime now=LocalDateTime.now();Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now);p.setProviderPaymentId(provider,now);p.markAuthorized(now);payments.saveAndFlush(p);
+        LocalDateTime now=orders.findCurrentTimeInTokyo();Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now);p.setProviderPaymentId(provider,now);p.markAuthorized(now);payments.saveAndFlush(p);
         // Feature147: checkout binds the authorization as the order's active payment at once.
         o.bindActivePayment(p);orders.saveAndFlush(o);
-        PaymentTransaction t=new PaymentTransaction(p,PaymentTransactionType.AUTHORIZE,3000,0,UUID.randomUUID().toString(),now);t.markSucceeded(provider,now);transactions.saveAndFlush(t);
+        PaymentTransaction t=new PaymentTransaction(p,PaymentTransactionType.AUTHORIZE,3000,0,UUID.randomUUID().toString(),now,
+                PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION);t.markSucceeded(provider,now);transactions.saveAndFlush(t);
+        // Feature157-E4b: production accepts the order with its successful initial authorization.
+        if(o.isAwaitingAcceptance()) com.example.ecsite.support.AcceptedOrders.accept(context,o,p,t);
     }
     private <T>T tx(Supplier<T> action) { return new TransactionTemplate(manager).execute(s -> action.get()); }
     private static void await(CountDownLatch latch)throws InterruptedException { assertThat(latch.await(20,TimeUnit.SECONDS)).as("controlled interleaving").isTrue(); }

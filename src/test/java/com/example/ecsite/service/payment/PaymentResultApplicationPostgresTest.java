@@ -37,7 +37,15 @@ import org.springframework.transaction.support.*;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @com.example.ecsite.support.CaptureConnectionTest
+@org.springframework.context.annotation.Import(com.example.ecsite.support.ShiftableClockConfiguration.class)
 class PaymentResultApplicationPostgresTest {
+    /** Feature157-E4b: card orders are accepted as in production; this database's clock is first moved so the
+     * deadline is ten minutes ahead (AcceptedOrders.openFor), and past it where a test needs an expired order. */
+    static org.testcontainers.postgresql.PostgreSQLContainer POSTGRES;
+    @org.springframework.test.context.DynamicPropertySource static void database(org.springframework.test.context.DynamicPropertyRegistry r) {
+        POSTGRES = com.example.ecsite.support.ShiftableClockPostgres.register(r, "result_application");
+    }
+    @org.junit.jupiter.api.AfterAll static void stopDatabase() { if (POSTGRES != null) POSTGRES.stop(); }
 
     @Autowired OrderService orderService;
     @Autowired PaymentAuthorizationStartService authorizationStart;
@@ -172,7 +180,9 @@ class PaymentResultApplicationPostgresTest {
         Fixture f=fixture(false);var start=authorizationStart.start(f.orderId);
         assertThat(authResult.setProviderPaymentId(start.snapshot(),f.providerId)).isEqualTo(PaymentResultApplication.APPLIED);
         var snapshot=snapshots.find(start.transactionId()).orElseThrow();
-        var expiry=java.time.Instant.now().plus(java.time.Duration.ofDays(7)).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        // the database clock of this class moves forward, so the provider expiry follows it, not the real clock
+        var expiry=jdbc.queryForObject("select clock_timestamp()",java.time.OffsetDateTime.class).toInstant()
+                .plus(java.time.Duration.ofDays(7)).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         var result=new AuthorizationResult(AuthorizationResultStatus.AUTHORIZED,f.providerId,null,null,expiry);
         assertThat(authResult.apply(snapshot,result)).isEqualTo(PaymentResultApplication.APPLIED);
         var row=jdbc.queryForMap("select source,expires_at from payment_authorization_expiries where payment_id=?",start.paymentId());
@@ -398,11 +408,13 @@ class PaymentResultApplicationPostgresTest {
         return state;
     }
     private Fixture fixture(boolean authorized) {
+        if(authorized) com.example.ecsite.support.AcceptedOrders.openFor(POSTGRES,jdbc,java.time.Duration.ofMinutes(10));
         return tx(() -> {
-            String unique=UUID.randomUUID().toString();LocalDateTime now=LocalDateTime.now();
+            String unique=UUID.randomUUID().toString();LocalDateTime now=orders.findCurrentTimeInTokyo();
             User u=new User();u.setUsername("f120-"+unique);u.setPassword("password");u.setEnabled(true);u.setCreatedAt(now);u.setUpdatedAt(now);users.saveAndFlush(u);
             Category c=categories.saveAndFlush(new Category("f120-"+unique));TaxCategory tax=taxCategories.findAll().getFirst();
-            Order o=TestOrders.legacy(u.getId(),3000,now,now.plusDays(1));List<Long> productIds=new ArrayList<>();
+            // Feature157-E4b: an order without a card payment can only be the pre-V81 shape (kept by decision 18.4-2).
+            Order o=authorized?TestOrders.awaiting(u.getId(),3000,now):TestOrders.legacy(u.getId(),3000,now,now.plusDays(1));List<Long> productIds=new ArrayList<>();
             for(int price:List.of(1000,500)) {
                 Product p=new Product();p.setName("fixture");p.setPrice(price);p.setStock(10);p.setCategory(c);p.setTaxCategory(tax);products.saveAndFlush(p);productIds.add(p.getId());
                 o.addItem(new OrderItem(p.getId(),p.getName(),c.getId(),c.getName(),tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),price,2));
@@ -415,10 +427,13 @@ class PaymentResultApplicationPostgresTest {
         });
     }
     private void createAuthorized(Order o,String provider) {
-        LocalDateTime now=LocalDateTime.now();Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now);p.setProviderPaymentId(provider,now);p.markAuthorized(now);payments.saveAndFlush(p);
+        LocalDateTime now=orders.findCurrentTimeInTokyo();Payment p=new Payment(o,PaymentProvider.PAYJP,PaymentMethod.CARD,3000,now);p.setProviderPaymentId(provider,now);p.markAuthorized(now);payments.saveAndFlush(p);
         // Feature147: checkout binds the authorization as the order's active payment at once.
         o.bindActivePayment(p);orders.saveAndFlush(o);
-        PaymentTransaction t=new PaymentTransaction(p,PaymentTransactionType.AUTHORIZE,3000,0,UUID.randomUUID().toString(),now);t.markSucceeded(provider,now);transactions.saveAndFlush(t);
+        PaymentTransaction t=new PaymentTransaction(p,PaymentTransactionType.AUTHORIZE,3000,0,UUID.randomUUID().toString(),now,
+                PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION);t.markSucceeded(provider,now);transactions.saveAndFlush(t);
+        // Feature157-E4b: production accepts the order with its successful initial authorization.
+        com.example.ecsite.support.AcceptedOrders.accept(context,o,p,t);
     }
     private <T>T tx(Supplier<T> action) { return new TransactionTemplate(manager).execute(s -> action.get()); }
     private static void await(CountDownLatch latch)throws InterruptedException { assertThat(latch.await(20,TimeUnit.SECONDS)).as("controlled interleaving").isTrue(); }

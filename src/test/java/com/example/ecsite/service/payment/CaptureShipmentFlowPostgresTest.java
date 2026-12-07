@@ -35,7 +35,15 @@ import org.springframework.transaction.support.*;
 @SpringBootTest(properties={"logging.level.root=WARN","spring.jpa.show-sql=false"})
 @ActiveProfiles("test")
 @com.example.ecsite.support.CaptureConnectionTest
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 class CaptureShipmentFlowPostgresTest {
+    /** Feature157-E4b: orders are accepted as in production and shipped after their deadline, on this class's own
+     * database whose clock is moved forward; the application clock moves with it, as both agree in production. */
+    static org.testcontainers.postgresql.PostgreSQLContainer database;
+    @org.springframework.test.context.DynamicPropertySource static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
+        database=com.example.ecsite.support.ShiftableClockPostgres.register(properties,"capture_flow");
+    }
+    @org.junit.jupiter.api.AfterAll static void stopDatabase() { if(database!=null) database.stop(); }
     @Autowired PaymentCaptureService capture;
     @Autowired AdminCaptureRequeryService requery;
     @Autowired AdminCaptureRequeryPreparationService requeryPreparation;
@@ -66,7 +74,11 @@ class CaptureShipmentFlowPostgresTest {
     @MockitoSpyBean OrderStatusHistoryService histories;
     ExecutorService workers;
     CountDownLatch release;
-    @BeforeEach void setup() { workers=Executors.newFixedThreadPool(3);release=new CountDownLatch(1);authenticate(9,"shipper"); }
+    @BeforeEach void setup() {
+        var moved=com.example.ecsite.support.ShiftableClockPostgres.applicationClock(database,clock.getZone());
+        doAnswer(call -> moved.instant()).when(clock).instant();
+        workers=Executors.newFixedThreadPool(3);release=new CountDownLatch(1);authenticate(9,"shipper");
+    }
     @AfterEach void cleanup() throws Exception { release.countDown();workers.shutdownNow();assertThat(workers.awaitTermination(20,TimeUnit.SECONDS)).isTrue();SecurityContextHolder.clearContext(); }
     void authenticate(long id,String name) {
         var actor=new AdminUserDetails(id,name,"password",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
@@ -78,21 +90,27 @@ class CaptureShipmentFlowPostgresTest {
     Fixture fixture() {return fixture(order -> {});}
     /** Feature136-B: content changes must happen before the (frozen) preparation. */
     Fixture fixture(java.util.function.Consumer<Order> beforePreparation) {
-        return tx(() -> {
+        long[] ids=tx(() -> {
             var now=now();String unique=UUID.randomUUID().toString();
             User user=new User();user.setUsername("capture-flow-"+unique);user.setPassword("password");user.setEnabled(true);user.setCreatedAt(now);user.setUpdatedAt(now);users.saveAndFlush(user);
             var cat=categories.saveAndFlush(new Category(unique));var tax=taxes.findAll().getFirst();
             Product product=new Product();product.setName("capture product");product.setPrice(100);product.setStock(10);product.setCategory(cat);product.setTaxCategory(tax);products.saveAndFlush(product);
-            var ordered=now.minusDays(1).toLocalDate().atTime(10,0);
-            Order order=TestOrders.legacy(user.getId(),200,ordered,ordered.withHour(14));
+            Order order=TestOrders.awaiting(user.getId(),200,now);
             order.addItem(new OrderItem(product.getId(),product.getName(),cat.getId(),cat.getName(),tax.getId(),tax.getCode(),tax.getName(),tax.getTaxRate(),100,2));orders.saveAndFlush(order);
             beforePreparation.accept(order);orders.saveAndFlush(order);
             // Feature147: as at checkout, the authorization exists and is the active payment before the preparation.
             Payment payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,200,now);payment.setProviderPaymentId("pfw_flow_"+unique,now);payment.markAuthorized(now);payments.saveAndFlush(payment);
             order.bindActivePayment(payment);orders.saveAndFlush(order);
-            var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,200,0,unique,now);auth.markSucceeded(payment.getProviderPaymentId(),now);transactions.saveAndFlush(auth);
-            com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,order,com.example.ecsite.support.EmergencyShippingFixtures.PREPARER,ordered.withHour(14));orders.saveAndFlush(order);
-            return new Fixture(order.getId(),payment.getId(),product.getId(),payment.getProviderPaymentId());
+            var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,200,0,unique,now,PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION);
+            auth.markSucceeded(payment.getProviderPaymentId(),now);transactions.saveAndFlush(auth);
+            com.example.ecsite.support.AcceptedOrders.accept(applicationContext,order,payment,auth);
+            return new long[]{order.getId(),payment.getId(),product.getId()};
+        });
+        var deadline=com.example.ecsite.support.AcceptedOrders.pastDeadline(database,jdbc,ids[0],java.time.Duration.ofMinutes(1));
+        return tx(() -> {
+            Order order=orders.findById(ids[0]).orElseThrow();
+            com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,order,com.example.ecsite.support.EmergencyShippingFixtures.PREPARER,deadline);orders.saveAndFlush(order);
+            return new Fixture(ids[0],ids[1],ids[2],payments.findById(ids[1]).orElseThrow().getProviderPaymentId());
         });
     }
     PaymentCaptureStart begin(Fixture f) {return start.start(f.order(),9L,"shipper","memo");}

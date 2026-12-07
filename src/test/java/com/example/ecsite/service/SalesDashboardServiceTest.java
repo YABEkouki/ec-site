@@ -46,7 +46,7 @@ class SalesDashboardServiceTest {
 
         MockitoAnnotations.openMocks(this);
 
-        salesDashboardService = new SalesDashboardService(orderRepository);
+        salesDashboardService = new SalesDashboardService(orderRepository, java.time.Clock.system(java.time.ZoneId.of("Asia/Tokyo")));
     }
 
     @Test

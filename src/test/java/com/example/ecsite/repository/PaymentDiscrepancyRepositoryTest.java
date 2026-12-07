@@ -283,11 +283,10 @@ class PaymentDiscrepancyRepositoryTest {
     private Payment createPayment(User user) {
 
         Order order = orderRepository.saveAndFlush(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         10_000,
-                        LocalDateTime.of(2026, 10, 6, 10, 0),
-                        LocalDateTime.of(2026, 10, 6, 14, 0)));
+                        LocalDateTime.of(2026, 10, 6, 10, 0)));
 
         return paymentRepository.saveAndFlush(
                 new Payment(

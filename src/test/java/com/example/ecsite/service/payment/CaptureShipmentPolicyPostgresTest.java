@@ -24,9 +24,18 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** Feature157-E4b: the order is accepted as in production and shipped after its deadline, on its own database
+ * whose clock is moved forward (ShiftableClockPostgres). */
 @SpringBootTest
 @ActiveProfiles("test")
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 class CaptureShipmentPolicyPostgresTest {
+    static org.testcontainers.postgresql.PostgreSQLContainer database;
+    @org.springframework.test.context.DynamicPropertySource static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
+        database=com.example.ecsite.support.ShiftableClockPostgres.register(properties,"capture_policy");
+    }
+    @org.junit.jupiter.api.AfterAll static void stopDatabase() { if(database!=null) database.stop(); }
+    @Autowired org.springframework.context.ApplicationContext applicationContext;
     @Autowired CaptureShipmentPolicy policy;
     @Autowired OrderWriteContext context;
     @Autowired OrderRepository orders;
@@ -40,20 +49,28 @@ class CaptureShipmentPolicyPostgresTest {
     @AfterEach void noExternalCalls() { verifyNoInteractions(gateway); }
 
     private Fixture fixture(String stage) {
-        return new TransactionTemplate(manager).execute(status -> {
-            LocalDateTime now=orders.findCurrentTimeInTokyo(); String unique=UUID.randomUUID().toString();
+        String unique=UUID.randomUUID().toString(); String provider="policy_"+unique;
+        long[] ids=new TransactionTemplate(manager).execute(status -> {
+            LocalDateTime now=orders.findCurrentTimeInTokyo();
             User user=new User(); user.setUsername("capture-policy-"+unique); user.setPassword("password");
             user.setCreatedAt(now); user.setUpdatedAt(now); user.setEnabled(true); users.saveAndFlush(user);
-            LocalDateTime ordered=now.minusDays(1).toLocalDate().atTime(10,0);
-            Order order=TestOrders.legacy(user.getId(),200,ordered,ordered.withHour(14));
+            Order order=TestOrders.awaiting(user.getId(),200,now);
             orders.saveAndFlush(order);
             // Feature147: as at checkout, the authorization exists and is the active payment before the preparation.
             Payment payment=new Payment(order,PaymentProvider.PAYJP,PaymentMethod.CARD,200,now);
-            String provider="policy_"+unique; payment.setProviderPaymentId(provider,now); payment.markAuthorized(now); payments.saveAndFlush(payment);
+            payment.setProviderPaymentId(provider,now); payment.markAuthorized(now); payments.saveAndFlush(payment);
             order.bindActivePayment(payment); orders.saveAndFlush(order);
-            var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,200,0,"auth_"+unique,now);
+            var auth=new PaymentTransaction(payment,PaymentTransactionType.AUTHORIZE,200,0,"auth_"+unique,now,
+                    PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION);
             auth.markSucceeded(provider,now); transactions.saveAndFlush(auth);
-            com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,order,com.example.ecsite.support.EmergencyShippingFixtures.PREPARER,ordered.withHour(14)); orders.saveAndFlush(order);
+            com.example.ecsite.support.AcceptedOrders.accept(applicationContext,order,payment,auth);
+            return new long[]{order.getId(),user.getId(),payment.getId()};
+        });
+        LocalDateTime deadline=com.example.ecsite.support.AcceptedOrders.pastDeadline(database,jdbc,ids[0],java.time.Duration.ofMinutes(1));
+        return new TransactionTemplate(manager).execute(status -> {
+            LocalDateTime now=orders.findCurrentTimeInTokyo();
+            Order order=orders.findById(ids[0]).orElseThrow(); Payment payment=payments.findById(ids[2]).orElseThrow();
+            com.example.ecsite.support.EmergencyShippingFixtures.begin(jdbc,order,com.example.ecsite.support.EmergencyShippingFixtures.PREPARER,deadline); orders.saveAndFlush(order);
             PaymentOperationSnapshot expected=null; Long captureId=null;
             if(!stage.equals("NEW")) {
                 var capture=new PaymentTransaction(payment,PaymentTransactionType.CAPTURE,200,0,"cap_"+unique,now,
@@ -64,7 +81,7 @@ class CaptureShipmentPolicyPostgresTest {
                     capture.markSucceeded(provider,now); payment.markCaptured(now); order.recordShipmentCaptureSucceeded(payment.getId(),now);
                 }
             }
-            em.flush(); return new Fixture(order.getId(),user.getId(),payment.getId(),captureId,expected);
+            em.flush(); return new Fixture(order.getId(),ids[1],payment.getId(),captureId,expected);
         });
     }
     private Map<String,Object> state(Fixture f) {

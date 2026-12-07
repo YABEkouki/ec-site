@@ -5,7 +5,6 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -30,16 +29,9 @@ public class SalesDashboardService {
     private final OrderRepository orderRepository;
     private final Clock clock;
 
+    /** Feature157-E4b: the shared application Clock (TimeConfig), not a clock of its own. */
     @Autowired
     public SalesDashboardService(
-            OrderRepository orderRepository) {
-
-        this(
-                orderRepository,
-                Clock.system(ZoneId.of("Asia/Tokyo")));
-    }
-
-    SalesDashboardService(
             OrderRepository orderRepository,
             Clock clock) {
 

@@ -39,11 +39,10 @@ class OrderNoteRepositoryTest {
         User user = createUser("order-note-test-user");
 
         Order order = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         1000,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         OrderNote first = OrderNote.create(
                 order,
@@ -81,18 +80,16 @@ class OrderNoteRepositoryTest {
         User user = createUser("order-note-other-order-user");
 
         Order targetOrder = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         1000,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         Order otherOrder = orderRepository.save(
-                TestOrders.legacy(
+                TestOrders.awaiting(
                         user.getId(),
                         2000,
-                        LocalDateTime.of(2026, 9, 28, 10, 0),
-                        LocalDateTime.of(2026, 9, 28, 14, 0)));
+                        LocalDateTime.of(2026, 9, 28, 10, 0)));
 
         orderNoteRepository.save(OrderNote.create(
                 targetOrder,

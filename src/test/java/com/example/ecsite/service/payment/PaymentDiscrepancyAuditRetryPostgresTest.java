@@ -515,7 +515,7 @@ class PaymentDiscrepancyAuditRetryPostgresTest {
             user.setUsername("v113-" + unique); user.setPassword("test"); user.setEnabled(true);
             user.setCreatedAt(CREATED); user.setUpdatedAt(CREATED);
             users.saveAndFlush(user);
-            Order order = orders.saveAndFlush(TestOrders.legacy(user.getId(), 1000, CREATED, CREATED.plusHours(4)));
+            Order order = orders.saveAndFlush(TestOrders.awaiting(user.getId(), 1000, CREATED));
             Payment payment = new Payment(order, PaymentProvider.PAYJP, PaymentMethod.CARD, 1000, CREATED);
             payment.setProviderPaymentId("pfw_" + unique, CREATED); payment.markAuthorized(CREATED);
             payments.saveAndFlush(payment);

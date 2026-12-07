@@ -36,7 +36,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @org.springframework.boot.context.properties.EnableConfigurationProperties({com.example.ecsite.config.PayJpSafetyProperties.class,com.example.ecsite.config.CaptureConnectionProperties.class,com.example.ecsite.config.PayJpProperties.class})
-@Import({com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.class,com.example.ecsite.service.orderchange.OrderChangeStore.class,com.example.ecsite.payment.capture.CaptureRequestStore.class,CaptureInitialPostPreparationService.class,CaptureShipmentOperations.class,CaptureShipmentPolicy.class,CaptureShipmentSnapshotMatcher.class,com.example.ecsite.service.OrderWriteContext.class,com.example.ecsite.service.OrderShipmentGuard.class,com.example.ecsite.service.OrderStatusHistoryService.class,com.example.ecsite.service.OrderModificationGuard.class,com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard.class,com.example.ecsite.payment.OrderPaymentEvidenceGuard.class,com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard.class,com.example.ecsite.service.OrderAcceptanceService.class,com.example.ecsite.service.OrderDeadlineCalculator.class,com.example.ecsite.service.calendar.BusinessDaysReader.class,com.example.ecsite.service.OrderModificationPolicy.class,PaymentPostGuardService.class, com.example.ecsite.config.TimeConfig.class,PaymentOperationSnapshotService.class, PaymentAuthorizationResultService.class,OrderPaymentGuard.class, PaymentCancellationCompletionService.class, PaymentAuthorizationStartService.class, PaymentService.class, PaymentAuthorizationExpiryStore.class, PaymentConsistencyEvaluator.class,
+@Import({com.example.ecsite.service.unpaidclosure.UnpaidOrderClosureStore.class,com.example.ecsite.service.orderchange.OrderChangeStore.class,com.example.ecsite.payment.capture.CaptureRequestStore.class,CaptureInitialPostPreparationService.class,CaptureShipmentOperations.class,CaptureShipmentPolicy.class,CaptureShipmentSnapshotMatcher.class,com.example.ecsite.service.OrderWriteContext.class,com.example.ecsite.service.OrderShipmentGuard.class,com.example.ecsite.service.OrderStatusHistoryService.class,com.example.ecsite.service.OrderModificationGuard.class,com.example.ecsite.service.order.evidence.OrderEditAdmissionGuard.class,com.example.ecsite.payment.OrderPaymentEvidenceGuard.class,com.example.ecsite.service.warehouse.WarehouseExportShipmentGuard.class,com.example.ecsite.service.OrderAcceptanceService.class,com.example.ecsite.service.OrderDeadlineCalculator.class,com.example.ecsite.service.calendar.BusinessDaysReader.class,com.example.ecsite.service.OrderModificationPolicy.class,PaymentPostGuardService.class, com.example.ecsite.config.TimeConfig.class,com.example.ecsite.support.ShiftableClockConfiguration.class,PaymentOperationSnapshotService.class, PaymentAuthorizationResultService.class,OrderPaymentGuard.class, PaymentCancellationCompletionService.class, PaymentAuthorizationStartService.class, PaymentService.class, PaymentAuthorizationExpiryStore.class, PaymentConsistencyEvaluator.class,
         PaymentAuthorizationService.class, PaymentCaptureService.class, PaymentCaptureStartService.class,
         PaymentCancellationService.class, PaymentCancellationStartService.class,
         AdminPaymentCancellationService.class, AdminPaymentCancellationStartService.class})
@@ -45,17 +45,14 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @com.example.ecsite.support.CaptureConnectionTest
 class PaymentOperationStartPostgresTest {
-    @Container static final PostgreSQLContainer POSTGRES = TestPostgres.container()
-            .withDatabaseName("feature120_start").withUsername("feature120").withPassword("feature120-test")
-            .withCommand("postgres", "-c", "lock_timeout=10000", "-c", "statement_timeout=15000");
+    /** Feature157-E4b: card orders are accepted as in production; this database's clock is first moved so the
+     * deadline is ten minutes ahead (AcceptedOrders.openFor). */
+    static PostgreSQLContainer POSTGRES;
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        r.add("spring.datasource.username", POSTGRES::getUsername);
-        r.add("spring.datasource.password", POSTGRES::getPassword);
-        r.add("spring.flyway.url", POSTGRES::getJdbcUrl);
-        r.add("spring.flyway.user", POSTGRES::getUsername);
-        r.add("spring.flyway.password", POSTGRES::getPassword);
+        POSTGRES = com.example.ecsite.support.ShiftableClockPostgres.register(r, "operation_start", c -> c.withCommand("postgres", "-c", "lock_timeout=10000", "-c", "statement_timeout=15000"));
     }
+    @org.junit.jupiter.api.AfterAll static void stopDatabase() { if (POSTGRES != null) POSTGRES.stop(); }
+    @Autowired org.springframework.context.ApplicationContext context;
     @Autowired PaymentAuthorizationService authorization;
     @Autowired PaymentCaptureService capture;
     @Autowired PaymentCancellationService cancellation;
@@ -308,16 +305,20 @@ class PaymentOperationStartPostgresTest {
         assertThat(jdbc.queryForObject("select count(*) from payments where order_id=?", Integer.class, f.order.getId())).isEqualTo(1);
     }
     private Fixture fixture(boolean authorized) {
+        if (authorized) com.example.ecsite.support.AcceptedOrders.openFor(POSTGRES, jdbc, java.time.Duration.ofMinutes(10));
         return tx(() -> {
-            LocalDateTime now = LocalDateTime.now(); String id = UUID.randomUUID().toString();
+            LocalDateTime now = orders.findCurrentTimeInTokyo(); String id = UUID.randomUUID().toString();
             User u = new User(); u.setUsername("f120-" + id); u.setPassword("password"); u.setEnabled(true); u.setCreatedAt(now); u.setUpdatedAt(now); users.saveAndFlush(u);
-            Order o = orders.saveAndFlush(TestOrders.legacy(u.getId(), 1000, now, now.plusDays(1)));
+            // Feature157-E4b: a card order is accepted as in production; an order without a card payment stays pre-V81.
+            Order o = orders.saveAndFlush(authorized ? TestOrders.awaiting(u.getId(), 1000, now) : TestOrders.legacy(u.getId(), 1000, now, now.plusDays(1)));
             if (!authorized) return new Fixture(o, null, null);
             Payment p = new Payment(o, PaymentProvider.PAYJP, PaymentMethod.CARD, 1000, now);
             String provider = "pfw_" + id; p.setProviderPaymentId(provider, now); p.markAuthorized(now); payments.saveAndFlush(p);
             // Feature147: checkout binds the authorization as the order's active payment at once.
             o.bindActivePayment(p); orders.saveAndFlush(o);
-            PaymentTransaction t = new PaymentTransaction(p, PaymentTransactionType.AUTHORIZE, 1000, 0, id, now); t.markSucceeded(provider, now); transactions.saveAndFlush(t);
+            PaymentTransaction t = new PaymentTransaction(p, PaymentTransactionType.AUTHORIZE, 1000, 0, id, now,
+                    PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION); t.markSucceeded(provider, now); transactions.saveAndFlush(t);
+            com.example.ecsite.support.AcceptedOrders.accept(context, o, p, t);
             return new Fixture(o, p.getId(), provider);
         });
     }
