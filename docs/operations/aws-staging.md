@@ -11,7 +11,7 @@ Feature158-B。AWS の画面（マネジメントコンソール）で、利用�
 
 ### 0.1 守ること
 
-- ルートユーザー（アカウントを作ったメールアドレス）では作業しない。MFA を付けた管理用の IAM ユーザー（または IAM Identity Center のユーザー）で作業する。ルートユーザーにも MFA を付けておく。
+- ルートユーザー（アカウントを作ったメールアドレス）では作業しない。MFA を付けた管理用の IAM ユーザー（または IAM Identity Center のユーザー）で作業する。ルートユーザーにも MFA を付けておく。まだなければ 0.3 で作る。
 - パスワード、PAY.JP のキー、HMAC のキーは、**SSM Parameter Store にだけ**置く。手順書・チャット・リポジトリには書かない。
 - パスワードは**英字と数字だけ**で作る（`fetch-env.sh` が、環境変数のファイルを安全に作れる文字だけを許すため）。例：手元で `openssl rand -hex 24`。
 - 費用がかかるもの（RDS、EC2、Elastic IP）は、作った時点から課金される。
@@ -31,6 +31,31 @@ Feature158-B。AWS の画面（マネジメントコンソール）で、利用�
 | EC2 | `ecsite-stg-app` | Amazon Linux 2023（arm64）、t4g.small、ディスク 30GiB |
 | Elastic IP | `ecsite-stg-app-ip` | EC2 の固定の IP（後半で DNS に登録する） |
 | Parameter Store | `/ecsite/stg/env/<名前>` | アプリの環境変数（秘密の値は SecureString） |
+
+### 0.3 最初の IAM ユーザーを作る（はじめてのときだけ）
+
+ルートユーザーでログインして行う。終わったら、以降はこの IAM ユーザーで作業する。
+
+1. **ルートユーザーに MFA を付ける**
+   1. 右上のアカウント名 →「セキュリティ認証情報」→「多要素認証 (MFA)」→「MFA デバイスの割り当て」。
+   2. デバイス名（例：`root-phone`）を入れ、「認証アプリケーション」を選ぶ。
+   3. スマホの認証アプリ（Google Authenticator、Microsoft Authenticator など）で QR コードを読み、続けて出る 6 桁のコードを 2 つ入れる。
+2. **IAM ユーザーが請求の画面を見られるようにする**（1 章の予算の通知に要る）
+   1. 右上のアカウント名 →「アカウント」→「IAM ユーザーおよびロールによる請求情報へのアクセス」の「編集」。
+   2. 「IAM アクセスをアクティブ化」にチェックを入れて「更新」。
+3. **IAM ユーザーを作る**
+   1. 「IAM」→「ユーザー」→「ユーザーの作成」。ユーザー名を入れる（例：`<名前>-admin`）。
+   2. 「AWS マネジメントコンソールへのユーザーアクセスを提供する」にチェック →「IAM ユーザーを作成します」（Identity Center を勧める表示が出ても、こちらでよい）。
+   3. パスワードは「カスタムパスワード」で自分で決める。「次回のサインイン時に新しいパスワードを作成」は外してよい。
+   4. 「ポリシーを直接アタッチする」→ **`AdministratorAccess`** にチェック →「ユーザーの作成」。
+   5. 完了画面の「コンソールサインイン URL」（`https://<アカウント ID>.signin.aws.amazon.com/console`）を控える。
+   - **アクセスキーは作らない**（この手順書の作業はすべてブラウザの画面で行う）。
+4. **IAM ユーザーにも MFA を付けて切り替える**
+   1. 作ったユーザーを開き、「セキュリティ認証情報」→「MFA デバイスの割り当て」で、1 と同じように登録する。
+   2. ルートユーザーからサインアウトし、控えた URL から IAM ユーザーでログインする。
+   3. 右上のリージョンを「アジアパシフィック (東京) ap-northeast-1」にする。
+
+ルートユーザーは、請求やアカウントの設定など、ルートユーザーでしかできないときだけ使う。
 
 ## 1. 費用の通知（AWS Budgets）
 
@@ -169,7 +194,7 @@ Feature158-B。AWS の画面（マネジメントコンソール）で、利用�
 |---|---|---|
 | `SPRING_DATASOURCE_URL` | 文字列 | `jdbc:postgresql://<RDS のエンドポイント>:5432/ecsite?sslmode=verify-full&sslrootcert=/etc/ecsite/rds-global-bundle.pem` |
 | `SPRING_DATASOURCE_USERNAME` | 文字列 | `ecsite_app` |
-| `SPRING_DATASOURCE_PASSWORD` | **SecureString** | `ecsite_app` のパスワード（6.4 で使う。英数字） |
+| `SPRING_DATASOURCE_PASSWORD` | **SecureString** | `ecsite_app` のパスワード。**ここで新しく決めて先に入れておき**、6.4 で同じ値を `ecsite_app` に付ける（英数字。例：`openssl rand -hex 24`） |
 | `PRODUCT_IMAGE_DIR` | 文字列 | `/var/lib/ecsite/product-images` |
 | `WAREHOUSE_FILE_OUTPUT_DIR` | 文字列 | `/var/lib/ecsite/warehouse/out` |
 | `WAREHOUSE_FILE_WORK_DIR` | 文字列 | `/var/lib/ecsite/warehouse/work` |
@@ -195,7 +220,7 @@ Feature158-B。AWS の画面（マネジメントコンソール）で、利用�
 | 項目 | 値 |
 |---|---|
 | 名前 | `ecsite-stg-app` |
-| AMI | **Amazon Linux 2023**、アーキテクチャ **64 ビット（Arm）** |
+| AMI | **Amazon Linux 2023**、AMI 名の下の「アーキテクチャ」を **64 ビット（Arm）** に変える（既定の x86 のままだと t4g が選べない） |
 | インスタンスタイプ | **t4g.small** |
 | キーペア | 「キーペアなしで続行」（Session Manager を使う） |
 | ネットワーク | デフォルト VPC、パブリック IP の自動割り当て「有効」 |
@@ -243,7 +268,7 @@ EC2 から、マスターユーザーで RDS に入る。パスワードは画�
 psql "host=<RDS のエンドポイント> port=5432 dbname=postgres user=ecadmin sslmode=verify-full sslrootcert=/etc/ecsite/rds-global-bundle.pem"
 ```
 
-psql の中で、次を 1 行ずつ実行する。`\password` で `ecsite_app` のパスワード（5.1 の `SPRING_DATASOURCE_PASSWORD` と同じ値）を 2 回入力する。画面には出ない（`\prompt` は入力が画面に出るので使わない）。
+psql の中で、次を 1 行ずつ実行する。`\password` で `ecsite_app` のパスワードを 2 回入力する。**5.1 で Parameter Store に入れた `SPRING_DATASOURCE_PASSWORD` と同じ値**にする（入れ忘れていたら、ここで 5.1 のとおり作る。7.2 で `Missing or empty: SPRING_DATASOURCE_PASSWORD` と出るのは、これが原因）。画面には出ない（`\prompt` は入力が画面に出るので使わない）。
 
 ```sql
 CREATE ROLE ecsite_app LOGIN;
