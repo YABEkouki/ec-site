@@ -206,3 +206,12 @@
 - RDS のエンジンのバージョンは 17.12（開発の Docker の PostgreSQL と同じ）。推定費用は RDS だけで月 21 USD。
 - 手順書に足したもの：0.3 最初の IAM ユーザーの作り方、6.1 の AMI のアーキテクチャの注意。
 - 後半（`docs/operations/aws-staging-domain.md`）は、ドメインの Route 53 への移管が終わってから（12/12〜13 ごろの見込み）。
+
+## 11. 158-D の準備：入れ替え・戻し・DB の復元（12/08）
+
+- 手順書 `docs/operations/aws-staging-release.md` を書いた（版を作る、S3 に置く、入れ替える、jar を戻す、DB を復元する、片付け、練習）。
+- `deploy/bin/build-release.sh`（手元）：1 つのコミットの一時的な作業フォルダで jar を作る。名前は `ec-site-<日付>-<コミット 12 桁>.jar`、SHA-256 と最新のマイグレーションを出す。オフラインのまま作れた（65MB）。
+- `deploy/bin/install-release.sh`（EC2）：`install`（S3 から取る、SHA-256 を確かめる、リンクを切り替える、再起動、ログイン画面が応えるまで待つ）、`rollback`（直前の jar に戻す）、`status`。DB には触らない。AWS・systemd・curl を偽物にして、入れ替え、同じ版、SHA-256 の不一致、戻し、起動の失敗、不正な名前を試した。
+- 後半の手順書 6.1〜6.3 を、この 2 つのスクリプトを使う形に直した。
+- 確かめた事実：Flyway 12.4 は、自分の知らない新しいマイグレーションが DB にあっても止まらない（既定の `ignoreMigrationPatterns=*:future`）。使い捨ての PostgreSQL 17 に V123 まで流し、V122 までの設定で `migrate` すると「up to date」で成功した。そのため jar だけを戻すことはできる。ただし DB の形が前のコードと合うかは版ごとに判断する（手順書 4 章の表）。
+- 復元の手順は、実際の RDS ではまだ試していない（158-D の練習で行う）。特に、復元した DB で一括編集の承認の `identity` のどこが変わるかは、そのときに確かめる。

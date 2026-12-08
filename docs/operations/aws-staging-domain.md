@@ -160,35 +160,36 @@ sudo /opt/ecsite/bin/fetch-env.sh
 
 ### 6.1 jar を用意する（手元）
 
-jar は手元で作り、私（Claude）が作ったファイルの名前と SHA-256 を知らせる。
+jar は手元で作る（`deploy/bin/build-release.sh`、詳しくは `docs/operations/aws-staging-release.md` の 1 章）。私（Claude）が、jar のファイル名、SHA-256、含まれる最新のマイグレーションを知らせる。
 
 1. 「S3」→ `ecsite-stg-artifacts-<アカウント ID>` →「フォルダの作成」で `releases`。
-2. `releases/` に jar（例：`ec-site-<コミット>.jar`）をアップロードする。
+2. `releases/` に jar（`ec-site-<日付>-<コミット 12 桁>.jar`）をアップロードする。
 
-### 6.2 EC2 に置く
+### 6.2 EC2 に置くもの
+
+リポジトリの次のファイルを、`sudo tee <置き場所>` に貼り付けて置く。
+
+| リポジトリ | EC2 の置き場所 | そのあと |
+|---|---|---|
+| `deploy/bin/install-release.sh` | `/opt/ecsite/bin/install-release.sh` | `sudo chmod 755` |
+| `deploy/systemd/ecsite.service` | `/etc/systemd/system/ecsite.service` | |
 
 ```bash
-REL=ec-site-<コミット>.jar
-sudo mkdir -p /opt/ecsite/releases
-sudo aws s3 cp s3://ecsite-stg-artifacts-<アカウント ID>/releases/$REL /opt/ecsite/releases/$REL
-sha256sum /opt/ecsite/releases/$REL          # 知らせた SHA-256 と同じであること
-sudo ln -sfn /opt/ecsite/releases/$REL /opt/ecsite/ec-site.jar
-sudo chown -R root:root /opt/ecsite/releases
-sudo chmod 644 /opt/ecsite/releases/$REL
+echo 'ECSITE_ARTIFACT_BUCKET=ecsite-stg-artifacts-<アカウント ID>' | sudo tee /etc/ecsite/release.conf
+sudo systemctl daemon-reload
+sudo systemctl enable ecsite
 ```
-
-リポジトリの `deploy/systemd/ecsite.service` を `/etc/systemd/system/ecsite.service` に置く（`sudo tee`）。
 
 ### 6.3 起動
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now ecsite
-sudo journalctl -u ecsite -f        # 「Started EcSiteApplication」が出たら Ctrl-C
+sudo /opt/ecsite/bin/install-release.sh install <jar のファイル名> <SHA-256>
 ```
 
+- S3 から jar を取り、SHA-256 を確かめ、`/opt/ecsite/ec-site.jar` をその jar に向けて、アプリを起動する。ログイン画面が応えるまで最大 4 分待つ。
+- `Started: … answers on http://127.0.0.1:8080/login.` と出れば完了。
 - 初めての起動では、空の DB にマイグレーション（V1 から最新まで）が流れる。1〜2 分かかる。
-- `The JVM time zone must be Asia/Tokyo` で止まったときは、`ecsite.service` が 158-A のものかを見る。
+- 出ないときは `sudo journalctl -u ecsite --since "10 min ago"` を見る。`The JVM time zone must be Asia/Tokyo` で止まったときは、`ecsite.service` が 158-A のものかを見る。
 - 起動のあと、決済照合の監査（5 分ごと）が動き、PAY.JP（テストモード）への読み取りが起きる。DB に決済がないあいだは、問い合わせる対象はない。
 
 ### 6.4 最初の管理者を作る
