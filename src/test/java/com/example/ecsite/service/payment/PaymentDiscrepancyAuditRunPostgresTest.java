@@ -186,6 +186,47 @@ class PaymentDiscrepancyAuditRunPostgresTest {
             assertThat(workers.awaitTermination(20,TimeUnit.SECONDS)).isTrue();
         }
     }
+    @Test void startClosesOnlyRunningRunsOfOtherProcessesAsProcessStopped() {
+        Long own = recording.startRun();
+        Long stale = insertRun("stopped-process-a", "RUNNING", "2026-10-08T01:00:00Z");
+        Long otherStale = insertRun("stopped-process-b", "RUNNING", "2026-10-08T02:00:00Z");
+        Long finished = insertRun("stopped-process-a", "SUCCESS", "2026-10-08T00:00:00Z");
+
+        List<Long> closed = recording.closeRunsOfStoppedProcesses();
+
+        assertThat(closed).containsExactly(stale, otherStale);
+        for (Long id : closed) {
+            var row = tx(() -> runs.findById(id).orElseThrow());
+            assertThat(row.getStatus()).isEqualTo(PaymentDiscrepancyAuditRunStatus.FAILED);
+            assertThat(row.getErrorCode()).isEqualTo(PaymentDiscrepancyAuditRunErrorCode.PROCESS_STOPPED);
+            assertThat(row.getErrorSummary()).isEqualTo(PaymentDiscrepancyAuditRunErrorCode.PROCESS_STOPPED.summary());
+            assertThat(row.getCandidateCount()).isNull();
+            assertThat(row.getProcessedCount()).isZero();
+            assertThat(row.getFinishedAt()).isAfter(row.getStartedAt());
+            assertThat(row.getDurationMs()).isEqualTo(java.time.Duration.between(row.getStartedAt(), row.getFinishedAt()).toMillis());
+        }
+        assertThat(tx(() -> runs.findById(own).orElseThrow().getStatus())).isEqualTo(PaymentDiscrepancyAuditRunStatus.RUNNING);
+        assertThat(jdbc.queryForObject("select status from payment_discrepancy_audit_runs where id = ?", String.class, finished))
+            .isEqualTo("SUCCESS");
+        assertThat(recording.closeRunsOfStoppedProcesses()).isEmpty();
+        recording.finishRun(own, FINISHED, success(0));
+    }
+
+    @Test void notificationItemsAcceptProcessStoppedCode() {
+        assertThat(jdbc.queryForObject("""
+            select pg_get_constraintdef(oid) from pg_constraint
+            where conname = 'chk_payment_audit_notification_items_error'""", String.class))
+            .contains("'PROCESS_STOPPED'", "'ALL_ITEMS_FAILED'", "'CANDIDATE_FETCH_FAILED'", "'EXECUTION_ABORTED'", "'ITEM_FAILURE'");
+    }
+
+    private Long insertRun(String instanceId, String status, String startedAt) {
+        boolean running = status.equals("RUNNING");
+        return jdbc.queryForObject("""
+            insert into payment_discrepancy_audit_runs(execution_type, status, started_at, finished_at,
+                candidate_count, duration_ms, instance_id)
+            values ('SCHEDULED', ?, ?::timestamptz, ?::timestamptz, ?, ?, ?) returning id""", Long.class,
+            status, startedAt, running ? null : startedAt, running ? null : 0, running ? null : 0L, instanceId);
+    }
     private Throwable finishOutcome(Long id,int count) {
         try { recording.finishRun(id,FINISHED,success(count)); return null; }
         catch (RuntimeException e) { return e; }

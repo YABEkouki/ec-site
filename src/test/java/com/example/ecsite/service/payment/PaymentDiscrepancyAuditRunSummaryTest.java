@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class PaymentDiscrepancyAuditRunSummaryTest {
     @ParameterizedTest
     @EnumSource(value = PaymentDiscrepancyAuditRunErrorCode.class,
-        names = {"ALL_ITEMS_FAILED", "CANDIDATE_FETCH_FAILED", "EXECUTION_ABORTED"})
+        names = {"ALL_ITEMS_FAILED", "CANDIDATE_FETCH_FAILED", "EXECUTION_ABORTED", "PROCESS_STOPPED"})
     void partialFailureRejectsContradictoryCodes(PaymentDiscrepancyAuditRunErrorCode code) {
         assertThatThrownBy(() -> summary(PaymentDiscrepancyAuditRunStatus.PARTIAL_FAILURE, 2, 1, 0, 1, code))
             .isInstanceOf(IllegalArgumentException.class);
@@ -64,6 +64,15 @@ class PaymentDiscrepancyAuditRunSummaryTest {
         var code = PaymentDiscrepancyAuditRunErrorCode.EXECUTION_ABORTED;
         assertThat(summary(PaymentDiscrepancyAuditRunStatus.FAILED, 0, 0, 0, 0, code).unprocessedCount()).isZero();
         assertThat(summary(PaymentDiscrepancyAuditRunStatus.FAILED, 2, 0, 0, 2, code).unprocessedCount()).isZero();
+    }
+
+    @Test void processStoppedRequiresFailedWithUnknownCandidates() {
+        var code = PaymentDiscrepancyAuditRunErrorCode.PROCESS_STOPPED;
+        assertThat(summary(PaymentDiscrepancyAuditRunStatus.FAILED, null, 0, 0, 0, code).candidateCount()).isNull();
+        assertThatThrownBy(() -> summary(PaymentDiscrepancyAuditRunStatus.FAILED, 0, 0, 0, 0, code))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> summary(PaymentDiscrepancyAuditRunStatus.FAILED, 2, 1, 0, 0, code))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     private PaymentDiscrepancyAuditRunSummary summary(PaymentDiscrepancyAuditRunStatus status,
