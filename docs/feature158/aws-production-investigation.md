@@ -197,3 +197,12 @@
   - 片付けが失敗しても起動は止まらない。
   - V123 の制約。
 - 最新のマイグレーションの確認を V123 に合わせた（`OperationsStatusPostgresTest`、`IsolatedTestSmokeTest`）。
+
+## 10. 158-B 前半を AWS で作った結果（12/08）
+
+- 利用者が AWS の画面で、前半の手順書（`docs/operations/aws-staging.md`）の 1〜7 章を行った。手順書と違うところはなかった。
+- 7.1：`check-database.sql` はすべて `ok`。RDS でも、管理者権限のない `ecsite_app` から `pg_control_*` が呼べる。一括編集（Feature125）の承認の仕組みを RDS で使える。
+- 7.2：`fetch-env.sh` は `Missing or empty: APP_BASE_URL` で止まった（正しい）。途中で `SPRING_DATASOURCE_PASSWORD` の作り忘れがあり、手順書の 5.1 と 6.4 に念押しを足した。
+- RDS のエンジンのバージョンは 17.12（開発の Docker の PostgreSQL と同じ）。推定費用は RDS だけで月 21 USD。
+- 手順書に足したもの：0.3 最初の IAM ユーザーの作り方、6.1 の AMI のアーキテクチャの注意。
+- 後半（`docs/operations/aws-staging-domain.md`）は、ドメインの Route 53 への移管が終わってから（12/12〜13 ごろの見込み）。
