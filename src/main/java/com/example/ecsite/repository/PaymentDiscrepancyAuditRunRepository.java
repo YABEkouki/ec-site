@@ -59,4 +59,13 @@ public interface PaymentDiscrepancyAuditRunRepository extends JpaRepository<Paym
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from PaymentDiscrepancyAuditRun r where r.id = :id")
     Optional<PaymentDiscrepancyAuditRun> findForFinish(@Param("id") Long id);
+
+    /** RUNNING rows recorded by other processes, locked for closing at start. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select r from PaymentDiscrepancyAuditRun r
+        where r.status = 'RUNNING' and r.instanceId <> :instanceId
+        order by r.id
+        """)
+    List<PaymentDiscrepancyAuditRun> findRunningOfOtherInstancesForClosure(@Param("instanceId") String instanceId);
 }
