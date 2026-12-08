@@ -1,0 +1,25 @@
+# Feature158-B: Caddy (HTTPS in front of the EC site) on the AWS staging server.
+# Based on the unit file published by the Caddy project (caddy.service in caddyserver/dist).
+# Install: binary /usr/local/bin/caddy, config /etc/caddy/Caddyfile (deploy/caddy/Caddyfile),
+# environment /etc/caddy/caddy.env (ECSITE_DOMAIN=staging.<domain>), this file /etc/systemd/system/caddy.service.
+[Unit]
+Description=Caddy
+Documentation=https://caddyserver.com/docs/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=caddy
+Group=caddy
+EnvironmentFile=/etc/caddy/caddy.env
+ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile
+ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --force
+TimeoutStopSec=5s
+LimitNOFILE=1048576
+PrivateTmp=true
+ProtectSystem=full
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

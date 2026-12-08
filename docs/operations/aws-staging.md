@@ -1,6 +1,6 @@
 # AWS のステージング環境を作る手順書（前半：ドメインを使わない部分）
 
-Feature158-B。AWS の画面（マネジメントコンソール）で、利用者が手で作るための手順。後半（DNS、HTTPS、SES、PAY.JP の Webhook）は、ドメインの Route 53 への移管が終わってから別に書く。
+Feature158-B。AWS の画面（マネジメントコンソール）で、利用者が手で作るための手順。後半（DNS、HTTPS、SES、PAY.JP の Webhook、アプリの起動）は `docs/operations/aws-staging-domain.md`。ドメインの Route 53 への移管が終わってから行う。
 
 - 構成と決まったことは `docs/feature158/aws-production-investigation.md`（4 章・7 章）。
 - この環境は**ステージング**。PAY.JP はテストモードのキーを使う。
@@ -15,6 +15,7 @@ Feature158-B。AWS の画面（マネジメントコンソール）で、利用�
 - パスワード、PAY.JP のキー、HMAC のキーは、**SSM Parameter Store にだけ**置く。手順書・チャット・リポジトリには書かない。
 - パスワードは**英字と数字だけ**で作る（`fetch-env.sh` が、環境変数のファイルを安全に作れる文字だけを許すため）。例：手元で `openssl rand -hex 24`。
 - 費用がかかるもの（RDS、EC2、Elastic IP）は、作った時点から課金される。
+- アプリを動かす EC2 は 1 台だけにする。アプリを 2 つ同時に動かさない（定期処理が二重に動くため。起動時に前のプロセスの残りを片付ける処理も、1 つだけの前提で作ってある）。
 
 ### 0.2 できあがるもの
 
@@ -242,11 +243,11 @@ EC2 から、マスターユーザーで RDS に入る。パスワードは画�
 psql "host=<RDS のエンドポイント> port=5432 dbname=postgres user=ecadmin sslmode=verify-full sslrootcert=/etc/ecsite/rds-global-bundle.pem"
 ```
 
-psql の中で、次を 1 行ずつ実行する。`\prompt` で `ecsite_app` のパスワード（5.1 の `SPRING_DATASOURCE_PASSWORD` と同じ値）を入力する。
+psql の中で、次を 1 行ずつ実行する。`\password` で `ecsite_app` のパスワード（5.1 の `SPRING_DATASOURCE_PASSWORD` と同じ値）を 2 回入力する。画面には出ない（`\prompt` は入力が画面に出るので使わない）。
 
 ```sql
-\prompt 'ecsite_app password: ' app_password
-CREATE ROLE ecsite_app LOGIN PASSWORD :'app_password';
+CREATE ROLE ecsite_app LOGIN;
+\password ecsite_app
 GRANT ecsite_app TO ecadmin;
 ALTER DATABASE ecsite OWNER TO ecsite_app;
 \c ecsite
