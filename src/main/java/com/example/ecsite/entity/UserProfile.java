@@ -1,5 +1,7 @@
 package com.example.ecsite.entity;
 
+import com.example.ecsite.config.TokyoTime;
+
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -52,14 +54,14 @@ public class UserProfile {
 
     @PrePersist
     public void onCreate() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = TokyoTime.now();
         createdAt = now;
         updatedAt = now;
     }
 
     @PreUpdate
     public void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        updatedAt = TokyoTime.now();
     }
 
     public Long getId() {

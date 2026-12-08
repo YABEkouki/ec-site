@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -20,13 +22,16 @@ import com.example.ecsite.repository.projection.AdminPaymentDiscrepancyListProje
 
 @Service
 public class AdminPaymentDiscrepancyService {
+    private final Clock clock;
 
     private final PaymentDiscrepancyRepository paymentDiscrepancyRepository;
     private final PaymentDiscrepancyHandlingStatusHistoryRepository paymentDiscrepancyHandlingStatusHistoryRepository;
 
     public AdminPaymentDiscrepancyService(
             PaymentDiscrepancyRepository paymentDiscrepancyRepository,
-            PaymentDiscrepancyHandlingStatusHistoryRepository paymentDiscrepancyHandlingStatusHistoryRepository) {
+            PaymentDiscrepancyHandlingStatusHistoryRepository paymentDiscrepancyHandlingStatusHistoryRepository,
+            Clock clock) {
+        this.clock = clock;
 
         this.paymentDiscrepancyRepository = paymentDiscrepancyRepository;
         this.paymentDiscrepancyHandlingStatusHistoryRepository = paymentDiscrepancyHandlingStatusHistoryRepository;
@@ -113,7 +118,7 @@ public class AdminPaymentDiscrepancyService {
             return false;
         }
 
-        LocalDateTime changedAt = LocalDateTime.now();
+        LocalDateTime changedAt = LocalDateTime.now(clock);
         UUID changeEventId = UUID.randomUUID();
 
         discrepancy.changeHandlingStatus(newStatus, changedAt);

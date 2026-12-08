@@ -1,5 +1,7 @@
 package com.example.ecsite.entity;
 
+import com.example.ecsite.config.TokyoTime;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -76,7 +78,7 @@ public class OrderCharge {
         this.taxCategoryName = taxCategoryName;
         this.taxRate = taxRate;
         this.displayOrder = displayOrder;
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = TokyoTime.now();
     }
 
     public Long getId() {

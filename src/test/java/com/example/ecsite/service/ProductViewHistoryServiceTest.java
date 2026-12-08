@@ -39,7 +39,7 @@ class ProductViewHistoryServiceTest {
     void setUp() {
         productViewHistoryService = new ProductViewHistoryService(
                 productViewHistoryRepository,
-                userRepository);
+                userRepository, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
     }
 
     @Test

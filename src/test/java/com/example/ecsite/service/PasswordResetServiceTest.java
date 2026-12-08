@@ -46,7 +46,7 @@ class PasswordResetServiceTest {
         service = new PasswordResetService(
                 tokenRepository,
                 userService,
-                secureTokenService);
+                secureTokenService, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
     }
 
     @Test
@@ -557,5 +557,30 @@ class PasswordResetServiceTest {
         token.setExpiresAt(expiresAt);
 
         return token;
+    }
+
+    /** Feature160: the token times come from the injected clock, so the cooldown and expiry can be tested exactly. */
+    @Test
+    void issueTokenUsesTheInjectedClockForCooldownAndExpiry() {
+        var issuedAt = java.time.Instant.parse("2026-12-08T23:30:00Z");  // 2026-12-09 08:30 in Tokyo
+        var clock = java.time.Clock.fixed(issuedAt, com.example.ecsite.config.TokyoTime.ZONE);
+        var fixed = new PasswordResetService(tokenRepository, userService, secureTokenService, clock);
+        User user = createUser(10L, "user@example.com");
+        when(userService.findByEmail("user@example.com")).thenReturn(user);
+        when(tokenRepository.findByUserIdAndUsedAtIsNull(10L)).thenReturn(List.of());
+
+        // A token issued 59 seconds earlier is still in the resend cooldown: nothing is issued.
+        PasswordResetToken recent = new PasswordResetToken();
+        recent.setCreatedAt(LocalDateTime.of(2026, 12, 9, 8, 29, 1));
+        when(tokenRepository.findTopByUserIdOrderByCreatedAtDesc(10L)).thenReturn(Optional.of(recent));
+        assertNull(fixed.issueToken("user@example.com"));
+
+        // 60 seconds earlier: the cooldown has passed.
+        recent.setCreatedAt(LocalDateTime.of(2026, 12, 9, 8, 29, 0));
+        assertNotNull(fixed.issueToken("user@example.com"));
+        ArgumentCaptor<PasswordResetToken> captor = ArgumentCaptor.forClass(PasswordResetToken.class);
+        verify(tokenRepository).save(captor.capture());
+        assertEquals(LocalDateTime.of(2026, 12, 9, 8, 30), captor.getValue().getCreatedAt());
+        assertEquals(LocalDateTime.of(2026, 12, 9, 9, 30), captor.getValue().getExpiresAt());
     }
 }

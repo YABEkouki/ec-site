@@ -59,7 +59,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenAnswer(invocation -> {
@@ -130,7 +130,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         boolean result = userService.usernameExists(
                 " user1 ");
@@ -162,7 +162,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 UsernameAlreadyExistsException.class,
@@ -193,7 +193,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         UserAccountInfo accountInfo = userService.getAccountInfo(10L);
 
@@ -227,7 +227,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         userService.recordSuccessfulLogin(10L);
 
@@ -255,7 +255,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         userService.recordSuccessfulLogin(10L);
 
@@ -302,7 +302,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         userService.changePassword(
                 10L,
@@ -341,7 +341,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 IncorrectCurrentPasswordException.class,
@@ -384,7 +384,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 SameAsCurrentPasswordException.class,
@@ -414,7 +414,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         UserAccountEditForm form = userService.createAccountEditForm(10L);
 
@@ -446,7 +446,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         UserAccountUpdateResult result = userService.updateAccount(
                 10L,
@@ -489,7 +489,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         UserAccountUpdateResult result = userService.updateAccount(
                 10L,
@@ -523,7 +523,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 UsernameAlreadyExistsException.class,
@@ -557,7 +557,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 UsernameAlreadyExistsException.class,
@@ -576,7 +576,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         boolean result = userService.emailExists(
                 " User1@Example.COM ");
@@ -608,7 +608,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         UserAccountUpdateResult result = userService.updateAccount(
                 10L,
@@ -646,7 +646,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         UserAccountUpdateResult result = userService.updateAccount(
                 10L,
@@ -681,7 +681,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 EmailAlreadyExistsException.class,
@@ -719,7 +719,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 EmailAlreadyExistsException.class,
@@ -747,7 +747,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 EmailAlreadyExistsException.class,
@@ -769,7 +769,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         User result = userService.findByEmail(
                 " User1@Example.COM ");
@@ -798,7 +798,7 @@ class UserServiceTest {
 
         UserService userService = new UserService(
                 userRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         userService.resetPassword(
                 10L,
