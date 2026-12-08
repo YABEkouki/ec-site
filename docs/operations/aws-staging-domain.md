@@ -193,10 +193,10 @@ sudo journalctl -u ecsite -f        # 「Started EcSiteApplication」が出た�
 
 ### 6.4 最初の管理者を作る
 
-DB にはまだ管理者がいない。リポジトリの `deploy/bin/create-admin.sh` を `/opt/ecsite/bin/create-admin.sh` に置き（`sudo tee`、`sudo chmod 755`）、実行する。
+DB にはまだ管理者がいない。リポジトリの `deploy/bin/admin-account.sh` を `/opt/ecsite/bin/admin-account.sh` に置き（`sudo tee`、`sudo chmod 755`）、実行する。
 
 ```bash
-/opt/ecsite/bin/create-admin.sh "host=<RDS のエンドポイント> port=5432 dbname=ecsite user=ecsite_app sslmode=verify-full sslrootcert=/etc/ecsite/rds-global-bundle.pem" <管理者のユーザー名>
+/opt/ecsite/bin/admin-account.sh create "host=<RDS のエンドポイント> port=5432 dbname=ecsite user=ecsite_app sslmode=verify-full sslrootcert=/etc/ecsite/rds-global-bundle.pem" <管理者のユーザー名>
 ```
 
 - 最初に psql が `ecsite_app` のパスワードを聞く。そのあと、新しい管理者のパスワード（12〜100 文字、`'` と `\` は使えない）を 2 回聞く。どちらも画面には出ない。
@@ -261,4 +261,13 @@ run -v action=status                                   # storedState が RUNNING
 - アプリだけ止める：`sudo systemctl stop ecsite`。一括編集の承認はそのまま残る（DB を再起動しない限り）。
 - 環境変数を変えたとき：`sudo /opt/ecsite/bin/fetch-env.sh` のあと `sudo systemctl restart ecsite`。
 - Caddy の設定を変えたとき：`sudo systemctl reload caddy`。
+- 管理者のパスワードを全員が忘れたとき：6.4 と同じスクリプトを `reset-password` で使う。ほかの項目（有効・無効、権限）は変わらない。アプリの再起動は要らない。
+
+  ```bash
+  /opt/ecsite/bin/admin-account.sh reset-password "host=<RDS のエンドポイント> port=5432 dbname=ecsite user=ecsite_app sslmode=verify-full sslrootcert=/etc/ecsite/rds-global-bundle.pem" <管理者のユーザー名>
+  ```
+
+  - `Changed the admin password.` と出れば完了。その名前の管理者がいなければ `Nothing was changed.` で終わり、何も変わらない。
+  - 無効になっている管理者なら、その旨が表示される（ログインするには、別の管理者が管理画面で有効にする）。
+  - ログインできる管理者がいるなら、このスクリプトではなく管理画面でパスワードを変える。
 - 前半 8 章（費用を止める）も同じ。RDS を止めて動かしたら、前半 3.4 の承認し直しが要る。
