@@ -109,6 +109,16 @@ public class OrderEditNotAdoptedReconciliationService {
         return attempted + closeUnwound(limit);
     }
 
+    /**
+     * Feature159: the Feature130-B closure pass alone, for the 14:05 warehouse export. Database only:
+     * it never resolves the execution backend and never contacts the provider. Returns the number closed.
+     */
+    public int closeUnwoundDue(int limit) {
+        if (limit < 1 || limit > 1000)
+            throw new IllegalArgumentException("Invalid reconciliation batch size");
+        return closeUnwound(limit);
+    }
+
     private List<UUID> candidates(int limit) {
         return jdbc.query(
                 """

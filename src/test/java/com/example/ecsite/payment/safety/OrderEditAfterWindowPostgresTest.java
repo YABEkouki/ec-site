@@ -211,6 +211,31 @@ class OrderEditAfterWindowPostgresTest {
         assertThat(financeTransactions.finalDecisionCandidates(1000)).noneMatch(c->c.operationId().equals(op));
     }
 
+    /** Feature159: the 14:05 warehouse export closes the unwound admission itself, right after the decision. */
+    @Test void theExportClosurePassAloneClosesAnUnwoundAdmissionWithoutContactingPayJp(){
+        var f=OrderEditAdmissionServicePostgresTest.fixture(false);UUID id=authorizationIncomplete(f);UUID op=it.operation;
+        pastWindow(id);
+        it.newStatus="requires_capture";
+        assertThat(finance.reconcile(f.order(),op).state()).isEqualTo("AUTHORIZED");
+        reconcileUntil(id,10,()->"ABORTED".equals(it.operationState(op)));
+        assertThat(admission(id)).isEqualTo("REVIEW_REQUIRED:REAUTHORIZATION_ABORTED");
+        // The export's own closure pass: no execution backend at all, so it cannot reach PAY.JP.
+        var exportClosure=new OrderEditNotAdoptedReconciliationService(jdbc,(OrderEditExecutionService)null);
+        assertThat(exportClosure.closeUnwoundDue(1000)).isZero(); // nothing to close before the 14:05 decision
+        assertThat(closed(id)).isFalse();
+
+        atDeadlinePlus(f,330);
+        clearInvocations(gateway);
+        assertThat(decisions.finalizeDue(1000)).isPositive();
+        assertThat(decision(op)).containsEntry("reason_code","UNWOUND_BEFORE_DECISION");
+        assertThat(exportClosure.closeUnwoundDue(1000)).isOne();
+        verifyNoInteractions(gateway);
+        // Closed exactly as the Feature130-B scheduler closes it: the shipping guard no longer holds the order.
+        assertClosedNotAdopted(f,id);
+        assertThat(exportClosure.closeUnwoundDue(1000)).isZero();
+        assertThatThrownBy(()->exportClosure.closeUnwoundDue(0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test void aLostCancelResultIsObservedLaterAndParkedForTheClosure(){
         var f=OrderEditAdmissionServicePostgresTest.fixture(false);UUID id=authorizationIncomplete(f);UUID op=it.operation;
         pastWindow(id);
