@@ -558,7 +558,7 @@ public class PayJpPaymentGateway implements PaymentGateway {
             // requires_capture is not evidence that a previous Cancel did not execute.
             // The same stored key/body is used even after a timeout.
         }
-        saved.requireReplayAt(Instant.now());
+        saved.requireReplayAt(abortObservationClock.instant());
         try {
             var result =
                     restClient

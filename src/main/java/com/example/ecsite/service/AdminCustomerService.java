@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -26,6 +28,7 @@ import com.example.ecsite.repository.projection.AdminCustomerPurchaseSummaryProj
 @Service
 @Transactional(readOnly = true)
 public class AdminCustomerService {
+    private final Clock clock;
 
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
@@ -40,7 +43,9 @@ public class AdminCustomerService {
             ShippingAddressRepository shippingAddressRepository,
             OrderRepository orderRepository,
             UserEnabledHistoryService userEnabledHistoryService,
-            PasswordResetService passwordResetService) {
+            PasswordResetService passwordResetService,
+            Clock clock) {
+        this.clock = clock;
 
         this.userRepository = userRepository;
         this.userProfileRepository = userProfileRepository;
@@ -141,7 +146,7 @@ public class AdminCustomerService {
         }
 
         user.setEnabled(enabled);
-        user.setUpdatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now(clock));
 
         userEnabledHistoryService.record(
                 user,

@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -15,6 +17,7 @@ import com.example.ecsite.repository.UserRepository;
 
 @Service
 public class ProductViewHistoryService {
+    private final Clock clock;
 
     private static final int MAX_HISTORY_COUNT = 20;
 
@@ -23,7 +26,9 @@ public class ProductViewHistoryService {
 
     public ProductViewHistoryService(
             ProductViewHistoryRepository productViewHistoryRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            Clock clock) {
+        this.clock = clock;
         this.productViewHistoryRepository = productViewHistoryRepository;
         this.userRepository = userRepository;
     }
@@ -31,7 +36,7 @@ public class ProductViewHistoryService {
     @Transactional
     public void recordView(Long userId, Product product) {
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         productViewHistoryRepository
                 .findByUserIdAndProductId(

@@ -51,7 +51,7 @@ class AdminOrderQueryServiceTest {
     private OrderRepository orderRepository;
 
     private AdminOrderQueryService queries() {
-        return new AdminOrderQueryService(orderRepository);
+        return new AdminOrderQueryService(orderRepository, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
     }
 
     private Order createOrder(Long userId, int totalAmount) {
@@ -1029,5 +1029,20 @@ class AdminOrderQueryServiceTest {
                 .findActionRequiredOrderCountsByAssignee(
                         any(LocalDateTime.class),
                         any(LocalDateTime.class));
+    }
+
+    /** Feature160: "today" comes from the injected clock (Asia/Tokyo), whatever the JVM time zone is. */
+    @Test
+    void agingCutoffsUseTheTokyoDateOfTheInjectedClock() {
+        // 2026-12-08 23:30 UTC is already 2026-12-09 08:30 in Tokyo.
+        var clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-08T23:30:00Z"),
+                com.example.ecsite.config.TokyoTime.ZONE);
+        when(orderRepository.findActionRequiredOrderCountsByAssignee(any(), any())).thenReturn(List.of());
+
+        new AdminOrderQueryService(orderRepository, clock).getActionRequiredOrderCountsByAssignee();
+
+        verify(orderRepository).findActionRequiredOrderCountsByAssignee(
+                LocalDate.of(2026, 12, 9).minusDays(3).plusDays(1).atStartOfDay(),
+                LocalDate.of(2026, 12, 9).minusDays(7).plusDays(1).atStartOfDay());
     }
 }

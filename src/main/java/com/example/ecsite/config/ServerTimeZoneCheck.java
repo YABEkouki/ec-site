@@ -9,9 +9,10 @@ import org.springframework.core.env.ConfigurableEnvironment;
 /**
  * Feature158-A: a deployed server must run the JVM in Asia/Tokyo.
  *
- * <p>Some code still reads the Java clock directly (LocalDateTime.now() and the like) instead of the shared
- * {@link java.time.Clock}, and the database works in Tokyo time. A server in UTC (the AWS default) would shift
- * those times by nine hours, so the application refuses to start there. Turned on by the "server" profile
+ * <p>Java code takes Tokyo time from the shared {@link java.time.Clock} or {@link TokyoTime} (Feature160), but the
+ * JDBC driver gives each database session the JVM time zone, and some SQL uses session-local time
+ * ({@code localtimestamp}, {@code current_date}). A server in UTC (the AWS default) would shift those times by
+ * nine hours, so the application refuses to start there. Turned on by the "server" profile
  * ({@code app.server.require-tokyo-time-zone}). Runs while the environment is prepared, before the database
  * is touched (registered in META-INF/spring.factories).
  */

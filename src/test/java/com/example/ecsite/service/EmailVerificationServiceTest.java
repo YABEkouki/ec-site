@@ -54,7 +54,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         LocalDateTime before = LocalDateTime.now();
 
@@ -122,7 +122,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         LocalDateTime before = LocalDateTime.now();
 
@@ -160,7 +160,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         String first = service.issueToken(10L);
         String second = service.issueToken(10L);
@@ -179,7 +179,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 EmailNotRegisteredException.class,
@@ -201,7 +201,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 EmailAlreadyVerifiedException.class,
@@ -238,7 +238,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         EmailVerificationResult result = service.verify("raw-token");
 
@@ -264,7 +264,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         EmailVerificationResult result = service.verify("unknown-token");
 
@@ -292,7 +292,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         EmailVerificationResult result = service.verify("expired-token");
 
@@ -325,7 +325,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         EmailVerificationResult result = service.verify("used-token");
 
@@ -356,7 +356,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         EmailVerificationResult result = service.verify("old-email-token");
 
@@ -391,7 +391,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         EmailVerificationResult result = service.verify("verified-token");
 
@@ -433,7 +433,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         assertThrows(
                 EmailVerificationTooSoonException.class,
@@ -477,7 +477,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         String rawToken = service.issueToken(user.getId());
 
@@ -524,7 +524,7 @@ class EmailVerificationServiceTest {
         EmailVerificationService service = new EmailVerificationService(
                 tokenRepository,
                 userService,
-                new SecureTokenService());
+                new SecureTokenService(), java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
 
         String rawToken = service.issueToken(user.getId());
 

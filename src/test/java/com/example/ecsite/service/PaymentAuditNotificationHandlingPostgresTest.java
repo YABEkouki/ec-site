@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.*;
 @DataJpaTest(properties={"spring.flyway.enabled=true","spring.jpa.hibernate.ddl-auto=validate","spring.jpa.show-sql=false",
  "app.payment.discrepancy-audit.notification.enabled=false","app.payment.discrepancy-audit.enabled=false","app.payment.reconciliation.enabled=false"})
 @AutoConfigureTestDatabase(replace=AutoConfigureTestDatabase.Replace.NONE)
-@Import({AdminPaymentAuditNotificationHandlingService.class,AdminPaymentAuditNotificationService.class,PaymentAuditNotificationHandlingPostgresTest.Config.class})
+@Import({com.example.ecsite.config.TimeConfig.class,AdminPaymentAuditNotificationHandlingService.class,AdminPaymentAuditNotificationService.class,PaymentAuditNotificationHandlingPostgresTest.Config.class})
 @Transactional(propagation=Propagation.NOT_SUPPORTED)
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)

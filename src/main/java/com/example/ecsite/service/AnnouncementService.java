@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -17,10 +19,12 @@ import com.example.ecsite.repository.AnnouncementRepository;
 @Service
 @Transactional
 public class AnnouncementService {
+    private final Clock clock;
 
     private final AnnouncementRepository announcementRepository;
 
-    public AnnouncementService(AnnouncementRepository announcementRepository) {
+    public AnnouncementService(AnnouncementRepository announcementRepository, Clock clock) {
+        this.clock = clock;
         this.announcementRepository = announcementRepository;
     }
 
@@ -77,7 +81,7 @@ public class AnnouncementService {
         Pageable pageable = PageRequest.of(page, size);
 
         return announcementRepository.findPublishedAnnouncements(
-                LocalDateTime.now(),
+                LocalDateTime.now(clock),
                 pageable);
     }
 
@@ -87,7 +91,7 @@ public class AnnouncementService {
         Pageable pageable = PageRequest.of(0, limit);
 
         return announcementRepository.findPublishedAnnouncements(
-                LocalDateTime.now(),
+                LocalDateTime.now(clock),
                 pageable)
                 .getContent();
     }
@@ -97,7 +101,7 @@ public class AnnouncementService {
 
         return announcementRepository.findPublishedById(
                 id,
-                LocalDateTime.now())
+                LocalDateTime.now(clock))
                 .orElseThrow(() -> new AnnouncementNotFoundException(id));
     }
 

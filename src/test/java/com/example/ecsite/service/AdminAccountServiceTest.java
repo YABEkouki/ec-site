@@ -295,7 +295,7 @@ class AdminAccountServiceTest {
     private AdminAccountService createService() {
         return new AdminAccountService(
                 adminAccountRepository,
-                passwordEncoder);
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
     }
 
     private AdminAccountCreateForm createForm(

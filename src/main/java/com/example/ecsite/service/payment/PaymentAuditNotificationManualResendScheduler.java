@@ -65,7 +65,8 @@ public class PaymentAuditNotificationManualResendScheduler implements SmartLifec
         task =
                 scheduler.scheduleWithFixedDelay(
                         this::tick,
-                        Instant.now().plus(properties.fixedDelay()),
+                        // The task scheduler runs on the real wall clock, never on a moved application clock.
+                        Instant.now(java.time.Clock.systemUTC()).plus(properties.fixedDelay()),
                         properties.fixedDelay());
         running = true;
     }

@@ -1,5 +1,7 @@
 package com.example.ecsite.entity;
 
+import com.example.ecsite.config.TokyoTime;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -43,14 +45,14 @@ public class TaxCategory {
 
     @PrePersist
     public void onCreate() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = TokyoTime.now();
         createdAt = now;
         updatedAt = now;
     }
 
     @PreUpdate
     public void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        updatedAt = TokyoTime.now();
     }
 
     public Long getId() {

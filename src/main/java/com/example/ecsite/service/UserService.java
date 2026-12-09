@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import java.time.LocalDateTime;
 import java.util.Locale;
 
@@ -22,13 +24,16 @@ import com.example.ecsite.repository.UserRepository;
 
 @Service
 public class UserService {
+    private final Clock clock;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
     public UserService(
             UserRepository userRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            Clock clock) {
+        this.clock = clock;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
     }
@@ -45,7 +50,7 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(userForm.getPassword()));
         user.setEnabled(true);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         user.setCreatedAt(now);
         user.setUpdatedAt(now);
@@ -109,7 +114,7 @@ public class UserService {
 
         User user = findById(userId);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         user.setPreviousLoginAt(user.getLastLoginAt());
         user.setLastLoginAt(now);
@@ -140,7 +145,7 @@ public class UserService {
         user.setPassword(
                 passwordEncoder.encode(newPassword));
 
-        user.setUpdatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now(clock));
     }
 
     public UserAccountEditForm createAccountEditForm(Long userId) {
@@ -195,7 +200,7 @@ public class UserService {
             user.setEmailVerifiedAt(null);
         }
 
-        user.setUpdatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now(clock));
 
         try {
             userRepository.saveAndFlush(user);
@@ -236,7 +241,7 @@ public class UserService {
         user.setPassword(
                 passwordEncoder.encode(newPassword));
 
-        user.setUpdatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now(clock));
     }
 
     private String normalizeEmail(String email) {

@@ -43,6 +43,7 @@ class AdminPaymentDiscrepancyServiceTest {
     @Mock
     private PaymentDiscrepancyHandlingStatusHistoryRepository paymentDiscrepancyHandlingStatusHistoryRepository;
 
+    @org.mockito.Spy java.time.Clock clock = java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE);
     @InjectMocks
     private AdminPaymentDiscrepancyService service;
 

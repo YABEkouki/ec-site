@@ -41,7 +41,7 @@ class AnnouncementServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AnnouncementService(repository);
+        service = new AnnouncementService(repository, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
     }
 
     @Test

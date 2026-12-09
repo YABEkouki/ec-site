@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -21,13 +23,16 @@ import com.example.ecsite.repository.AdminAccountRepository;
 
 @Service
 public class AdminAccountService {
+    private final Clock clock;
 
     private final AdminAccountRepository adminAccountRepository;
     private final PasswordEncoder passwordEncoder;
 
     public AdminAccountService(
             AdminAccountRepository adminAccountRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            Clock clock) {
+        this.clock = clock;
         this.adminAccountRepository = adminAccountRepository;
         this.passwordEncoder = passwordEncoder;
     }
@@ -99,7 +104,7 @@ public class AdminAccountService {
         adminAccount.setPassword(passwordEncoder.encode(form.getPassword()));
         adminAccount.setEnabled(true);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         adminAccount.setCreatedAt(now);
         adminAccount.setUpdatedAt(now);
@@ -137,7 +142,7 @@ public class AdminAccountService {
             adminAccount.setPassword(passwordEncoder.encode(form.getPassword()));
         }
 
-        adminAccount.setUpdatedAt(LocalDateTime.now());
+        adminAccount.setUpdatedAt(LocalDateTime.now(clock));
 
         try {
             return adminAccountRepository.saveAndFlush(adminAccount);
@@ -152,7 +157,7 @@ public class AdminAccountService {
 
         AdminAccount adminAccount = findById(adminAccountId);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         adminAccount.setPreviousLoginAt(adminAccount.getLastLoginAt());
         adminAccount.setLastLoginAt(now);
@@ -183,7 +188,7 @@ public class AdminAccountService {
         adminAccount.setPassword(
                 passwordEncoder.encode(newPassword));
 
-        adminAccount.setUpdatedAt(LocalDateTime.now());
+        adminAccount.setUpdatedAt(LocalDateTime.now(clock));
     }
 
     private String normalizeUsername(String username) {
