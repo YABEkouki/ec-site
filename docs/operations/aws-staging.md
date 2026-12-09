@@ -90,7 +90,8 @@ Feature158-B。AWS の画面（マネジメントコンソール）で、利用�
 1. 「RDS」→「パラメータグループ」→「パラメータグループの作成」。
 2. エンジンタイプ「PostgreSQL」、ファミリー `postgres17`、タイプ「DB Parameter Group」、名前 `ecsite-stg-pg17`、説明 `EC site staging`。
 3. 作ったグループを開き「編集」→ `track_commit_timestamp` を検索して **`1`** にして保存。
-   - ほかの値（`fsync`、`synchronous_commit`、`timezone`、`rds.force_ssl`）は既定のまま。`timezone` は UTC のままでよい（SQL は日本時間に直して書いてある）。
+   - 続けて `timezone` を検索して **`Asia/Tokyo`** にして保存（Feature161）。アプリは接続ごとに日本時間にするが、psql など手で入った接続はこの値で動く。UTC のままだと、手で流した SQL の `localtimestamp` や、日時の列の既定値 `now()` が 9 時間ずれる。再起動は要らない（新しい接続から効く）。
+   - ほかの値（`fsync`、`synchronous_commit`、`rds.force_ssl`）は既定のまま。
 
 ### 3.2 データベースの作成
 
