@@ -53,6 +53,7 @@ class WarehouseExportPostgresTest {
     @Autowired PlatformTransactionManager manager;
     @MockitoBean PaymentGateway gateway;
     @Autowired com.example.ecsite.service.orderchange.OrderChangeFinalDecisionService finalDecisions;
+    @Autowired com.example.ecsite.service.order.evidence.OrderEditNotAdoptedReconciliationService notAdoptedClosures;
     @Autowired WarehouseFileSource fileSource;
     @Autowired WarehouseFileOutputStore fileOutputs;
     @Autowired WarehouseExportShipmentGuard shipmentGuard;
@@ -549,7 +550,7 @@ class WarehouseExportPostgresTest {
 
     /** A runner limited to orders from {@code startDate}, so other tests' fixtures are never swept into its batches. */
     WarehouseExportRunner runner(LocalDate startDate) {
-        return new WarehouseExportRunner(batches, service, holdStore, finalDecisions, orders, calendarReader, startDate.toString(), 1);
+        return new WarehouseExportRunner(batches, service, holdStore, finalDecisions, notAdoptedClosures, orders, calendarReader, startDate.toString(), 1);
     }
 
     void authenticate(long id, String username) {
