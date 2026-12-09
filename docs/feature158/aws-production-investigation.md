@@ -34,7 +34,7 @@
   - `pg_control_*` の関数が RDS のマスターユーザーで呼べるかは、実際の RDS で確かめる（4 章の 158-A の最初の確認）。呼べないと、一括編集が使えない。
   - Aurora は、保存の仕組みが違い、これらの関数の答えが変わるおそれがあるので使わない。**普通の RDS for PostgreSQL にする**。
 - `fsync`・`synchronous_commit` は RDS では on のまま（変えない）。
-- DB のタイムゾーン：SQL は `timezone('Asia/Tokyo', …)` で書いてあり、RDS の既定（UTC）のままでよい。
+- DB のタイムゾーン：Feature161 でパラメーターグループの `timezone` を `Asia/Tokyo` にすることにした（手で入った psql の時刻をそろえるため）。アプリの接続は、接続ごとに日本時間にしている。
 
 ### 3.2 アプリのタイムゾーン：Asia/Tokyo に固定するのが必須
 

@@ -7,6 +7,10 @@ SELECT CASE WHEN current_setting('server_version_num')::int >= 170000 THEN 'ok' 
 SELECT CASE WHEN current_setting('track_commit_timestamp')='on' THEN 'ok' ELSE 'NG' END AS track_commit_timestamp,
        CASE WHEN current_setting('fsync')='on' THEN 'ok' ELSE 'NG' END AS fsync,
        CASE WHEN current_setting('synchronous_commit')='on' THEN 'ok' ELSE 'NG' END AS synchronous_commit;
+-- Feature161: psql and other non-application sessions start in the database default time zone. The application
+-- sets Asia/Tokyo itself; this keeps hand-run SQL (localtimestamp, now() into timestamp columns) in the same time.
+SELECT CASE WHEN current_setting('TimeZone')='Asia/Tokyo' THEN 'ok' ELSE 'NG (timezone=Asia/Tokyo in the parameter group)' END AS default_time_zone,
+       current_setting('TimeZone') AS time_zone;
 SELECT CASE WHEN NOT rolsuper THEN 'ok' ELSE 'NG (use the application user)' END AS not_superuser, rolname
   FROM pg_roles WHERE rolname=current_user;
 SELECT CASE WHEN (SELECT datdba FROM pg_database WHERE datname=current_database())
