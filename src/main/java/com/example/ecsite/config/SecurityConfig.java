@@ -76,6 +76,7 @@ public class SecurityConfig {
                                 "/password/reset",
                                 "/403",
                                 "/css/**",
+                                "/js/admin-menu.js",
                                 "/favicon.ico",
                                 "/product-images/**",
                                 "/webhooks/payjp")
