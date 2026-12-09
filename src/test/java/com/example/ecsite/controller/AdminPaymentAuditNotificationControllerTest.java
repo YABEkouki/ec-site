@@ -174,6 +174,23 @@ class AdminPaymentAuditNotificationControllerTest {
         assertThat(header.indexOf("決済監査メール通知履歴")).isLessThan(header.indexOf("注文ステータス変更履歴"));
         assertThat(header).contains("ECサイト管理","/admin/logout","ログアウト");
     }
+    @Test void adminMenuScriptIsServedWithoutLogin() throws Exception {
+        String script=mvc.perform(get("/js/admin-menu.js")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(script).contains("admin-menu","Escape");
+    }
+    @Test void sharedHeaderGroupsTheMenuAndLinksThePagesOnlyTheTopPageLinkedBefore() throws Exception {
+        String body=html("");
+        String header=body.substring(body.indexOf("<header"),body.indexOf("</header>"));
+        var groups=java.util.regex.Pattern.compile("<details class=\"admin-menu\">\\s*<summary>(.*?)</summary>(.*?)</details>",java.util.regex.Pattern.DOTALL).matcher(header);
+        java.util.Map<String,String> byGroup=new java.util.LinkedHashMap<>();
+        while(groups.find()) byGroup.put(groups.group(1).trim(),groups.group(2));
+        assertThat(byGroup.keySet()).containsExactly("注文・出荷","決済","商品","顧客・お知らせ","履歴","運用・設定");
+        assertThat(byGroup.get("注文・出荷")).contains("href=\"/admin/orders\"","href=\"/admin/warehouse-exports\">倉庫向け出力<","href=\"/admin/warehouse-shipments\">倉庫出荷取込<");
+        assertThat(byGroup.get("決済")).contains("href=\"/admin/payment-discrepancies\"","href=\"/admin/payment-audit-notifications\"");
+        assertThat(byGroup.get("顧客・お知らせ")).contains("href=\"/admin/customer-notifications\">お客様へのメール通知<");
+        assertThat(byGroup.get("運用・設定")).contains("href=\"/admin/operations\"","href=\"/admin/accounts\"");
+        assertThat(header).doesNotContain("<details open").contains("src=\"/js/admin-menu.js\"");
+    }
     @Test void auditShortcutKeepsNotificationSearchAndPaging() throws Exception {
         doReturn(new PageImpl<>(List.of(item(PaymentAuditNotificationStatus.SENT,false)),PageRequest.of(1,20),61))
             .when(service).search(any(),eq(1),eq(20));
