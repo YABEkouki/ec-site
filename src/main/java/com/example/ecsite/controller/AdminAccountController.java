@@ -15,9 +15,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.ecsite.entity.AdminAccount;
+import com.example.ecsite.entity.AdminRole;
 import com.example.ecsite.form.AdminAccountCreateForm;
 import com.example.ecsite.form.AdminAccountEditForm;
 import com.example.ecsite.security.AdminUserDetails;
+import com.example.ecsite.service.AdminAccountDeletionService;
 import com.example.ecsite.service.AdminAccountService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,26 +30,38 @@ import jakarta.validation.Valid;
 public class AdminAccountController {
 
     private final AdminAccountService adminAccountService;
+    private final AdminAccountDeletionService adminAccountDeletionService;
 
-    public AdminAccountController(AdminAccountService adminAccountService) {
+    public AdminAccountController(
+            AdminAccountService adminAccountService,
+            AdminAccountDeletionService adminAccountDeletionService) {
         this.adminAccountService = adminAccountService;
+        this.adminAccountDeletionService = adminAccountDeletionService;
     }
 
     @GetMapping
     public String list(
             @AuthenticationPrincipal AdminUserDetails loginUser,
             @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "false") boolean includeDeleted,
             Model model) {
 
         model.addAttribute(
                 "adminAccountPage",
-                adminAccountService.findPage(page));
+                adminAccountService.findPage(page, includeDeleted));
+
+        model.addAttribute("includeDeleted", includeDeleted);
 
         model.addAttribute(
                 "loginAdminId",
                 loginUser.getId());
 
         return "admin/accounts/list";
+    }
+
+    @ModelAttribute("adminRoles")
+    public AdminRole[] adminRoles() {
+        return AdminRole.values();
     }
 
     @GetMapping("/new")
@@ -58,6 +72,7 @@ public class AdminAccountController {
 
     @PostMapping
     public String create(
+            @AuthenticationPrincipal AdminUserDetails loginUser,
             @Valid @ModelAttribute AdminAccountCreateForm adminAccountCreateForm,
             BindingResult bindingResult,
             RedirectAttributes redirectAttributes) {
@@ -76,12 +91,16 @@ public class AdminAccountController {
         }
 
         try {
-            adminAccountService.create(adminAccountCreateForm);
+            adminAccountService.create(adminAccountCreateForm, loginUser == null ? null : loginUser.getId());
         } catch (IllegalArgumentException e) {
-            bindingResult.rejectValue(
-                    "username",
-                    "duplicateUsername",
-                    e.getMessage());
+            if (e.getMessage() != null && e.getMessage().contains("ユーザー名")) {
+                bindingResult.rejectValue(
+                        "username",
+                        "duplicateUsername",
+                        e.getMessage());
+            } else {
+                bindingResult.reject("adminAccountCreateError", e.getMessage());
+            }
             return "admin/accounts/new";
         }
 
@@ -96,13 +115,21 @@ public class AdminAccountController {
     public String editForm(
             @PathVariable Long id,
             @AuthenticationPrincipal AdminUserDetails loginUser,
-            Model model) {
+            Model model,
+            RedirectAttributes redirectAttributes) {
 
         AdminAccount adminAccount = adminAccountService.findById(id);
+
+        if (adminAccount.isDeleted()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "削除済みの管理者アカウントは編集できません。");
+            return "redirect:/admin/accounts";
+        }
 
         AdminAccountEditForm form = new AdminAccountEditForm();
         form.setUsername(adminAccount.getUsername());
         form.setEnabled(adminAccount.isEnabled());
+        form.setRole(adminAccount.getRole());
+        form.setEmergencyShippingAllowed(adminAccount.isEmergencyShippingAllowed());
 
         model.addAttribute("adminAccountEditForm", form);
         model.addAttribute("adminAccount", adminAccount);
@@ -209,5 +236,30 @@ public class AdminAccountController {
                 "管理者アカウントを更新しました。");
 
         return "redirect:/admin/accounts";
+    }
+
+    /** Feature164: only a システム管理者 reaches /admin/accounts/**; システム管理者 accounts are refused by the service. */
+    @PostMapping("/{id}/delete")
+    public String delete(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AdminUserDetails loginUser,
+            RedirectAttributes redirectAttributes) {
+
+        try {
+            AdminAccountDeletionService.Result result =
+                    adminAccountDeletionService.delete(id, loginUser.getId(), loginUser.getUsername());
+            redirectAttributes.addFlashAttribute(
+                    "successMessage",
+                    "管理者アカウント「" + result.username() + "」を削除しました。担当を外した注文: "
+                            + result.unassignedOrderCount() + " 件");
+            return "redirect:/admin/accounts";
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+            boolean backToEdit = AdminAccountDeletionService.SYSTEM_ADMIN_MESSAGE.equals(e.getMessage())
+                    || AdminAccountDeletionService.SELF_MESSAGE.equals(e.getMessage());
+            return backToEdit
+                    ? "redirect:/admin/accounts/" + id + "/edit"
+                    : "redirect:/admin/accounts";
+        }
     }
 }

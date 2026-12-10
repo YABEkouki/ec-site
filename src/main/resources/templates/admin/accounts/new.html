@@ -15,6 +15,11 @@
 
     <form th:action="@{/admin/accounts}" method="post" th:object="${adminAccountCreateForm}">
 
+        <div th:if="${#fields.hasGlobalErrors()}">
+            <p th:each="error : ${#fields.globalErrors()}" th:text="${error}" class="message-error">
+            </p>
+        </div>
+
         <div>
             <label for="username">ユーザー名</label>
             <input type="text" id="username" th:field="*{username}">
@@ -37,6 +42,22 @@
 
             <div th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">
             </div>
+        </div>
+
+        <div>
+            <label for="role">権限</label>
+            <select id="role" th:field="*{role}">
+                <option th:each="r : ${adminRoles}" th:value="${r}" th:text="${r.label}"></option>
+            </select>
+            <p>運用担当者：注文・出荷の確認と日々の対応、商品、お知らせ、顧客対応。業務管理者：それに加えて決済が動く操作、決済のメニュー、運用・設定、売上。システム管理者：それに加えて管理者アカウントの管理。</p>
+        </div>
+
+        <div>
+            <label>
+                <input type="checkbox" th:field="*{emergencyShippingAllowed}">
+                緊急出荷の権限（緊急出荷・出荷中止・休業日カレンダーの変更）
+            </label>
+            <p>運用担当者には付けられません。</p>
         </div>
 
         <div class="actions">

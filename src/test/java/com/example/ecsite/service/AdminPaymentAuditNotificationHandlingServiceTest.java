@@ -19,6 +19,7 @@ class AdminPaymentAuditNotificationHandlingServiceTest {
     @Mock PaymentAuditNotificationHandlingHistoryUnknownRepository unknowns;
     @Mock EntityManager entities;
     @Mock PaymentAuditNotificationManualResendAttemptRepository manualAttempts;
+    @org.mockito.Spy java.time.Clock clock = java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE);
     @InjectMocks AdminPaymentAuditNotificationHandlingService service;
     void setup(PaymentAuditNotificationHandling h,List<Integer> numbers) {
         when(tokens.verify("token",1,2)).thenReturn(new PaymentAuditNotificationHandlingToken.Snapshot(h!=null,0,numbers==null?List.of():numbers,List.of(),h==null?PaymentAuditNotificationHandlingStatus.UNREVIEWED:h.getHandlingStatus()));

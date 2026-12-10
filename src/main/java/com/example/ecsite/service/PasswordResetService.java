@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -12,6 +14,7 @@ import com.example.ecsite.repository.PasswordResetTokenRepository;
 
 @Service
 public class PasswordResetService {
+    private final Clock clock;
 
     private static final int TOKEN_VALID_HOURS = 1;
     private static final int RESEND_COOLDOWN_SECONDS = 60;
@@ -23,7 +26,9 @@ public class PasswordResetService {
     public PasswordResetService(
             PasswordResetTokenRepository tokenRepository,
             UserService userService,
-            SecureTokenService secureTokenService) {
+            SecureTokenService secureTokenService,
+            Clock clock) {
+        this.clock = clock;
 
         this.tokenRepository = tokenRepository;
         this.userService = userService;
@@ -43,7 +48,7 @@ public class PasswordResetService {
             return null;
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         PasswordResetToken latestToken = tokenRepository
                 .findTopByUserIdOrderByCreatedAtDesc(user.getId())
@@ -96,7 +101,7 @@ public class PasswordResetService {
             return PasswordResetResult.USED;
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         if (token.getExpiresAt().isBefore(now)) {
             return PasswordResetResult.EXPIRED;
@@ -139,7 +144,7 @@ public class PasswordResetService {
                 userId,
                 newPassword);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         invalidateUnusedTokens(userId, now);
 
@@ -157,12 +162,12 @@ public class PasswordResetService {
 
         tokenRepository.findByTokenHash(tokenHash)
                 .filter(token -> token.getUsedAt() == null)
-                .ifPresent(token -> token.setUsedAt(LocalDateTime.now()));
+                .ifPresent(token -> token.setUsedAt(LocalDateTime.now(clock)));
     }
 
     @Transactional
     public void invalidateUnusedTokens(Long userId) {
-        invalidateUnusedTokens(userId, LocalDateTime.now());
+        invalidateUnusedTokens(userId, LocalDateTime.now(clock));
     }
 
     private void invalidateUnusedTokens(

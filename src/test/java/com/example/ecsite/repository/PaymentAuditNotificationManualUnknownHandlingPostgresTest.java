@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.*;
 @DataJpaTest(properties={"spring.flyway.enabled=true","spring.jpa.hibernate.ddl-auto=validate","spring.jpa.show-sql=false","app.payment.discrepancy-audit.notification.enabled=false","app.payment.discrepancy-audit.enabled=false","app.payment.reconciliation.enabled=false"})
 @AutoConfigureTestDatabase(replace=AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation=Propagation.NOT_SUPPORTED)
-@org.springframework.context.annotation.Import({com.example.ecsite.service.AdminPaymentAuditNotificationHandlingService.class,com.example.ecsite.service.AdminPaymentAuditNotificationService.class,com.example.ecsite.service.payment.PaymentAuditNotificationManualResendDeliveryTransaction.class,PaymentAuditNotificationManualUnknownHandlingPostgresTest.Config.class})
+@org.springframework.context.annotation.Import({com.example.ecsite.config.TimeConfig.class,com.example.ecsite.service.AdminPaymentAuditNotificationHandlingService.class,com.example.ecsite.service.AdminPaymentAuditNotificationService.class,com.example.ecsite.service.payment.PaymentAuditNotificationManualResendDeliveryTransaction.class,PaymentAuditNotificationManualUnknownHandlingPostgresTest.Config.class})
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentAuditNotificationManualUnknownHandlingPostgresTest {

@@ -666,8 +666,8 @@ class UnpaidOrderClosurePostgresTest {
 
     @Test void theAdministratorClosesFromTheOrderDetail() throws Exception {
         String name = "f142-" + f.order();
-        long admin = jdbc.queryForObject("insert into admin_accounts(username,password,enabled,created_at,updated_at) "
-                + "values (?,'unused',true,localtimestamp,localtimestamp) returning id", Long.class, name);
+        long admin = jdbc.queryForObject("insert into admin_accounts(username,password,enabled,created_at,updated_at,role) "
+                + "values (?,'unused',true,localtimestamp,localtimestamp,'ADMIN') returning id", Long.class, name);
         var account = new com.example.ecsite.security.AdminUserDetails(admin, name, "unused", true,
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         mvc.perform(get("/admin/orders/{id}", f.order()).with(user(account))).andExpect(status().isOk())
@@ -872,7 +872,8 @@ class UnpaidOrderClosurePostgresTest {
         var waited = new AdminUnpaidOrderQueries(jdbc, Duration.ZERO);
         assertThat(waited.summary().stuck()).isEqualTo(stuck + 1);
         assertThat(waited.list(AdminUnpaidOrderQueries.View.STUCK, 0).rows()).anyMatch(r -> r.orderId() == f.order() && r.stuck());
-        mvc.perform(get("/admin/unpaid-orders").with(user(new com.example.ecsite.security.AdminUserDetails(1L, "a", "unused", true,
+        long viewer = com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(jdbc, "f142-viewer").id();
+        mvc.perform(get("/admin/unpaid-orders").with(user(new com.example.ecsite.security.AdminUserDetails(viewer, "f142-viewer", "unused", true,
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("取消結果を確認中")));
         finish();

@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import com.example.ecsite.entity.*;
 import com.example.ecsite.exception.PaymentAuditNotificationNotFoundException;
 import com.example.ecsite.repository.*;
@@ -14,6 +16,7 @@ import java.util.UUID;
 
 @Service
 public class AdminPaymentAuditNotificationHandlingService {
+    private final Clock clock;
     private final PaymentAuditNotificationHandlingToken tokens;
     private final PaymentAuditNotificationHandlingRepository handlings;
     private final PaymentAuditNotificationHandlingHistoryRepository histories;
@@ -27,7 +30,9 @@ public class AdminPaymentAuditNotificationHandlingService {
             PaymentAuditNotificationHandlingHistoryRepository histories,
             PaymentAuditNotificationHandlingHistoryUnknownRepository unknowns,
             EntityManager entities,
-            PaymentAuditNotificationManualResendAttemptRepository manualAttempts) {
+            PaymentAuditNotificationManualResendAttemptRepository manualAttempts,
+            Clock clock) {
+        this.clock = clock;
         this.tokens = tokens;
         this.handlings = handlings;
         this.histories = histories;
@@ -82,7 +87,7 @@ public class AdminPaymentAuditNotificationHandlingService {
                 || actorUsername.isBlank()
                 || actorUsername.codePointCount(0, actorUsername.length()) > 100)
             throw new IllegalArgumentException("管理者情報が不正です。");
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         var history = new PaymentAuditNotificationHandlingHistory();
         history.setNotificationId(id);
         history.setFromStatus(current);

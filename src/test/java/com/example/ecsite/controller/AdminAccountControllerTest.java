@@ -37,6 +37,9 @@ class AdminAccountControllerTest {
     private AdminAccountService adminAccountService;
 
     @Mock
+    private com.example.ecsite.service.AdminAccountDeletionService adminAccountDeletionService;
+
+    @Mock
     private Model model;
 
     @Mock
@@ -52,7 +55,7 @@ class AdminAccountControllerTest {
 
     @BeforeEach
     void setUp() {
-        adminAccountController = new AdminAccountController(adminAccountService);
+        adminAccountController = new AdminAccountController(adminAccountService, adminAccountDeletionService);
     }
 
     @Test
@@ -64,7 +67,7 @@ class AdminAccountControllerTest {
 
         Page<AdminAccount> adminAccountPage = new PageImpl<>(List.of(account));
 
-        when(adminAccountService.findPage(0))
+        when(adminAccountService.findPage(0, false))
                 .thenReturn(adminAccountPage);
 
         when(loginUser.getId())
@@ -73,6 +76,7 @@ class AdminAccountControllerTest {
         String viewName = adminAccountController.list(
                 loginUser,
                 0,
+                false,
                 model);
 
         assertEquals(
@@ -114,6 +118,7 @@ class AdminAccountControllerTest {
                 .thenReturn(false);
 
         String viewName = adminAccountController.create(
+                null,
                 form,
                 bindingResult,
                 redirectAttributes);
@@ -123,7 +128,7 @@ class AdminAccountControllerTest {
                 viewName);
 
         verify(adminAccountService)
-                .create(form);
+                .create(form, null);
 
         verify(redirectAttributes)
                 .addFlashAttribute(
@@ -143,6 +148,7 @@ class AdminAccountControllerTest {
                 .thenReturn(true);
 
         String viewName = adminAccountController.create(
+                null,
                 form,
                 bindingResult,
                 redirectAttributes);
@@ -158,7 +164,7 @@ class AdminAccountControllerTest {
                         "パスワードが一致しません。");
 
         verify(adminAccountService, never())
-                .create(form);
+                .create(form, null);
     }
 
     @Test
@@ -177,9 +183,10 @@ class AdminAccountControllerTest {
                         new IllegalArgumentException(
                                 "このユーザー名は既に使用されています。"))
                 .when(adminAccountService)
-                .create(form);
+                .create(form, null);
 
         String viewName = adminAccountController.create(
+                null,
                 form,
                 bindingResult,
                 redirectAttributes);
@@ -211,7 +218,8 @@ class AdminAccountControllerTest {
         String viewName = adminAccountController.editForm(
                 2L,
                 loginUser,
-                model);
+                model,
+                redirectAttributes);
 
         assertEquals(
                 "admin/accounts/edit",
@@ -482,7 +490,7 @@ class AdminAccountControllerTest {
 
         Page<AdminAccount> adminAccountPage = new PageImpl<>(List.of());
 
-        when(adminAccountService.findPage(2))
+        when(adminAccountService.findPage(2, false))
                 .thenReturn(adminAccountPage);
 
         when(loginUser.getId())
@@ -491,6 +499,7 @@ class AdminAccountControllerTest {
         String viewName = adminAccountController.list(
                 loginUser,
                 2,
+                false,
                 model);
 
         assertEquals(
@@ -498,7 +507,7 @@ class AdminAccountControllerTest {
                 viewName);
 
         verify(adminAccountService)
-                .findPage(2);
+                .findPage(2, false);
 
         verify(model).addAttribute(
                 "adminAccountPage",

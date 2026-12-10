@@ -9,103 +9,80 @@
             ECサイト管理
         </a>
 
-        <nav class="site-nav">
+        <!-- Feature162: the menu is grouped; a group opens on click (details/summary). -->
+        <nav class="site-nav admin-nav">
 
             <a th:href="@{/admin}">
                 管理TOP
             </a>
 
-            <a th:href="@{/admin/products}">
-                商品管理
-            </a>
+            <details class="admin-menu">
+                <summary>注文・出荷</summary>
+                <div class="admin-menu-panel">
+                    <a th:href="@{/admin/orders}">注文管理</a>
+                    <a th:href="@{/admin/orders/action-required}">要対応注文一覧</a>
+                    <a th:href="@{/admin/order-holds}">出荷保留一覧</a>
+                    <a th:href="@{/admin/unpaid-orders}">決済未完了の注文一覧</a>
+                    <a th:href="@{/admin/emergency-shipments}">緊急出荷一覧</a>
+                    <a th:href="@{/admin/warehouse-exports}">倉庫向け出力</a>
+                    <a sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:href="@{/admin/warehouse-shipments}">倉庫出荷取込</a>
+                </div>
+            </details>
 
-            <a th:href="@{/admin/categories}">
-                カテゴリ管理
-            </a>
+            <details class="admin-menu" sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')">
+                <summary>決済</summary>
+                <div class="admin-menu-panel">
+                    <a th:href="@{/admin/payment-discrepancies}">決済要対応一覧</a>
+                    <a th:href="@{/admin/payment-discrepancy-audits}">決済監査履歴</a>
+                    <a th:href="@{/admin/payment-audit-notifications}">決済監査メール通知履歴</a>
+                </div>
+            </details>
 
-            <a th:href="@{/admin/products/new}">
-                商品登録
-            </a>
+            <details class="admin-menu">
+                <summary>商品</summary>
+                <div class="admin-menu-panel">
+                    <a th:href="@{/admin/products}">商品管理</a>
+                    <a th:href="@{/admin/products/new}">商品登録</a>
+                    <a th:href="@{/admin/products/inactive}">非公開商品</a>
+                    <a th:href="@{/admin/categories}">カテゴリ管理</a>
+                </div>
+            </details>
 
-            <a th:href="@{/admin/products/inactive}">
-                非公開商品
-            </a>
+            <details class="admin-menu">
+                <summary>顧客・お知らせ</summary>
+                <div class="admin-menu-panel">
+                    <a th:href="@{/admin/customers}">顧客管理</a>
+                    <a th:href="@{/admin/customer-notifications}">お客様へのメール通知</a>
+                    <a th:href="@{/admin/announcements}">お知らせ管理</a>
+                </div>
+            </details>
 
-            <a th:href="@{/admin/orders}">
-                注文管理
-            </a>
+            <details class="admin-menu">
+                <summary>履歴</summary>
+                <div class="admin-menu-panel">
+                    <a th:href="@{/admin/order-status-histories}">注文ステータス変更履歴</a>
+                    <a th:href="@{/admin/order-handling-status-histories}">注文対応状況変更履歴</a>
+                    <a th:href="@{/admin/order-assignee-histories/list}">担当管理者変更履歴</a>
+                    <a th:href="@{/admin/user-enabled-histories}">ユーザーアカウント状態変更履歴</a>
+                </div>
+            </details>
 
-            <a th:href="@{/admin/orders/action-required}">
-                要対応注文一覧
-            </a>
-
-            <a th:href="@{/admin/payment-discrepancies}">
-                決済要対応一覧
-            </a>
-
-            <a th:href="@{/admin/order-holds}">
-                出荷保留一覧
-            </a>
-
-            <a th:href="@{/admin/unpaid-orders}">
-                決済未完了の注文一覧
-            </a>
-
-            <a th:href="@{/admin/emergency-shipments}">
-                緊急出荷一覧
-            </a>
-
-            <a th:href="@{/admin/payment-discrepancy-audits}">
-                決済監査履歴
-            </a>
-
-            <a th:href="@{/admin/payment-audit-notifications}" sec:authorize="hasRole('ADMIN')">
-                決済監査メール通知履歴
-            </a>
-
-            <a th:href="@{/admin/operations}">
-                運用の状態
-            </a>
-
-            <a th:href="@{/admin/business-calendar}">
-                休業日カレンダー
-            </a>
-
-            <a th:href="@{/admin/order-status-histories}">
-                注文ステータス変更履歴
-            </a>
-
-            <a th:href="@{/admin/order-handling-status-histories}">
-                注文対応状況変更履歴
-            </a>
-
-            <a th:href="@{/admin/order-assignee-histories/list}">
-                担当管理者変更履歴
-            </a>
-
-            <a th:href="@{/admin/sales}">
-                売上ダッシュボード
-            </a>
-
-            <a th:href="@{/admin/customers}">
-                顧客管理
-            </a>
-
-            <a th:href="@{/admin/user-enabled-histories}">
-                ユーザーアカウント状態変更履歴
-            </a>
-
-            <a th:href="@{/admin/announcements}">
-                お知らせ管理
-            </a>
-
-            <a th:href="@{/admin/accounts}">
-                管理者アカウント
-            </a>
+            <details class="admin-menu" sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')">
+                <summary>運用・設定</summary>
+                <div class="admin-menu-panel">
+                    <a th:href="@{/admin/operations}">運用の状態</a>
+                    <a th:href="@{/admin/business-calendar}">休業日カレンダー</a>
+                    <a th:href="@{/admin/sales}">売上ダッシュボード</a>
+                    <a sec:authorize="hasRole('SYSTEM_ADMIN')" th:href="@{/admin/accounts}">管理者アカウント</a>
+                </div>
+            </details>
 
             <span sec:authorize="isAuthenticated()" class="login-user">
                 <span sec:authentication="name"></span>
                 さん
+                <span sec:authorize="hasRole('SYSTEM_ADMIN')" class="admin-role">（システム管理者）</span>
+                <span sec:authorize="hasRole('ADMIN') and !hasRole('SYSTEM_ADMIN')" class="admin-role">（業務管理者）</span>
+                <span sec:authorize="!hasAnyRole('ADMIN','SYSTEM_ADMIN')" class="admin-role">（運用担当者）</span>
             </span>
 
             <form th:action="@{/admin/logout}" method="post" class="inline-form">
@@ -117,6 +94,8 @@
             </form>
 
         </nav>
+
+        <script th:src="@{/js/admin-menu.js}" defer></script>
 
     </header>
 

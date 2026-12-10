@@ -76,7 +76,7 @@ class AdminCustomerServiceTest {
                 shippingAddressRepository,
                 orderRepository,
                 userEnabledHistoryService,
-                passwordResetService);
+                passwordResetService, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
     }
 
     @Test

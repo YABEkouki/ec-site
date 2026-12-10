@@ -55,8 +55,9 @@ class AdminUserDetailsServiceTest {
                 1,
                 userDetails.getAuthorities().size());
 
+        // Feature163: an account without a role set is a 運用担当者.
         assertEquals(
-                "ROLE_ADMIN",
+                "ROLE_OPERATOR",
                 userDetails.getAuthorities()
                         .iterator()
                         .next()
@@ -90,6 +91,7 @@ class AdminUserDetailsServiceTest {
         adminAccount.setUsername("admin");
         adminAccount.setPassword("encoded-password");
         adminAccount.setEnabled(false);
+        adminAccount.setRole(com.example.ecsite.entity.AdminRole.SYSTEM_ADMIN);
 
         when(adminAccountRepository.findByUsername("admin"))
                 .thenReturn(Optional.of(adminAccount));
@@ -102,12 +104,12 @@ class AdminUserDetailsServiceTest {
 
         assertFalse(userDetails.isEnabled());
 
+        // Feature163: a システム管理者 carries every lower role as well.
         assertEquals(
-                "ROLE_ADMIN",
-                userDetails.getAuthorities()
-                        .iterator()
-                        .next()
-                        .getAuthority());
+                java.util.List.of("ROLE_OPERATOR", "ROLE_ADMIN", "ROLE_SYSTEM_ADMIN"),
+                userDetails.getAuthorities().stream()
+                        .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                        .toList());
     }
 
 }

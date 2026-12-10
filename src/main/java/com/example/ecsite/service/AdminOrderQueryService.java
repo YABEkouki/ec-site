@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import com.example.ecsite.dto.ActionRequiredAgingSummary;
 import com.example.ecsite.dto.AdminActionRequiredOrderDto;
 import com.example.ecsite.dto.AdminAssigneeActionRequiredSummary;
@@ -38,10 +40,12 @@ import java.util.stream.Collectors;
  */
 @Service
 public class AdminOrderQueryService {
+    private final Clock clock;
 
     private final OrderRepository orderRepository;
 
-    public AdminOrderQueryService(OrderRepository orderRepository) {
+    public AdminOrderQueryService(OrderRepository orderRepository, Clock clock) {
+        this.clock = clock;
         this.orderRepository = orderRepository;
     }
 
@@ -132,7 +136,7 @@ public class AdminOrderQueryService {
         List<OrderHandlingStatus> handlingStatuses = resolveActionRequiredHandlingStatuses(
                 searchForm.getHandlingStatus());
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
 
         LocalDateTime elapsedCutoffExclusive = resolveElapsedCutoffExclusive(
                 searchForm.getMinElapsedDays(),
@@ -240,7 +244,7 @@ public class AdminOrderQueryService {
             AdminOrderAssigneeFilter assigneeFilter,
             Long assignedAdminAccountId) {
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
 
         LocalDateTime threeDaysCutoffExclusive = resolveElapsedCutoffExclusive(3, today);
 
@@ -418,7 +422,7 @@ public class AdminOrderQueryService {
 
     public List<AdminAssigneeActionRequiredSummary> getActionRequiredOrderCountsByAssignee() {
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
 
         LocalDateTime threeDaysCutoffExclusive = resolveElapsedCutoffExclusive(3, today);
 

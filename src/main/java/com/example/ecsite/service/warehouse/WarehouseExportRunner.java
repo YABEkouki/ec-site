@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.ecsite.repository.OrderRepository;
 import com.example.ecsite.service.calendar.BusinessDaysReader;
+import com.example.ecsite.service.order.evidence.OrderEditNotAdoptedReconciliationService;
 import com.example.ecsite.service.orderchange.OrderChangeFinalDecisionService;
 
 /**
@@ -40,6 +41,7 @@ public class WarehouseExportRunner {
     private final WarehouseExportBatchStore batches;
     private final WarehouseExportService exports;
     private final OrderChangeFinalDecisionService finalDecisions;
+    private final OrderEditNotAdoptedReconciliationService notAdoptedClosures;
     private final OrderRepository orders;
     private final LocalDate startDate;
     private final int pageSize;
@@ -47,7 +49,8 @@ public class WarehouseExportRunner {
     private final BusinessDaysReader calendar;
 
     public WarehouseExportRunner(WarehouseExportBatchStore batches, WarehouseExportService exports,
-            WarehouseExportHoldStore holds, OrderChangeFinalDecisionService finalDecisions, OrderRepository orders,
+            WarehouseExportHoldStore holds, OrderChangeFinalDecisionService finalDecisions,
+            OrderEditNotAdoptedReconciliationService notAdoptedClosures, OrderRepository orders,
             BusinessDaysReader calendar,
             @Value("${app.warehouse-export.start-date:}") String startDate,
             @Value("${app.warehouse-export.page-size:100}") int pageSize) {
@@ -56,6 +59,7 @@ public class WarehouseExportRunner {
         this.exports = exports;
         this.holds = holds;
         this.finalDecisions = finalDecisions;
+        this.notAdoptedClosures = notAdoptedClosures;
         this.orders = orders;
         this.calendar = calendar;
         this.startDate = startDate == null || startDate.isBlank() ? null : LocalDate.parse(startDate.trim());
@@ -99,6 +103,14 @@ public class WarehouseExportRunner {
             finalDecisions.finalizeDue(1000);
         } catch (RuntimeException deferred) {
             log.warn("Order change final decisions deferred before warehouse export. businessDate={}", businessDate);
+        }
+        // Feature159: a bulk order edit unwound before 14:05 keeps its admission open until the Feature130-B closure
+        // runs after the NOT_ADOPTED decision just recorded. Close it now (database only, no provider call), so the
+        // order is not held by this batch because the closure scheduler happened to run a moment later.
+        try {
+            notAdoptedClosures.closeUnwoundDue(1000);
+        } catch (RuntimeException deferred) {
+            log.warn("Not-adopted order edit closures deferred before warehouse export. businessDate={}", businessDate);
         }
         int exported = 0, held = 0, failed = 0;
         long after = 0;

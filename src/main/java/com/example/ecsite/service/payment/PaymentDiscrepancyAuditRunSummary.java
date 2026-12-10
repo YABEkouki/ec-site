@@ -53,6 +53,9 @@ public record PaymentDiscrepancyAuditRunSummary(
                 // A whole-run exception can occur even after every candidate was processed.
                 // Counts alone cannot establish where that exception occurred.
                 case EXECUTION_ABORTED -> status == PaymentDiscrepancyAuditRunStatus.FAILED;
+                // What the stopped process had processed is unknown, so no counts are claimed.
+                case PROCESS_STOPPED -> status == PaymentDiscrepancyAuditRunStatus.FAILED
+                        && candidateCount == null;
             };
             if (!compatible) {
                 throw new IllegalArgumentException("Error classification contradicts the run status or counts");

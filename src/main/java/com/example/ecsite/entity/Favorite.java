@@ -1,5 +1,7 @@
 package com.example.ecsite.entity;
 
+import com.example.ecsite.config.TokyoTime;
+
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -34,7 +36,7 @@ public class Favorite {
 
     @PrePersist
     public void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = TokyoTime.now();
     }
 
     public Long getId() {

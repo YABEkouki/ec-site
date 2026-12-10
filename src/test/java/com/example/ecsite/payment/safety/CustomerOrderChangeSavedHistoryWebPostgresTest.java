@@ -54,6 +54,8 @@ class CustomerOrderChangeSavedHistoryWebPostgresTest {
         properties.add("spring.datasource.username", database::getUsername);
         properties.add("spring.datasource.password", database::getPassword);
         properties.add("spring.flyway.target", () -> "107"); // Feature140: writes legacy increases.
+        // Feature163: entities map columns added after V107 (admin_accounts.role); this class never loads them.
+        properties.add("spring.jpa.hibernate.ddl-auto", () -> "none");
         properties.add("spring.flyway.url", database::getJdbcUrl);
         properties.add("spring.flyway.user", database::getUsername);
         properties.add("spring.flyway.password", database::getPassword);

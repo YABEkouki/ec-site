@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import java.time.Clock;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -15,6 +17,7 @@ import com.example.ecsite.repository.EmailVerificationTokenRepository;
 
 @Service
 public class EmailVerificationService {
+    private final Clock clock;
 
     private static final int TOKEN_VALID_HOURS = 24;
     private static final int RESEND_COOLDOWN_SECONDS = 60;
@@ -26,7 +29,9 @@ public class EmailVerificationService {
     public EmailVerificationService(
             EmailVerificationTokenRepository tokenRepository,
             UserService userService,
-            SecureTokenService secureTokenService) {
+            SecureTokenService secureTokenService,
+            Clock clock) {
+        this.clock = clock;
         this.tokenRepository = tokenRepository;
         this.userService = userService;
         this.secureTokenService = secureTokenService;
@@ -45,7 +50,7 @@ public class EmailVerificationService {
             throw new EmailAlreadyVerifiedException();
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         tokenRepository
                 .findTopByUserIdOrderByCreatedAtDesc(userId)
@@ -103,7 +108,7 @@ public class EmailVerificationService {
             return EmailVerificationResult.USED;
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         if (token.getExpiresAt().isBefore(now)) {
             return EmailVerificationResult.EXPIRED;

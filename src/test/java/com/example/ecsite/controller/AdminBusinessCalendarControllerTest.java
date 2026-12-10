@@ -47,6 +47,12 @@ class AdminBusinessCalendarControllerTest {
     @Autowired private MockMvc mvc;
     @MockitoBean private BusinessCalendarService calendar;
     @MockitoBean private AdminUserDetailsService adminUserDetailsService;
+
+    /** Feature163: the mocked account store keeps the signed-in administrator as they are (AdminSessionRefreshFilter). */
+    @org.junit.jupiter.api.BeforeEach void keepSignedInAdmin() {
+        org.mockito.Mockito.when(adminUserDetailsService.reload(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
     @MockitoBean private CustomUserDetailsService customUserDetailsService;
     @MockitoBean private AdminAuthenticationSuccessHandler adminAuthenticationSuccessHandler;
     @MockitoBean private CustomerAuthenticationSuccessHandler customerAuthenticationSuccessHandler;

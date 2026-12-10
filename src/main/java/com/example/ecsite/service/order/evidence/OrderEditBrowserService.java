@@ -126,6 +126,14 @@ public class OrderEditBrowserService {
         this.cardStartEligibility = cardStartEligibility;
     }
 
+    // Feature160: the shared Clock bean; hand-built fixtures keep the system clock.
+    private java.time.Clock clock = java.time.Clock.systemUTC();
+
+    @Autowired
+    void setClock(java.time.Clock clock) {
+        this.clock = java.util.Objects.requireNonNull(clock);
+    }
+
     public OrderEditPreviewService.PageContext load(long order) {
         return previews.load(order, customer());
     }
@@ -393,7 +401,7 @@ public class OrderEditBrowserService {
                 || !UNSETTLED_AUTHORIZATION.equals(row.get("review_reason"))
                 || !(row.get("automatic_until") instanceof Timestamp until)) return null;
         var by = until.toInstant().plus(closure.after()).plus(closure.fixedDelay());
-        if (!by.isAfter(Instant.now())) return null;
+        if (!by.isAfter(clock.instant())) return null;
         return LocalDateTime.ofInstant(by, ZoneId.of("Asia/Tokyo"));
     }
 

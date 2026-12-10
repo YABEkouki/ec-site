@@ -1,5 +1,7 @@
 package com.example.ecsite.entity;
 
+import com.example.ecsite.config.TokyoTime;
+
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -49,14 +51,14 @@ public class Announcement {
 
     @PrePersist
     void prePersist() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = TokyoTime.now();
         createdAt = now;
         updatedAt = now;
     }
 
     @PreUpdate
     void preUpdate() {
-        updatedAt = LocalDateTime.now();
+        updatedAt = TokyoTime.now();
     }
 
     public Long getId() {
@@ -122,13 +124,13 @@ public class Announcement {
     public boolean isScheduled() {
         return published
                 && publishedAt != null
-                && publishedAt.isAfter(LocalDateTime.now());
+                && publishedAt.isAfter(TokyoTime.now());
     }
 
     public boolean isCurrentlyPublished() {
         return published
                 && publishedAt != null
-                && !publishedAt.isAfter(LocalDateTime.now());
+                && !publishedAt.isAfter(TokyoTime.now());
     }
 
 }

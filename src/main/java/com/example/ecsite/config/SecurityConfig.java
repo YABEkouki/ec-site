@@ -1,6 +1,7 @@
 package com.example.ecsite.config;
 
 import com.example.ecsite.security.AdminAuthenticationSuccessHandler;
+import com.example.ecsite.security.AdminSessionRefreshFilter;
 import com.example.ecsite.security.CustomerAuthenticationSuccessHandler;
 import com.example.ecsite.service.AdminUserDetailsService;
 import com.example.ecsite.service.CustomUserDetailsService;
@@ -11,14 +12,43 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 @Configuration
 public class SecurityConfig {
+
+    /** Feature163: screens for 業務管理者 and システム管理者 only (every method). */
+    static final String[] BUSINESS_ADMIN_PATHS = {
+            "/admin/payment-discrepancies", "/admin/payment-discrepancies/**",
+            "/admin/payment-discrepancy-audits", "/admin/payment-discrepancy-audits/**",
+            "/admin/payment-audit-notifications", "/admin/payment-audit-notifications/**",
+            "/admin/operations", "/admin/operations/**",
+            "/admin/business-calendar", "/admin/business-calendar/**",
+            "/admin/sales", "/admin/sales/**",
+            "/admin/warehouse-shipments", "/admin/warehouse-shipments/**",
+            "/admin/customers/*/enabled",
+    };
+
+    /** Feature163: payment-moving and shipping-control actions on orders (業務管理者 and システム管理者 only). */
+    static final String[] BUSINESS_ADMIN_POSTS = {
+            "/admin/orders/*/capture-and-ship",
+            "/admin/orders/*/cancel",
+            "/admin/orders/*/cancel-expired-authorization",
+            "/admin/orders/*/close-unpaid",
+            "/admin/orders/*/close-unfinished-change",
+            "/admin/orders/*/close-expired-change",
+            "/admin/orders/*/confirm-abort-cancel",
+            "/admin/orders/*/capture/requery",
+            "/admin/orders/*/start-shipping-preparation",
+            "/admin/orders/*/stop-shipment",
+            "/admin/orders/*/stop-shipment/**",
+    };
 
     @Bean
     @Order(1)
@@ -37,8 +67,18 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/admin/login")
                         .permitAll()
+                        // Feature163 (docs/feature163/admin-roles.md ch.5.3)
+                        .requestMatchers("/admin/accounts", "/admin/accounts/**")
+                        .hasRole("SYSTEM_ADMIN")
+                        .requestMatchers(BUSINESS_ADMIN_PATHS)
+                        .hasAnyRole("ADMIN", "SYSTEM_ADMIN")
+                        .requestMatchers(HttpMethod.POST, BUSINESS_ADMIN_POSTS)
+                        .hasAnyRole("ADMIN", "SYSTEM_ADMIN")
                         .anyRequest()
-                        .hasRole("ADMIN"))
+                        .hasAnyRole("OPERATOR", "ADMIN", "SYSTEM_ADMIN"))
+                .addFilterBefore(
+                        new AdminSessionRefreshFilter(adminUserDetailsService),
+                        AuthorizationFilter.class)
                 .formLogin(form -> form
                         .loginPage("/admin/login")
                         .loginProcessingUrl("/admin/login")
@@ -76,6 +116,7 @@ public class SecurityConfig {
                                 "/password/reset",
                                 "/403",
                                 "/css/**",
+                                "/js/admin-menu.js",
                                 "/favicon.ico",
                                 "/product-images/**",
                                 "/webhooks/payjp")

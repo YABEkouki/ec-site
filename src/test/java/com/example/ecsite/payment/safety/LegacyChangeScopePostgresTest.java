@@ -55,7 +55,9 @@ class LegacyChangeScopePostgresTest {
             rows.put(table,t.db.jdbc.queryForObject("select coalesce(jsonb_agg(to_jsonb(r) order by to_jsonb(r)::text),'[]'::jsonb)::text from "+table+" r",String.class));
         return rows;
     }
-    AdminUserDetails admin(){return new AdminUserDetails(9L,"admin","unused",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));}
+    /** Feature163: a real 業務管理者 (the role is read from the database on every admin request). */
+    AdminUserDetails admin(){var a=com.example.ecsite.support.EmergencyShippingFixtures.ensurePermittedAdmin(t.db.jdbc,"legacy-scope-admin");
+        return new AdminUserDetails(a.id(),a.username(),"unused",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));}
     void assertHidden(long order,long customer,UUID op) throws Exception {
         var before=saved();clearInvocations(gateway);
         var owner=user(new CustomUserDetails(customer,"customer","unused",true,List.of(new SimpleGrantedAuthority("ROLE_USER"))));

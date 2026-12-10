@@ -26,6 +26,9 @@ class SecurityConfigTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @Test
     void unauthenticatedUserIsRedirectedToAdminLoginForAdminPage()
             throws Exception {
@@ -109,14 +112,20 @@ class SecurityConfigTest {
     void adminCanAccessAdminAccountPage()
             throws Exception {
 
+        // Feature163: a real システム管理者 (the role is read from the database on every admin request).
+        String username = "security-" + java.util.UUID.randomUUID();
+        long id = jdbc.queryForObject("""
+                insert into admin_accounts(username,password,enabled,created_at,updated_at,role)
+                values (?,'unused',true,localtimestamp,localtimestamp,'SYSTEM_ADMIN') returning id
+                """, Long.class, username);
         AdminUserDetails adminUserDetails = new AdminUserDetails(
-                1L,
-                "admin",
+                id,
+                username,
                 "encoded-password",
                 true,
                 List.of(
                         new SimpleGrantedAuthority(
-                                "ROLE_ADMIN")));
+                                "ROLE_SYSTEM_ADMIN")));
 
         mockMvc.perform(
                 get("/admin/accounts")

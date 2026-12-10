@@ -29,6 +29,12 @@ class AdminPaymentAuditNotificationManualResendControllerTest {
     @MockitoBean AdminPaymentAuditNotificationManualResendViewService views;
     @MockitoBean AdminPaymentAuditNotificationManualResendService acceptance;
     @MockitoBean AdminUserDetailsService adminUserDetailsService;
+
+    /** Feature163: the mocked account store keeps the signed-in administrator as they are (AdminSessionRefreshFilter). */
+    @org.junit.jupiter.api.BeforeEach void keepSignedInAdmin() {
+        org.mockito.Mockito.when(adminUserDetailsService.reload(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
     @MockitoBean CustomUserDetailsService customUserDetailsService;
     @MockitoBean AdminAuthenticationSuccessHandler adminAuthenticationSuccessHandler;
     @MockitoBean CustomerAuthenticationSuccessHandler customerAuthenticationSuccessHandler;

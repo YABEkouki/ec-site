@@ -36,6 +36,12 @@ class AdminPaymentAuditNotificationControllerTest {
     @MockitoBean AdminPaymentAuditNotificationService service;
     @MockitoBean AdminPaymentAuditNotificationHandlingService handlingService;
     @MockitoBean AdminUserDetailsService adminUserDetailsService;
+
+    /** Feature163: the mocked account store keeps the signed-in administrator as they are (AdminSessionRefreshFilter). */
+    @org.junit.jupiter.api.BeforeEach void keepSignedInAdmin() {
+        org.mockito.Mockito.when(adminUserDetailsService.reload(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
     @MockitoBean CustomUserDetailsService customUserDetailsService;
     @MockitoBean AdminAuthenticationSuccessHandler adminAuthenticationSuccessHandler;
     @MockitoBean CustomerAuthenticationSuccessHandler customerAuthenticationSuccessHandler;
@@ -43,7 +49,8 @@ class AdminPaymentAuditNotificationControllerTest {
         when(service.search(any(),anyInt(),anyInt())).thenAnswer(a -> Page.empty(PageRequest.of(0,a.getArgument(2))));
     }
     private String html(String query) throws Exception {
-        return mvc.perform(get(URL+query).with(user("admin").roles("ADMIN")))
+        // Feature163: a システム管理者, so the shared header shows every menu.
+        return mvc.perform(get(URL+query).with(user("admin").roles("OPERATOR","ADMIN","SYSTEM_ADMIN")))
             .andExpect(status().isOk()).andExpect(view().name("admin/payment-audit-notifications/list"))
             .andReturn().getResponse().getContentAsString();
     }
@@ -173,6 +180,23 @@ class AdminPaymentAuditNotificationControllerTest {
         assertThat(header.indexOf("決済監査履歴")).isLessThan(header.indexOf("決済監査メール通知履歴"));
         assertThat(header.indexOf("決済監査メール通知履歴")).isLessThan(header.indexOf("注文ステータス変更履歴"));
         assertThat(header).contains("ECサイト管理","/admin/logout","ログアウト");
+    }
+    @Test void adminMenuScriptIsServedWithoutLogin() throws Exception {
+        String script=mvc.perform(get("/js/admin-menu.js")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(script).contains("admin-menu","Escape");
+    }
+    @Test void sharedHeaderGroupsTheMenuAndLinksThePagesOnlyTheTopPageLinkedBefore() throws Exception {
+        String body=html("");
+        String header=body.substring(body.indexOf("<header"),body.indexOf("</header>"));
+        var groups=java.util.regex.Pattern.compile("<details class=\"admin-menu\">\\s*<summary>(.*?)</summary>(.*?)</details>",java.util.regex.Pattern.DOTALL).matcher(header);
+        java.util.Map<String,String> byGroup=new java.util.LinkedHashMap<>();
+        while(groups.find()) byGroup.put(groups.group(1).trim(),groups.group(2));
+        assertThat(byGroup.keySet()).containsExactly("注文・出荷","決済","商品","顧客・お知らせ","履歴","運用・設定");
+        assertThat(byGroup.get("注文・出荷")).contains("href=\"/admin/orders\"","href=\"/admin/warehouse-exports\">倉庫向け出力<","href=\"/admin/warehouse-shipments\">倉庫出荷取込<");
+        assertThat(byGroup.get("決済")).contains("href=\"/admin/payment-discrepancies\"","href=\"/admin/payment-audit-notifications\"");
+        assertThat(byGroup.get("顧客・お知らせ")).contains("href=\"/admin/customer-notifications\">お客様へのメール通知<");
+        assertThat(byGroup.get("運用・設定")).contains("href=\"/admin/operations\"","href=\"/admin/accounts\"");
+        assertThat(header).doesNotContain("<details open").contains("src=\"/js/admin-menu.js\"");
     }
     @Test void auditShortcutKeepsNotificationSearchAndPaging() throws Exception {
         doReturn(new PageImpl<>(List.of(item(PaymentAuditNotificationStatus.SENT,false)),PageRequest.of(1,20),61))
