@@ -37,6 +37,8 @@ public class AdminAccountService {
             "運用担当者には緊急出荷の権限を付けられません。";
     static final String SELF_ROLE_MESSAGE =
             "ログイン中の管理者アカウントの権限と緊急出荷の権限は変更できません。";
+    public static final String DELETED_ACCOUNT_MESSAGE =
+            "削除済みの管理者アカウントは変更できません。";
 
     public AdminAccountService(
             AdminAccountRepository adminAccountRepository,
@@ -56,11 +58,19 @@ public class AdminAccountService {
 
     @Transactional(readOnly = true)
     public Page<AdminAccount> findPage(int page) {
-        return adminAccountRepository.findAll(
-                PageRequest.of(
-                        page,
-                        10,
-                        Sort.by(AdminAccount::getId).ascending()));
+        return findPage(page, true);
+    }
+
+    /** Feature164: deleted accounts are listed only when asked for. */
+    @Transactional(readOnly = true)
+    public Page<AdminAccount> findPage(int page, boolean includeDeleted) {
+        PageRequest request = PageRequest.of(
+                page,
+                10,
+                Sort.by(AdminAccount::getId).ascending());
+        return includeDeleted
+                ? adminAccountRepository.findAll(request)
+                : adminAccountRepository.findByDeletedAtIsNull(request);
     }
 
     @Transactional(readOnly = true)
@@ -143,6 +153,9 @@ public class AdminAccountService {
             Long loginAdminId) {
 
         AdminAccount adminAccount = findById(id);
+        if (adminAccount.isDeleted()) {
+            throw new IllegalArgumentException(DELETED_ACCOUNT_MESSAGE);
+        }
         String username = normalizeUsername(form.getUsername());
 
         if (adminAccountRepository.existsByUsernameAndIdNot(username, id)) {
@@ -209,6 +222,10 @@ public class AdminAccountService {
         if (message.contains("f163_keep_system_admin")
                 || message.contains("At least one enabled SYSTEM_ADMIN")) {
             return new IllegalArgumentException(LAST_SYSTEM_ADMIN_MESSAGE, e);
+        }
+        if (message.contains("f164_deleted_account_frozen")
+                || message.contains("deleted administrator account cannot be changed")) {
+            return new IllegalArgumentException(DELETED_ACCOUNT_MESSAGE, e);
         }
         if (message.contains("admin_accounts_emergency_role_check")) {
             return new IllegalArgumentException(EMERGENCY_ROLE_MESSAGE, e);

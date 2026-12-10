@@ -81,7 +81,7 @@
                     <option value="">選択してください</option>
 
                     <option th:each="admin : ${adminAccounts}" th:value="${admin.id}" th:text="${admin.username
-                    + (admin.enabled ? '' : '（無効）')}">
+                    + (admin.deleted ? '（削除済み）' : (admin.enabled ? '' : '（無効）'))}">
                     </option>
                 </select>
             </div>
