@@ -114,6 +114,7 @@ class AdminAccountControllerTest {
                 .thenReturn(false);
 
         String viewName = adminAccountController.create(
+                null,
                 form,
                 bindingResult,
                 redirectAttributes);
@@ -123,7 +124,7 @@ class AdminAccountControllerTest {
                 viewName);
 
         verify(adminAccountService)
-                .create(form);
+                .create(form, null);
 
         verify(redirectAttributes)
                 .addFlashAttribute(
@@ -143,6 +144,7 @@ class AdminAccountControllerTest {
                 .thenReturn(true);
 
         String viewName = adminAccountController.create(
+                null,
                 form,
                 bindingResult,
                 redirectAttributes);
@@ -158,7 +160,7 @@ class AdminAccountControllerTest {
                         "パスワードが一致しません。");
 
         verify(adminAccountService, never())
-                .create(form);
+                .create(form, null);
     }
 
     @Test
@@ -177,9 +179,10 @@ class AdminAccountControllerTest {
                         new IllegalArgumentException(
                                 "このユーザー名は既に使用されています。"))
                 .when(adminAccountService)
-                .create(form);
+                .create(form, null);
 
         String viewName = adminAccountController.create(
+                null,
                 form,
                 bindingResult,
                 redirectAttributes);

@@ -17,6 +17,10 @@
             ユーザー名またはパスワードが正しくありません。
         </p>
 
+        <p th:if="${param.disabled}" class="message-error">
+            アカウントが無効になったため、ログアウトしました。
+        </p>
+
         <p th:if="${param.logout}" class="message-success">
             ログアウトしました。
         </p>

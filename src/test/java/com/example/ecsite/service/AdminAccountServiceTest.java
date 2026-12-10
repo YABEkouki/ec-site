@@ -42,6 +42,9 @@ class AdminAccountServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @Test
     void createNormalizesUsernameAndCreatesEnabledAccount() {
 
@@ -57,7 +60,7 @@ class AdminAccountServiceTest {
 
         AdminAccountService service = createService();
 
-        service.create(form);
+        service.create(form, null);
 
         ArgumentCaptor<AdminAccount> captor = ArgumentCaptor.forClass(AdminAccount.class);
 
@@ -91,7 +94,7 @@ class AdminAccountServiceTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.create(form));
+                () -> service.create(form, null));
 
         verify(adminAccountRepository, never())
                 .saveAndFlush(any(AdminAccount.class));
@@ -118,7 +121,7 @@ class AdminAccountServiceTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.create(form));
+                () -> service.create(form, null));
     }
 
     @Test
@@ -295,7 +298,7 @@ class AdminAccountServiceTest {
     private AdminAccountService createService() {
         return new AdminAccountService(
                 adminAccountRepository,
-                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
+                passwordEncoder, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE), jdbcTemplate);
     }
 
     private AdminAccountCreateForm createForm(

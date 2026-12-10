@@ -257,7 +257,7 @@
 
 ## 5. 運用の中で使う操作（環境変数は要らない）
 
-どちらも、出荷の緊急対応の権限（`admin_accounts.emergency_shipping_allowed`）を持つ管理者だけが変更できる。
+どちらも、出荷の緊急対応の権限（`admin_accounts.emergency_shipping_allowed`）を持つ管理者だけが変更できる。この権限は、システム管理者が管理者アカウントの画面で付け外しする。持てるのは業務管理者とシステム管理者だけ（Feature163）。
 
 ### 5.1 休業日カレンダー（Feature150、V116〜V118）
 

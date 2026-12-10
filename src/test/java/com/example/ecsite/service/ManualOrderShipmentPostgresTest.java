@@ -347,8 +347,8 @@ class ManualOrderShipmentPostgresTest {
         var beforePaid=state(paid); var beforeOrdered=state(ordered);
         for (String url:List.of("/admin/orders/"+paid.id()+"/ship","/admin/orders/"+ordered.id()+"/pay","/admin/orders/"+ordered.id()+"/ship","/admin/orders/"+paid.id()+"/pay")) {
             mvc.perform(post(url).with(csrf())).andExpect(status().isFound()).andExpect(redirectedUrl("/admin/login"));
-            mvc.perform(post(url).with(user(actor(9,"shipper")))).andExpect(status().isForbidden());
-            mvc.perform(post(url).with(user(actor(9,"shipper"))).with(csrf()).param("internalNote","web-note"))
+            mvc.perform(post(url).with(user(actor(PREPARER.id(),PREPARER.username())))).andExpect(status().isForbidden());
+            mvc.perform(post(url).with(user(actor(PREPARER.id(),PREPARER.username()))).with(csrf()).param("internalNote","web-note"))
                     .andExpect(status().isNotFound());
         }
         assertThat(state(paid)).isEqualTo(beforePaid); assertThat(state(ordered)).isEqualTo(beforeOrdered);

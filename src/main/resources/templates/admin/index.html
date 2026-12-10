@@ -101,7 +101,7 @@
                         <strong th:text="${openPaymentDiscrepancyCount}">0</strong>
                     </td>
                     <td>
-                        <a th:href="@{/admin/payment-discrepancies}">
+                        <a sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:href="@{/admin/payment-discrepancies}">
                             <strong>一覧を見る</strong>
                         </a>
                     </td>
@@ -245,7 +245,7 @@
                     <td><strong>倉庫出荷取込み</strong></td>
                     <td>倉庫からの出荷済CSVの取込みと処理結果</td>
                     <td>
-                        <a th:href="@{/admin/warehouse-shipments}">
+                        <a sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:href="@{/admin/warehouse-shipments}">
                             <strong>一覧を見る</strong>
                         </a>
                     </td>

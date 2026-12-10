@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Feature158: admin accounts directly in the database, for when the admin screen cannot be used.
 #   admin-account.sh create         '<psql connection string as ecsite_app>' <admin username>
-#       The first admin of a new environment (with the emergency shipping permission). Other admins are
+#       The first admin of a new environment (システム管理者 with the emergency shipping permission). Other admins are
 #       created on the admin screen.
 #   admin-account.sh reset-password '<psql connection string as ecsite_app>' <admin username>
 #       A new password for an existing admin, for example when every admin has forgotten theirs. Nothing
@@ -29,8 +29,8 @@ printable='^[[:print:]]+$'
 hash="f158_admin_tools.crypt(:'admin_password', f158_admin_tools.gen_salt('bf', 10))"
 now="timezone('Asia/Tokyo', clock_timestamp())"
 if [[ $mode == create ]]; then
-    change="INSERT INTO admin_accounts (username, password, enabled, created_at, updated_at, emergency_shipping_allowed)
-VALUES (:'admin_username', $hash, TRUE, $now, $now, TRUE);"
+    change="INSERT INTO admin_accounts (username, password, enabled, created_at, updated_at, emergency_shipping_allowed, role)
+VALUES (:'admin_username', $hash, TRUE, $now, $now, TRUE, 'SYSTEM_ADMIN');"
     done_message='Created the admin account.'
 else
     # No matching row: \gset fails, psql stops and the transaction is never committed.
