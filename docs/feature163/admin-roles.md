@@ -7,16 +7,19 @@
 
 | 権限 | 値 | できること |
 |---|---|---|
-| 運用担当 | `OPERATOR` | 注文・出荷の確認と日々の対応、商品、お知らせ、顧客対応、履歴 |
-| 管理者 | `ADMIN` | 運用担当のすべて ＋ 決済のメニュー、決済が動く操作、運用・設定、売上 |
-| SuperUser | `SUPER` | すべて ＋ 管理者アカウントの追加・権限の変更・停止、緊急出荷の権限の付け外し |
+| 運用担当者 | `OPERATOR` | 注文・出荷の確認と日々の対応、商品、お知らせ、顧客対応、履歴 |
+| 業務管理者 | `ADMIN` | 運用担当者のすべて ＋ 決済のメニュー、決済が動く操作、運用・設定、売上 |
+| システム管理者 | `SYSTEM_ADMIN` | すべて ＋ 管理者アカウントの追加・権限の変更・停止、緊急出荷の権限の付け外し |
 
 ## 2. 決まったこと（2026-12-10）
 
+0. 名前は「運用担当者 / 業務管理者 / システム管理者」、値は `OPERATOR` / `ADMIN` / `SYSTEM_ADMIN`。
+   業務管理者とシステム管理者の差は、管理者アカウントの管理（追加・権限の変更・停止）と緊急出荷の権限の付け外しだけ。
+
 1. 緊急出荷の権限（`admin_accounts.emergency_shipping_allowed`）は、権限とは別の列のまま残す。
-   SuperUser が管理者アカウントの画面で付け外しできるようにする。持てるのは管理者と SuperUser だけ。
-2. 運用担当は、決済が動く操作（売上確定と出荷、取消、未払いのクローズ、期限切れのオーソリ取消、売上確定の再照会など）をできない。
-3. 移行のとき、今いる管理者は全員 SuperUser にする。`deploy/bin/admin-account.sh create` で作る最初の管理者も SuperUser にする。
+   システム管理者 が管理者アカウントの画面で付け外しできるようにする。持てるのは管理者と システム管理者 だけ。
+2. 運用担当者は、決済が動く操作（売上確定と出荷、取消、未払いのクローズ、期限切れのオーソリ取消、売上確定の再照会など）をできない。
+3. 移行のとき、今いる管理者は全員 システム管理者 にする。`deploy/bin/admin-account.sh create` で作る最初の管理者も システム管理者 にする。
 
 ## 3. 今の作り（調べたこと）
 
@@ -34,16 +37,16 @@
 
 ```sql
 ALTER TABLE admin_accounts ADD COLUMN role VARCHAR(20);
-UPDATE admin_accounts SET role = 'SUPER';
+UPDATE admin_accounts SET role = 'SYSTEM_ADMIN';
 ALTER TABLE admin_accounts ALTER COLUMN role SET NOT NULL,
     ALTER COLUMN role SET DEFAULT 'OPERATOR',
-    ADD CONSTRAINT admin_accounts_role_check CHECK (role IN ('OPERATOR', 'ADMIN', 'SUPER')),
+    ADD CONSTRAINT admin_accounts_role_check CHECK (role IN ('OPERATOR', 'ADMIN', 'SYSTEM_ADMIN')),
     ADD CONSTRAINT admin_accounts_emergency_role_check
-        CHECK (NOT emergency_shipping_allowed OR role IN ('ADMIN', 'SUPER'));
+        CHECK (NOT emergency_shipping_allowed OR role IN ('ADMIN', 'SYSTEM_ADMIN'));
 ```
 
-- 何も指定せずに作ったアカウントは、いちばん弱い運用担当になる。
-- 運用担当は緊急出荷の権限を持てない。DB の CHECK で止める。
+- 何も指定せずに作ったアカウントは、いちばん弱い運用担当者になる。
+- 運用担当者は緊急出荷の権限を持てない。DB の CHECK で止める。
 
 ### 4.2 誰が変えたかを残す
 
@@ -53,22 +56,22 @@ ALTER TABLE admin_accounts ALTER COLUMN role SET NOT NULL,
 - 画面から変えるときは、同じトランザクションの中で `set_config('ecsite.actor_admin_account_id', <id>, true)` を呼ぶ。トリガーはこれを読む。
   SQL で直接変えたときは NULL のまま（今と同じく DB ユーザーが残る）。
 
-### 4.3 SuperUser が 0 人にならないようにする
+### 4.3 システム管理者 が 0 人にならないようにする
 
-- 有効な SuperUser が 1 人もいなくなる変更（最後の SuperUser の権限を下げる、停止する）を、DB のトリガーで止める。
+- 有効な システム管理者 が 1 人もいなくなる変更（最後の システム管理者 の権限を下げる、停止する）を、DB のトリガーで止める。
 - 画面でも、先に分かりやすいメッセージで止める。
 
 ## 5. アプリ
 
 ### 5.1 ログインのときの権限
 
-権限ごとに、下の権限もまとめて付ける。サービスの中の `ROLE_ADMIN` の確かめは、そのまま「管理者以上」の意味になる。
+権限ごとに、下の権限もまとめて付ける。サービスの中の `ROLE_ADMIN` の確かめは、そのまま「業務管理者以上」の意味になる。
 
 | 権限 | 付ける authority |
 |---|---|
-| 運用担当 | `ROLE_OPERATOR` |
-| 管理者 | `ROLE_OPERATOR`, `ROLE_ADMIN` |
-| SuperUser | `ROLE_OPERATOR`, `ROLE_ADMIN`, `ROLE_SUPER` |
+| 運用担当者 | `ROLE_OPERATOR` |
+| 業務管理者 | `ROLE_OPERATOR`, `ROLE_ADMIN` |
+| システム管理者 | `ROLE_OPERATOR`, `ROLE_ADMIN`, `ROLE_SYSTEM_ADMIN` |
 
 ### 5.2 権限の変更をすぐ効かせる
 
@@ -80,7 +83,7 @@ ALTER TABLE admin_accounts ALTER COLUMN role SET NOT NULL,
 
 URL で止める（SecurityConfig）。ボタンやメニューは、使えない人には出さない。
 
-| 画面・操作 | 運用担当 | 管理者 | SuperUser |
+| 画面・操作 | 運用担当者 | 業務管理者 | システム管理者 |
 |---|---|---|---|
 | 管理TOP、自分のアカウント（`/admin/account`） | ○ | ○ | ○ |
 | 注文の一覧・詳細・要対応・保留・未払い・緊急出荷の一覧 | ○ | ○ | ○ |
@@ -98,30 +101,30 @@ URL で止める（SecurityConfig）。ボタンやメニューは、使えな�
 | 運用（`/admin/operations`）、営業日カレンダーの表示、売上 | × | ○ | ○ |
 | 管理者アカウントの一覧・追加・編集（権限、緊急出荷の権限、停止） | × | × | ○ |
 
-- 運用担当が × の URL を開いたときは、403 の画面（「この操作の権限がありません」）を出す。
+- 運用担当者が × の URL を開いたときは、403 の画面（「この操作の権限がありません」）を出す。
 - お客様側のヘッダーの「管理画面へ」リンクは `hasRole('OPERATOR')` にする。
 
 ### 5.4 管理者アカウントの画面
 
 - 一覧に権限と緊急出荷の権限を出す。
 - 追加と編集で、権限（3 つから選ぶ）と緊急出荷の権限（チェック）を変えられる。
-  運用担当を選んだときは、緊急出荷の権限は付けられない。
+  運用担当者を選んだときは、緊急出荷の権限は付けられない。
 - 自分自身の権限の変更と停止はできない（今も自分の停止はできない作りなので、それに合わせる）。
 - 緊急出荷の権限は、JPA ではなく JdbcTemplate で書く（エンティティの列は今どおり読み取り専用）。
 
 ### 5.5 運用の道具とドキュメント
 
-- `deploy/bin/admin-account.sh create` は `role = 'SUPER'` で作る。
+- `deploy/bin/admin-account.sh create` は `role = 'SYSTEM_ADMIN'` で作る。
 - `docs/operations/production-enabling.md` と AWS の手順書の、緊急出荷の権限を SQL で付ける説明を、画面での操作に直す（SQL での付け外しも引き続き使える）。
 
 ## 6. テスト
 
-- V124：移行後の全員が SuperUser、CHECK 2 つ、履歴トリガー（作成・変更・操作した管理者・SQL のとき NULL）、追記のみ、最後の SuperUser の保護。
+- V124：移行後の全員が システム管理者、CHECK 2 つ、履歴トリガー（作成・変更・操作した管理者・SQL のとき NULL）、追記のみ、最後の システム管理者 の保護。
 - ログイン：権限ごとの authority。
 - 振り分け：上の表の代表的な URL を、3 つの権限で開いて 200 / 403 を確かめる（GET と POST）。
 - 権限の変更をすぐ効かせる：権限を下げたあとの次のリクエストで 403、停止したあとはログイン画面へ。
 - 画面：権限ごとにメニューとボタンが出ない。アカウント画面で権限と緊急出荷の権限を変えられ、履歴に操作した管理者が残る。
-- 既存の管理画面のテストは、テスト用の管理者を SuperUser として作る（今のテストが期待している「何でもできる管理者」と同じ）。
+- 既存の管理画面のテストは、テスト用の管理者を システム管理者 として作る（今のテストが期待している「何でもできる管理者」と同じ）。
 - 全体の回帰を流す。
 
 ## 7. 進め方
@@ -130,6 +133,6 @@ URL で止める（SecurityConfig）。ボタンやメニューは、使えな�
 実装 → 全体の回帰 → 開発 DB に V124 を当てて再起動（確認をとる） → ブラウザ確認 → マージの確認。
 
 ブラウザでは次を確かめる。
-- 今の 2 人は SuperUser になっている。
-- 1 人を運用担当にして、別のウィンドウでログインすると、メニューと注文詳細のボタンが減り、× の URL は 403 になる。
+- 今の 2 人は システム管理者 になっている。
+- 1 人を運用担当者にして、別のウィンドウでログインすると、メニューと注文詳細のボタンが減り、× の URL は 403 になる。
 - 権限を戻すと、ログインし直さなくても次の画面から使える。
