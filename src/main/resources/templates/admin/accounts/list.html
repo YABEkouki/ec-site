@@ -16,17 +16,28 @@
     <p th:if="${successMessage}" th:text="${successMessage}">
     </p>
 
+    <p th:if="${errorMessage}" th:text="${errorMessage}" class="message-error"></p>
+
     <p>
         <a th:href="@{/admin/accounts/new}" class="button button-secondary">
             管理者アカウントを登録
         </a>
     </p>
 
+    <form th:action="@{/admin/accounts}" method="get" id="account-filter">
+        <label>
+            <input type="checkbox" name="includeDeleted" value="true" th:checked="${includeDeleted}"
+                onchange="this.form.submit()">
+            削除済みも表示する
+        </label>
+        <noscript><button type="submit" class="button-secondary">表示</button></noscript>
+    </form>
+
     <p th:if="${adminAccountPage.empty}">
         管理者アカウントはありません。
     </p>
 
-    <p>権限と緊急出荷の権限は「編集」で変えられます。変更は履歴に自動で記録されます。</p>
+    <p>権限と緊急出荷の権限は「編集」で変えられます。変更は履歴に自動で記録されます。アカウントの削除も「編集」から行えます（システム管理者は削除できません）。</p>
 
     <table th:unless="${adminAccountPage.empty}">
         <thead>
@@ -51,11 +62,16 @@
                 </td>
 
                 <td>
-                    <span th:if="${adminAccount.enabled}">
+                    <span th:if="${adminAccount.deleted}"
+                        th:text="|削除済み（${#temporals.format(adminAccount.deletedAt, 'yyyy/MM/dd HH:mm')}）|">
+                        削除済み
+                    </span>
+
+                    <span th:if="${!adminAccount.deleted and adminAccount.enabled}">
                         有効
                     </span>
 
-                    <span th:unless="${adminAccount.enabled}">
+                    <span th:if="${!adminAccount.deleted and !adminAccount.enabled}">
                         無効
                     </span>
                 </td>
@@ -79,7 +95,8 @@
                 </td>
 
                 <td>
-                    <a th:href="@{/admin/accounts/{id}/edit(id=${adminAccount.id})}" class="button button-secondary">
+                    <a th:unless="${adminAccount.deleted}"
+                        th:href="@{/admin/accounts/{id}/edit(id=${adminAccount.id})}" class="button button-secondary">
                         編集
                     </a>
                 </td>
@@ -88,7 +105,7 @@
     </table>
 
     <nav th:if="${adminAccountPage.totalPages > 1}">
-        <a th:if="${adminAccountPage.hasPrevious()}" th:href="@{/admin/accounts(page=${adminAccountPage.number - 1})}"
+        <a th:if="${adminAccountPage.hasPrevious()}" th:href="@{/admin/accounts(page=${adminAccountPage.number - 1},includeDeleted=${includeDeleted})}"
             class="button button-secondary">
             前へ
         </a>
@@ -102,12 +119,12 @@
                 class="button pagination-current">
             </strong>
 
-            <a th:unless="${pageNumber == adminAccountPage.number}" th:href="@{/admin/accounts(page=${pageNumber})}"
+            <a th:unless="${pageNumber == adminAccountPage.number}" th:href="@{/admin/accounts(page=${pageNumber},includeDeleted=${includeDeleted})}"
                 th:text="${pageNumber + 1}" class="button button-secondary">
             </a>
         </span>
 
-        <a th:if="${adminAccountPage.hasNext()}" th:href="@{/admin/accounts(page=${adminAccountPage.number + 1})}"
+        <a th:if="${adminAccountPage.hasNext()}" th:href="@{/admin/accounts(page=${adminAccountPage.number + 1},includeDeleted=${includeDeleted})}"
             class="button button-secondary">
             次へ
         </a>

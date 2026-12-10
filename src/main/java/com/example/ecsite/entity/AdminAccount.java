@@ -55,6 +55,13 @@ public class AdminAccount {
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
+    /** Feature164 (V125): set once by a システム管理者; a deleted row can no longer be changed. */
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by_admin_account_id")
+    private Long deletedByAdminAccountId;
+
     public Long getId() {
         return id;
     }
@@ -131,4 +138,25 @@ public class AdminAccount {
         this.lastLoginAt = lastLoginAt;
     }
 
+
+    public LocalDateTime getDeletedAt() {
+        return deletedAt;
+    }
+
+    public Long getDeletedByAdminAccountId() {
+        return deletedByAdminAccountId;
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
+    /** Feature164: the state V125 requires of a deleted account. */
+    public void markDeleted(Long actorAdminAccountId, LocalDateTime now) {
+        this.enabled = false;
+        this.emergencyShippingAllowed = false;
+        this.deletedAt = now;
+        this.deletedByAdminAccountId = actorAdminAccountId;
+        this.updatedAt = now;
+    }
 }

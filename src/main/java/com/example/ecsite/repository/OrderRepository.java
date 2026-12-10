@@ -53,6 +53,17 @@ public interface OrderRepository
             @Param("id") Long id,
             @Param("userId") Long userId);
 
+    /** Feature164: the orders a deleted administrator still holds, locked in id order. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT o
+            FROM Order o
+            WHERE o.assignedAdminAccount.id = :adminAccountId
+            ORDER BY o.id
+            """)
+    List<Order> findByAssignedAdminAccountIdForUpdate(
+            @Param("adminAccountId") Long adminAccountId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT o

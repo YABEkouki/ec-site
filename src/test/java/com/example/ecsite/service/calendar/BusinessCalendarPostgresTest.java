@@ -106,7 +106,7 @@ class BusinessCalendarPostgresTest {
     boolean closed(LocalDate date) { return jdbc.queryForObject("select f150_is_closed(?)", Boolean.class, date); }
 
     @Test void anEmptyCalendarKeepsEveryDayABusinessDay() {
-        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(124);
+        assertThat(jdbc.queryForObject("select max(version::int) from flyway_schema_history where success", Integer.class)).isEqualTo(125);
         var view = calendar.view(allowed.id());
         assertThat(view.today()).isEqualTo(today);
         assertThat(view.closedWeekdays()).isEmpty();
