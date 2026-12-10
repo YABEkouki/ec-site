@@ -55,7 +55,7 @@ sudo /opt/ecsite/bin/install-release.sh install <jar のファイル名> <SHA-25
 ### 3.3 入れ替えのあと
 
 1. `sudo /opt/ecsite/bin/install-release.sh status`：`Running` が新しい jar、`Previous` が前の jar。
-2. `sudo journalctl -u ecsite --since "10 min ago" -p warning`：ERROR がないこと。
+2. `sudo journalctl -u ecsite --since "10 min ago" | grep -E ' (WARN|ERROR) '`：何も出ないこと（`-p warning` ではアプリのログを拾えない。Feature168）。CloudWatch のアラーム `ecsite-stg-app-error` が「OK」のままであること（`docs/operations/aws-staging-monitoring.md`）。
 3. 管理画面「運用の状態」（`/admin/operations`）：一括編集の承認が RUNNING で使える状態のまま。定期処理の状態が入れ替えの前と同じ。
 4. その版で直したところ・足したところを、ブラウザで確かめる（版ごとに Claude が手順を出す）。
 

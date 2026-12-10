@@ -119,7 +119,9 @@ public class SecurityConfig {
                                 "/js/admin-menu.js",
                                 "/favicon.ico",
                                 "/product-images/**",
-                                "/webhooks/payjp")
+                                "/webhooks/payjp",
+                                // Feature168: outside health check (HealthController)
+                                "/health")
                         .permitAll()
                         .requestMatchers(
                                 "/products",

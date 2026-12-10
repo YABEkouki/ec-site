@@ -13,6 +13,8 @@ WorkingDirectory=/opt/ecsite
 EnvironmentFile=/etc/ecsite/ecsite.env
 Environment=TZ=Asia/Tokyo
 Environment=SPRING_PROFILES_ACTIVE=server
+# Feature168: /var/log/ecsite, owned by ecsite (logging.file.name in application-server.properties)
+LogsDirectory=ecsite
 ExecStart=/usr/bin/java -Duser.timezone=Asia/Tokyo -Xms256m -Xmx1g -jar /opt/ecsite/ec-site.jar
 # 143 = stopped by SIGTERM (systemctl stop)
 SuccessExitStatus=143
