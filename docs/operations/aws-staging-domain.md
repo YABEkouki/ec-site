@@ -250,7 +250,9 @@ run -v action=status                                   # storedState が RUNNING
 4. メール：お客様として会員登録する（3.3 で確かめたアドレスを使う）。「メールアドレスの確認」のメールが `no-reply@<domain>` から届き、リンクで確認が終わる。
    - 届いたメールの「メッセージのソース」（Gmail なら「原文を表示」）で `DKIM: PASS` を見る。
 5. Webhook：PAY.JP の管理画面の Webhook の設定に、テスト送信があれば送ってみる。応答が **200** なら届いている（中身はステージングにない決済なので、何も起きない）。テスト送信がなければ、158-C で決済を作ったときに確かめる。
-6. EC2 で、起動後のログにエラーがないこと：`sudo journalctl -u ecsite --since today -p warning`
+6. EC2 で、起動後のログに WARN と ERROR がないこと：`sudo journalctl -u ecsite --since today | grep -E ' (WARN|ERROR) '`（何も出なければよい）
+   - アプリのログは journald ではすべて「info」として記録されるので、`journalctl -p warning` では拾えない（Feature168）。
+7. `https://staging.<domain>/health` に `OK` と出る（監視のヘルスチェックが見るところ。ログインは要らない）。
 
 ### 7.1 知らせてほしいこと
 
@@ -261,10 +263,10 @@ run -v action=status                                   # storedState が RUNNING
 3. SES のドメインが「検証済み」になったか、DKIM が PASS か
 4. 6.3 の起動の結果（`Started EcSiteApplication` の行。出なければ、エラーの行）
 5. 6.5 の最後の `status` の `storedState` と `available`
-6. 7 の 1〜6 の結果
+6. 7 の 1〜7 の結果
 7. 手順書と画面が違ったところ
 
-ここまで済んだら、158-C（テストのキーで、本番と同じ流れを通す練習）に進む。
+ここまで済んだら、監視の手順書（`docs/operations/aws-staging-monitoring.md`）の第 2 部（6〜7 章）を行い、158-C（テストのキーで、本番と同じ流れを通す練習）に進む。
 
 ## 8. 止めるとき・やり直すとき
 

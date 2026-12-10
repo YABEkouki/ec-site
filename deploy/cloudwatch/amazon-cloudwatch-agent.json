@@ -1,0 +1,38 @@
+{
+  "agent": {
+    "metrics_collection_interval": 60,
+    "omit_hostname": true
+  },
+  "metrics": {
+    "namespace": "CWAgent",
+    "append_dimensions": {
+      "InstanceId": "${aws:InstanceId}"
+    },
+    "metrics_collected": {
+      "disk": {
+        "resources": ["/"],
+        "measurement": ["used_percent"],
+        "drop_device": true,
+        "ignore_file_system_types": ["tmpfs", "devtmpfs", "overlay"]
+      },
+      "mem": {
+        "measurement": ["used_percent"]
+      }
+    }
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/log/ecsite/ecsite.log",
+            "log_group_name": "/ecsite/stg/app",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 30,
+            "multi_line_start_pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+          }
+        ]
+      }
+    }
+  }
+}
