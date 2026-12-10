@@ -35,7 +35,7 @@
                 カート
             </a>
 
-            <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin}">
+            <a sec:authorize="hasAnyRole('OPERATOR','ADMIN','SYSTEM_ADMIN')" th:href="@{/admin}">
                 管理画面
             </a>
 
@@ -52,7 +52,7 @@
 
             </form>
 
-            <form sec:authorize="hasRole('ADMIN')" th:action="@{/admin/logout}" method="post" class="inline-form">
+            <form sec:authorize="hasAnyRole('OPERATOR','ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/logout}" method="post" class="inline-form">
 
                 <button type="submit" class="button-secondary">
                     ログアウト

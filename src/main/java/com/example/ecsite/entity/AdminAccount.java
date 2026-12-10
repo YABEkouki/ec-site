@@ -2,7 +2,11 @@ package com.example.ecsite.entity;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import jakarta.persistence.Column;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -10,6 +14,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 @Entity
+@DynamicUpdate
 @Table(name = "admin_accounts")
 public class AdminAccount {
 
@@ -26,9 +31,17 @@ public class AdminAccount {
     @Column(nullable = false)
     private boolean enabled = true;
 
-    /** Feature136: granted/revoked by operator SQL only (V97 records the history); never written by the application. */
-    @Column(name = "emergency_shipping_allowed", nullable = false, insertable = false, updatable = false)
+    /**
+     * Feature136 / Feature163: changed by a システム管理者 on the account screen or by operator SQL; V97 records every
+     * change, V124 allows it only for 業務管理者 and システム管理者.
+     */
+    @Column(name = "emergency_shipping_allowed", nullable = false)
     private boolean emergencyShippingAllowed;
+
+    /** Feature163 (V124); every change is recorded by trigger. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AdminRole role = AdminRole.OPERATOR;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -72,6 +85,18 @@ public class AdminAccount {
 
     public boolean isEmergencyShippingAllowed() {
         return emergencyShippingAllowed;
+    }
+
+    public void setEmergencyShippingAllowed(boolean emergencyShippingAllowed) {
+        this.emergencyShippingAllowed = emergencyShippingAllowed;
+    }
+
+    public AdminRole getRole() {
+        return role;
+    }
+
+    public void setRole(AdminRole role) {
+        this.role = role;
     }
 
     public LocalDateTime getCreatedAt() {

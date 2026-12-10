@@ -26,7 +26,7 @@
         管理者アカウントはありません。
     </p>
 
-    <p>緊急出荷権限は運用担当がデータベースで付与・取消します（画面からは変更できません。変更履歴は自動で記録されます）。</p>
+    <p>権限と緊急出荷の権限は「編集」で変えられます。変更は履歴に自動で記録されます。</p>
 
     <table th:unless="${adminAccountPage.empty}">
         <thead>
@@ -34,6 +34,7 @@
                 <th>ID</th>
                 <th>ユーザー名</th>
                 <th>状態</th>
+                <th>権限</th>
                 <th>緊急出荷権限</th>
                 <th>ログイン状況</th>
                 <th>最終ログイン日時</th>
@@ -57,6 +58,9 @@
                     <span th:unless="${adminAccount.enabled}">
                         無効
                     </span>
+                </td>
+
+                <td th:text="${adminAccount.role.label}">
                 </td>
 
                 <td th:text="${adminAccount.emergencyShippingAllowed} ? 'あり' : 'なし'">

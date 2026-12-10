@@ -50,7 +50,7 @@
             </table>
 
             <p>
-                <a th:href="@{/admin/customers/{id}/enabled(id=${customer.userId}, enabled=${!customer.enabled})}"
+                <a sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:href="@{/admin/customers/{id}/enabled(id=${customer.userId}, enabled=${!customer.enabled})}"
                     th:text="${customer.enabled ? 'アカウントを無効化する' : 'アカウントを有効化する'}" class="button button-secondary">
                 </a>
             </p>

@@ -6,6 +6,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.example.ecsite.entity.AdminAccount;
+import com.example.ecsite.entity.AdminRole;
 
 public interface AdminAccountRepository extends JpaRepository<AdminAccount, Long> {
 
@@ -18,5 +19,8 @@ public interface AdminAccountRepository extends JpaRepository<AdminAccount, Long
     List<AdminAccount> findByEnabledTrueOrderByUsernameAsc();
 
     List<AdminAccount> findAllByOrderByUsernameAsc();
+
+    /** Feature163: other enabled administrators with the given role. */
+    long countByRoleAndEnabledTrueAndIdNot(AdminRole role, Long id);
 
 }

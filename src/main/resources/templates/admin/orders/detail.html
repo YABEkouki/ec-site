@@ -147,7 +147,7 @@
                 <th>未解決の決済不整合</th>
                 <td>
                     <div th:each="d : ${authorizationExpiry.openDiscrepancies()}">
-                        <a th:href="@{/admin/payment-discrepancies/{id}(id=${d.id()})}" th:text="'不整合 #' + ${d.id()}"></a>
+                        <a sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:href="@{/admin/payment-discrepancies/{id}(id=${d.id()})}" th:text="'不整合 #' + ${d.id()}"></a><span sec:authorize="!hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:text="'不整合 #' + ${d.id()}"></span>
                         決済ID <span th:text="${d.paymentId()}"></span>：
                         当サイト <span th:text="${d.localStatus()}"></span> / PAY.JP <span th:text="${d.providerStatus()}"></span>
                         <small>（初回検出 <span th:text="${#temporals.format(d.firstDetectedAt(), 'yyyy/MM/dd HH:mm')}"></span>）</small>
@@ -184,7 +184,7 @@
                     <span th:text="${shipmentTracking.carrier}"></span>
                     <span th:text="${shipmentTracking.trackingNumber}"></span>
                     （倉庫からの出荷日 <span th:text="${#temporals.format(shipmentTracking.csvShippedOn, 'yyyy/MM/dd')}"></span>、
-                    <a th:href="@{/admin/warehouse-shipments/{id}(id=${shipmentTracking.importId})}">取込み結果</a>：
+                    <a sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:href="@{/admin/warehouse-shipments/{id}(id=${shipmentTracking.importId})}">取込み結果</a><span sec:authorize="!hasAnyRole('ADMIN','SYSTEM_ADMIN')">取込み結果</span>：
                     <span th:text="${shipmentTracking.lineState.label()}"
                         th:classappend="${shipmentTracking.lineState.actionRequired()} ? 'action-required-warning'"></span>）
                 </td>
@@ -450,7 +450,7 @@
         <p th:unless="${emergencyShippingAllowed}" id="emergency-shipping-not-allowed">
             発送準備（緊急出荷）は、緊急出荷権限のある管理者だけが開始できます。
         </p>
-        <form th:if="${emergencyShippingAllowed}" id="emergency-shipping-form"
+        <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:if="${emergencyShippingAllowed}" id="emergency-shipping-form"
             th:action="@{/admin/orders/{id}/start-shipping-preparation(id=${order.id})}" method="post">
             <p>通常は14:05の倉庫向け注文データ出力で発送準備に移ります。この操作は個別の緊急出荷として記録され、
                 この注文は自動出力の対象外になります。</p>
@@ -472,7 +472,7 @@
 
     <div th:if="${paymentView.canCancel()}">
 
-        <form th:action="@{/admin/orders/{id}/cancel(id=${order.id})}" method="post">
+        <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/cancel(id=${order.id})}" method="post">
 
             <p>
                 <label for="internalNoteOrdered">
@@ -576,7 +576,7 @@
             <p th:if="${unpaidClosureOpen}">
                 終了処理の結果を確認中です。自動で確認を続けますが、下のボタンで今すぐ確認し、必要な場合は取消を送り直せます。
             </p>
-            <form th:action="@{/admin/orders/{id}/close-unpaid(id=${order.id})}" method="post">
+            <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/close-unpaid(id=${order.id})}" method="post">
                 <th:block th:if="${!unpaidClosureOpen}">
                     <p>
                         <label for="internalNoteUnpaid">変更理由・備考（任意）</label>
@@ -639,7 +639,7 @@
             <p th:if="${changeClosureOpen}">
                 終了処理の結果を確認中です。自動で確認を続けますが、下のボタンで今すぐ確認し、必要な場合は取消を送り直せます。
             </p>
-            <form th:action="@{/admin/orders/{id}/close-unfinished-change(id=${order.id})}" method="post">
+            <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/close-unfinished-change(id=${order.id})}" method="post">
                 <th:block th:if="${!changeClosureOpen}">
                     <p>
                         <label for="internalNoteChange">変更理由・備考（任意）</label>
@@ -679,7 +679,7 @@
                 採用されなかった注文変更の新しいカード決済の与信が、PAY.JPで期限切れにより取り消されています。PAY.JPで期限切れの取消を確認してから、
                 注文変更を終了して確保した在庫を戻します（PAY.JPへの取消依頼は送りません）。注文は変更前の内容のままです。
             </p>
-            <form th:action="@{/admin/orders/{id}/close-expired-change(id=${order.id})}" method="post">
+            <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/close-expired-change(id=${order.id})}" method="post">
                 <p>
                     <label for="internalNoteExpiredChange">変更理由・備考（任意）</label>
                 </p>
@@ -718,7 +718,7 @@
                 PAY.JPで取消済みであることを確認してから、注文変更を取消済みにして確保した在庫を戻します（PAY.JPへの取消依頼は送り直しません）。
                 受付は変更期限＋5分の最終判定のあとに自動で終了します。注文は変更前の内容のままです。
             </p>
-            <form th:action="@{/admin/orders/{id}/confirm-abort-cancel(id=${order.id})}" method="post">
+            <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/confirm-abort-cancel(id=${order.id})}" method="post">
                 <p>
                     <label for="internalNoteAbortCancel">変更理由・備考（任意）</label>
                 </p>
@@ -769,7 +769,7 @@
                     発送準備を開始した注文の出荷を中止し、注文を取り消します。在庫は戻り、お客様には注文取消のメールが送られます。
                     倉庫へはシステムから連絡しません。操作の前に、倉庫に出荷しないよう連絡してください。
                 </p>
-                <form th:action="@{/admin/orders/{id}/stop-shipment(id=${order.id})}" method="post">
+                <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/stop-shipment(id=${order.id})}" method="post">
                     <p th:if="${shippingStop.expired}">この注文のカード与信は有効期限が切れています。PAY.JPで与信が取消済みであることを確認してから取り消します（PAY.JPへの取消依頼は送りません）。</p>
                     <p th:unless="${shippingStop.expired}">この注文のカード与信は有効です。PAY.JPに与信の取消を依頼し、取消が確認できたら注文を取り消します。結果がすぐにわからないときは、注文は発送準備済みのまま「取消の結果を確認中」になります。</p>
                     <p><label for="shippingStopReason">出荷中止の理由（必須）</label></p>
@@ -788,11 +788,11 @@
             <th:block th:if="${shippingStop.state.name() == 'REQUESTED'}">
                 <p th:unless="${shippingStop.permitted}">再確認と取りやめは、緊急出荷の権限を持つ管理者だけが行えます。</p>
                 <th:block th:if="${shippingStop.permitted}">
-                    <form id="shipping-stop-recheck" th:action="@{/admin/orders/{id}/stop-shipment/recheck(id=${order.id})}" method="post">
+                    <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" id="shipping-stop-recheck" th:action="@{/admin/orders/{id}/stop-shipment/recheck(id=${order.id})}" method="post">
                         <input type="hidden" name="returnUrl" th:value="${returnUrl}">
                         <button type="submit">PAY.JPで再確認</button>
                     </form>
-                    <form id="shipping-stop-withdraw" th:action="@{/admin/orders/{id}/stop-shipment/withdraw(id=${order.id})}" method="post">
+                    <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" id="shipping-stop-withdraw" th:action="@{/admin/orders/{id}/stop-shipment/withdraw(id=${order.id})}" method="post">
                         <p>
                             PAY.JPが取消を受け付けなかったときや、取消を依頼できなかったときに、出荷中止を取りやめて出荷を続けます。
                             PAY.JPで与信がまだ有効であることを確認してから取りやめます。注文は発送準備済みのままです。
@@ -821,7 +821,7 @@
             PAY.JPで与信が取消済みであることを確認したうえで、注文を取り消します（PAY.JPへの取消依頼は送りません）。
             変更期限後でも実行できます。在庫は戻り、お客様には注文取消のメールが送られます。
         </p>
-        <form th:action="@{/admin/orders/{id}/cancel-expired-authorization(id=${order.id})}" method="post">
+        <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/cancel-expired-authorization(id=${order.id})}" method="post">
             <p>
                 <label for="internalNoteExpired">変更理由・備考（任意）</label>
             </p>
@@ -838,7 +838,7 @@
 
     <div th:if="${canCaptureForShipment}">
 
-        <form th:action="@{/admin/orders/{id}/capture-and-ship(id=${order.id})}" method="post">
+        <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/capture-and-ship(id=${order.id})}" method="post">
 
             <p>
                 <label for="internalNoteCaptureAndShip">
@@ -861,7 +861,7 @@
     </div>
 
     <section id="capture-requery" th:if="${paymentView.canRequery()}">
-        <form th:action="@{/admin/orders/{id}/capture/requery(id=${order.id})}" method="post">
+        <form sec:authorize="hasAnyRole('ADMIN','SYSTEM_ADMIN')" th:action="@{/admin/orders/{id}/capture/requery(id=${order.id})}" method="post">
             <input type="hidden" name="returnUrl" th:value="${returnUrl}">
             <button type="submit">売上確定結果を再照会</button>
         </form>

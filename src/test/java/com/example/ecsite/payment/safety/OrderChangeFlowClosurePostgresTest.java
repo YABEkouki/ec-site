@@ -418,7 +418,7 @@ class OrderChangeFlowClosurePostgresTest {
     }
     @Test void theAdministratorClosesFromTheOrderDetail() throws Exception {
         stuck();
-        long id=db.jdbc.queryForObject("insert into admin_accounts(username,password,enabled,created_at,updated_at) values (?,'unused',true,localtimestamp,localtimestamp) returning id",Long.class,"f143-"+f.order());
+        long id=db.jdbc.queryForObject("insert into admin_accounts(username,password,enabled,created_at,updated_at,role) values (?,'unused',true,localtimestamp,localtimestamp,'ADMIN') returning id",Long.class,"f143-"+f.order());
         var account=user(new com.example.ecsite.security.AdminUserDetails(id,"f143-"+f.order(),"unused",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         var page=mvc.perform(get("/admin/orders/{id}",f.order()).with(account)).andExpect(status200()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(page).contains("完了しなかった注文変更を終了する");
@@ -750,7 +750,7 @@ class OrderChangeFlowClosurePostgresTest {
     }
     @Test void theAdministratorClosesAnExpiredChangeFromTheOrderDetail() throws Exception {
         expired("NEW_FLOW_EVIDENCE_MISMATCH");
-        long id=db.jdbc.queryForObject("insert into admin_accounts(username,password,enabled,created_at,updated_at) values (?,'unused',true,localtimestamp,localtimestamp) returning id",Long.class,"f144-"+f.order());
+        long id=db.jdbc.queryForObject("insert into admin_accounts(username,password,enabled,created_at,updated_at,role) values (?,'unused',true,localtimestamp,localtimestamp,'ADMIN') returning id",Long.class,"f144-"+f.order());
         var account=user(new com.example.ecsite.security.AdminUserDetails(id,"f144-"+f.order(),"unused",true,List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         var page=mvc.perform(get("/admin/orders/{id}",f.order()).with(account)).andExpect(status200()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(page).contains("期限切れの注文変更を終了する").doesNotContain("完了しなかった注文変更を終了する");

@@ -92,6 +92,29 @@
             </p>
         </div>
 
+        <div th:unless="${adminAccountId == loginAdminId}">
+            <label for="role">権限</label>
+            <select id="role" th:field="*{role}">
+                <option th:each="r : ${adminRoles}" th:value="${r}" th:text="${r.label}"></option>
+            </select>
+        </div>
+
+        <div th:unless="${adminAccountId == loginAdminId}">
+            <label>
+                <input type="checkbox" th:field="*{emergencyShippingAllowed}">
+                緊急出荷の権限（緊急出荷・出荷中止・休業日カレンダーの変更）
+            </label>
+            <p>運用担当者には付けられません。</p>
+        </div>
+
+        <div th:if="${adminAccountId == loginAdminId}">
+            <p>
+                権限：<span th:text="${adminAccount.role.label}"></span>、
+                緊急出荷の権限：<span th:text="${adminAccount.emergencyShippingAllowed} ? 'あり' : 'なし'"></span>
+            </p>
+            <p>ログイン中の管理者アカウントの権限と緊急出荷の権限は変更できません。</p>
+        </div>
+
         <div class="actions">
             <button type="submit" class="button-secondary">
                 更新

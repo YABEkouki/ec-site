@@ -36,6 +36,12 @@ class AdminPaymentAuditNotificationControllerTest {
     @MockitoBean AdminPaymentAuditNotificationService service;
     @MockitoBean AdminPaymentAuditNotificationHandlingService handlingService;
     @MockitoBean AdminUserDetailsService adminUserDetailsService;
+
+    /** Feature163: the mocked account store keeps the signed-in administrator as they are (AdminSessionRefreshFilter). */
+    @org.junit.jupiter.api.BeforeEach void keepSignedInAdmin() {
+        org.mockito.Mockito.when(adminUserDetailsService.reload(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
     @MockitoBean CustomUserDetailsService customUserDetailsService;
     @MockitoBean AdminAuthenticationSuccessHandler adminAuthenticationSuccessHandler;
     @MockitoBean CustomerAuthenticationSuccessHandler customerAuthenticationSuccessHandler;
@@ -43,7 +49,8 @@ class AdminPaymentAuditNotificationControllerTest {
         when(service.search(any(),anyInt(),anyInt())).thenAnswer(a -> Page.empty(PageRequest.of(0,a.getArgument(2))));
     }
     private String html(String query) throws Exception {
-        return mvc.perform(get(URL+query).with(user("admin").roles("ADMIN")))
+        // Feature163: a システム管理者, so the shared header shows every menu.
+        return mvc.perform(get(URL+query).with(user("admin").roles("OPERATOR","ADMIN","SYSTEM_ADMIN")))
             .andExpect(status().isOk()).andExpect(view().name("admin/payment-audit-notifications/list"))
             .andReturn().getResponse().getContentAsString();
     }

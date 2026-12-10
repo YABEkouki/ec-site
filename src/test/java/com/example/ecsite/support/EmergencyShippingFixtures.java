@@ -22,8 +22,8 @@ public final class EmergencyShippingFixtures {
     public static Admin permittedAdmin(JdbcTemplate jdbc, String usernamePrefix) {
         String username = usernamePrefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         long id = jdbc.queryForObject("""
-                insert into admin_accounts(username,password,enabled,created_at,updated_at,emergency_shipping_allowed)
-                values (?,'{noop}unused',true,localtimestamp,localtimestamp,true) returning id
+                insert into admin_accounts(username,password,enabled,created_at,updated_at,emergency_shipping_allowed,role)
+                values (?,'{noop}unused',true,localtimestamp,localtimestamp,true,'ADMIN') returning id
                 """, Long.class, username);
         return new Admin(id, username);
     }
@@ -31,8 +31,8 @@ public final class EmergencyShippingFixtures {
     /** Same, with an exact username (must be unique in the database). */
     public static Admin permittedAdminNamed(JdbcTemplate jdbc, String username) {
         long id = jdbc.queryForObject("""
-                insert into admin_accounts(username,password,enabled,created_at,updated_at,emergency_shipping_allowed)
-                values (?,'{noop}unused',true,localtimestamp,localtimestamp,true) returning id
+                insert into admin_accounts(username,password,enabled,created_at,updated_at,emergency_shipping_allowed,role)
+                values (?,'{noop}unused',true,localtimestamp,localtimestamp,true,'ADMIN') returning id
                 """, Long.class, username);
         return new Admin(id, username);
     }
@@ -44,8 +44,8 @@ public final class EmergencyShippingFixtures {
      */
     public static Admin ensurePermittedAdmin(JdbcTemplate jdbc, String username) {
         jdbc.update("""
-                insert into admin_accounts(username,password,enabled,created_at,updated_at,emergency_shipping_allowed)
-                values (?,'{noop}unused',true,localtimestamp,localtimestamp,true)
+                insert into admin_accounts(username,password,enabled,created_at,updated_at,emergency_shipping_allowed,role)
+                values (?,'{noop}unused',true,localtimestamp,localtimestamp,true,'ADMIN')
                 on conflict (username) do nothing
                 """, username);
         long id = jdbc.queryForObject("select id from admin_accounts where username=?", Long.class, username);
@@ -53,10 +53,13 @@ public final class EmergencyShippingFixtures {
         return new Admin(id, username);
     }
 
-    /** Operator SQL grant (V97 records the history). */
+    /** Operator SQL grant (V97 records the history). Feature163: a 運用担当者 is raised to 業務管理者 first (V124). */
     public static void grant(JdbcTemplate jdbc, long adminId) {
-        jdbc.update("update admin_accounts set emergency_shipping_allowed=true where id=? and not emergency_shipping_allowed",
-                adminId);
+        jdbc.update("""
+                update admin_accounts set emergency_shipping_allowed=true,
+                    role=case when role='OPERATOR' then 'ADMIN' else role end
+                where id=? and not emergency_shipping_allowed
+                """, adminId);
     }
 
     /** Starts emergency shipping through the service with the order's current revision (as the detail screen). */

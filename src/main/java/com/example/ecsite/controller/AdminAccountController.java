@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.ecsite.entity.AdminAccount;
+import com.example.ecsite.entity.AdminRole;
 import com.example.ecsite.form.AdminAccountCreateForm;
 import com.example.ecsite.form.AdminAccountEditForm;
 import com.example.ecsite.security.AdminUserDetails;
@@ -50,6 +51,11 @@ public class AdminAccountController {
         return "admin/accounts/list";
     }
 
+    @ModelAttribute("adminRoles")
+    public AdminRole[] adminRoles() {
+        return AdminRole.values();
+    }
+
     @GetMapping("/new")
     public String newForm(Model model) {
         model.addAttribute("adminAccountCreateForm", new AdminAccountCreateForm());
@@ -58,6 +64,7 @@ public class AdminAccountController {
 
     @PostMapping
     public String create(
+            @AuthenticationPrincipal AdminUserDetails loginUser,
             @Valid @ModelAttribute AdminAccountCreateForm adminAccountCreateForm,
             BindingResult bindingResult,
             RedirectAttributes redirectAttributes) {
@@ -76,12 +83,16 @@ public class AdminAccountController {
         }
 
         try {
-            adminAccountService.create(adminAccountCreateForm);
+            adminAccountService.create(adminAccountCreateForm, loginUser == null ? null : loginUser.getId());
         } catch (IllegalArgumentException e) {
-            bindingResult.rejectValue(
-                    "username",
-                    "duplicateUsername",
-                    e.getMessage());
+            if (e.getMessage() != null && e.getMessage().contains("ユーザー名")) {
+                bindingResult.rejectValue(
+                        "username",
+                        "duplicateUsername",
+                        e.getMessage());
+            } else {
+                bindingResult.reject("adminAccountCreateError", e.getMessage());
+            }
             return "admin/accounts/new";
         }
 
@@ -103,6 +114,8 @@ public class AdminAccountController {
         AdminAccountEditForm form = new AdminAccountEditForm();
         form.setUsername(adminAccount.getUsername());
         form.setEnabled(adminAccount.isEnabled());
+        form.setRole(adminAccount.getRole());
+        form.setEmergencyShippingAllowed(adminAccount.isEmergencyShippingAllowed());
 
         model.addAttribute("adminAccountEditForm", form);
         model.addAttribute("adminAccount", adminAccount);
