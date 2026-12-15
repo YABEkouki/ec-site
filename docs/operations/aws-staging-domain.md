@@ -2,7 +2,7 @@
 
 Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメインの Route 53 への移管が終わってから行う。
 
-- 前半の 7 章の確かめが済んでいること（DB の確認がすべて `ok`、`fetch-env.sh` が `Missing or empty: APP_BASE_URL` で止まる）。
+- 前半の 7 章の確かめが済んでいること（DB の確認がすべて `ok`、`fetch-env.sh` が `Missing or empty:` で、後半で作る値の名前だけを出して止まる）。
 - この環境は**ステージング**。PAY.JP は**テストモード**のキーを使う。
 - 読み替え：`<domain>` は移管したドメイン。ステージングのホスト名は **`staging.<domain>`**、メールの送信元は **`no-reply@<domain>`**。
 - アプリは **EC2 の 1 台で、1 つだけ**動かす。2 つ同時に起動しない。理由は 2 つある：定期処理が二重に動くこと、起動時に前のプロセスが残した「実行中」の監査を閉じる処理（158-B2）が、1 つだけで動いている前提で作ってあること。
@@ -26,6 +26,8 @@ Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメイ
 3. 「ホストゾーン」→ `<domain>` を開き、`NS` レコードの 4 つの値が 2 のネームサーバーと**同じ**かを見る。
    - 同じ：Route 53 のホストゾーンが使われている。1.2 へ。
    - ホストゾーンがない、または違う：DNS はまだ移管元のまま。ここで止めて知らせる（移管元の DNS のレコードを写してから切り替える必要がある。メールなど、今そのドメインで使っているものが止まらないようにするため）。
+   - 2 のネームサーバーが `…pendingrenewaldeletion…` のような仮の名前のとき（移管元で期限切れになっていたドメイン。2026-12-15 のステージングがこれだった）：今は DNS で何も引けないので、切り替えても失うものはない。ホストゾーンがなければ作り（パブリック）、「登録済みドメイン」→「アクション」→「ネームサーバーを編集」でホストゾーンの `NS` の 4 つに変える。`Resolve-DnsName <domain> -Type NS -Server 8.8.8.8` で `awsdns` の 4 つが返れば 1.2 へ。
+4. 「移管のロック」がオフなら、「アクション」からオンにする（勝手に移管されないように）。
 
 ### 1.2 ステージングのホスト名を登録する
 
@@ -35,7 +37,7 @@ Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメイ
 |---|---|
 | レコード名 | `staging` |
 | レコードタイプ | A |
-| 値 | 前半 6.1 の Elastic IP（`ecsite-stg-app-ip`） |
+| 値 | 前半 6.1 の Elastic IP（`ecsite-stg-app-ip`）。先に「EC2」→ インスタンスの一覧で、`ecsite-stg-app` の「Elastic IP」の欄にその IP が出ているかを見る（「–」なら関連付けがまだ。自動のパブリック IP は停止・起動で変わるので、DNS に使わない） |
 | TTL | 300 |
 
 手元（Windows の PowerShell）で、登録が見えるかを確かめる（数分かかることがある）。
@@ -123,7 +125,10 @@ sudo journalctl -u caddy --since "5 min ago" | grep -i -E "certificate obtained|
 
 ### 3.4 SMTP の認証情報
 
-「Amazon SES」→「SMTP 設定」→「SMTP 認証情報の作成」。
+「Amazon SES」→「SMTP 設定」。画面に 2 つの枠がある。**右の「IAM SMTP 認証情報」→「IAM 認証情報を作成する」**を使う。
+
+- 左の「Mail Manager SMTP」（「推奨」と出る）は使わない。Mail Manager の処理料金が別にかかり、アプリの設定（`email-smtp.ap-northeast-1.amazonaws.com` に IAM の認証情報でつなぐ）とも合わない。
+- 作成の画面で「パスワードを表示」がオンだと、値が画面に出る。スクリーンショットを撮らない。
 
 - IAM ユーザー名：`ecsite-stg-ses-smtp`
 - 作成すると、**SMTP ユーザー名**と **SMTP パスワード**が 1 回だけ表示される。すぐに 5 章の Parameter Store に入れる。CSV をダウンロードした場合は、入れたあとで消す。
@@ -163,7 +168,9 @@ EC2 で環境変数のファイルを作り直す。
 sudo /opt/ecsite/bin/fetch-env.sh
 ```
 
-`Wrote /etc/ecsite/ecsite.env` のように、止まらずに終われば次へ。
+`Wrote /etc/ecsite/ecsite.env (22 values).` と出れば次へ（定期処理の有効化を入れたあとは、その数だけ増える）。
+
+- `Missing or empty:` で止まったら、並んだ名前を前半 5.1 か上の表のとおり作ってから、もう一度実行する。
 
 ## 6. アプリを置いて起動する
 

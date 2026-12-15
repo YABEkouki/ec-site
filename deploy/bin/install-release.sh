@@ -20,7 +20,8 @@ running() { readlink -f "$current" 2>/dev/null || true; }
 switch_to() {   # <jar path>
     local target=$1 now
     now=$(running)
-    if [[ -n $now && $now != "$target" ]]; then
+    # Feature169: on the first install there is no jar yet (readlink -f still prints the path), so nothing to go back to.
+    if [[ -n $now && -f $now && $now != "$target" ]]; then
         echo "$now" > "$previous.tmp" && mv "$previous.tmp" "$previous"
     fi
     ln -sfn "$target" "$current.tmp" && mv -T "$current.tmp" "$current"
@@ -66,6 +67,8 @@ rollback)
     [[ -s $previous ]] || { echo "No previous jar is recorded." >&2; exit 1; }
     target=$(cat "$previous")
     [[ -f $target ]] || { echo "The previous jar is missing: $target" >&2; exit 1; }
+    # Feature169: a record written by the first install of older versions of this script points at the link itself.
+    [[ $target == "$releases"/* ]] || { echo "Not a jar in $releases: $target (remove $previous)" >&2; exit 1; }
     switch_to "$target"
     ;;
 status)
