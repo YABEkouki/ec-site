@@ -306,7 +306,7 @@ sudo chmod 755 /opt/ecsite/bin/fetch-env.sh
 sudo /opt/ecsite/bin/fetch-env.sh
 ```
 
-- 前半では、`Missing or empty: APP_BASE_URL` で止まるのが**正しい**（後半で作る値がまだないため）。`AccessDenied` が出たら 4.2 のインラインポリシーを、`Value has a character that is not allowed` が出たらその名前の値を見直す。
+- 前半では、`Missing or empty:` のあとに**後半で作る 7 つ**（`PAYJP_WEBHOOK_TOKEN APP_BASE_URL APP_MAIL_FROM SPRING_MAIL_HOST SPRING_MAIL_PORT SPRING_MAIL_USERNAME SPRING_MAIL_PASSWORD`）だけが並んで止まるのが**正しい**。ほかの名前も並んだら、5.1 で作り忘れている（Feature169 から、足りない名前をまとめて出す）。`AccessDenied` が出たら 4.2 のインラインポリシーを、`Value has a character that is not allowed` が出たらその名前の値を見直す。
 - ファイルの中身（値）は表示しない。
 
 ### 7.3 知らせてほしいこと

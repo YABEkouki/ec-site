@@ -20,10 +20,19 @@ while IFS=$'\t' read -r name value; do
     printf '%s=%s\n' "$key" "$value"
 done > "$tmp"
 count=$(wc -l < "$tmp")
-for required in SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOURCE_PASSWORD APP_BASE_URL \
-        APP_MAIL_FROM PRODUCT_IMAGE_DIR PAYJP_PUBLIC_KEY PAYJP_SECRET_KEY PAYJP_WEBHOOK_TOKEN; do
-    grep -q "^$required=." "$tmp" || { echo "Missing or empty: $required" >&2; exit 1; }
+# Feature169: every value the runbooks create (aws-staging.md 5.1, aws-staging-domain.md 5). The scheduled-processing
+# switches (*_ENABLED) are optional: absent means off. All missing names are listed at once.
+missing=()
+for required in SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOURCE_PASSWORD \
+        PRODUCT_IMAGE_DIR WAREHOUSE_FILE_OUTPUT_DIR WAREHOUSE_FILE_WORK_DIR \
+        PAYJP_PUBLIC_KEY PAYJP_SECRET_KEY PAYJP_WEBHOOK_TOKEN PAYJP_CUSTOMER_ID_PREFIX \
+        PAYJP_CAPTURECONNECTION_CONNECTIONID PAYJP_CAPTURECONNECTION_PROVIDERACCOUNTREF \
+        PAYJP_CAPTURECONNECTION_MODE PAYJP_CAPTURECONNECTION_APIORIGIN \
+        PAYMENT_AUDIT_HANDLING_HMAC_KEY PAYMENT_AUDIT_MANUAL_RESEND_HMAC_KEY \
+        APP_BASE_URL APP_MAIL_FROM SPRING_MAIL_HOST SPRING_MAIL_PORT SPRING_MAIL_USERNAME SPRING_MAIL_PASSWORD; do
+    grep -q "^$required=." "$tmp" || missing+=("$required")
 done
+if (( ${#missing[@]} )); then echo "Missing or empty: ${missing[*]}" >&2; exit 1; fi
 [[ $EUID -eq 0 ]] && chown root:root "$tmp"; chmod 600 "$tmp"
 mv "$tmp" "$out"; trap - EXIT
 echo "Wrote $out ($count values)."
