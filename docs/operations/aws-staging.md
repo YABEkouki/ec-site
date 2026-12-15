@@ -148,6 +148,7 @@ Feature158-B。AWS の画面（マネジメントコンソール）で、利用�
 ### 4.1 S3 バケット（アプリの jar の置き場所）
 
 1. 「S3」→「バケットを作成」。リージョン 東京、名前 `ecsite-stg-artifacts-<アカウント ID 12 桁>`（世界で一意にするため）。
+   - 作成画面で「アカウントのリージョン別の名前空間」を選ぶと、名前の最後に `-ap-northeast-1-an` が付く（2026-12 のステージングはこれだった）。そのときは、4.2 のポリシーと `release.conf`（後半 6.2）に、**付いたあとの名前全体**を書く。違うと、jar を取るときに `403` / `AccessDenied` になる。
 2. 「パブリックアクセスをすべてブロック」は**オン**のまま。暗号化は既定（SSE-S3）。
 3. 作成。
 
@@ -178,6 +179,7 @@ Feature158-B。AWS の画面（マネジメントコンソール）で、利用�
 }
 ```
 
+- ポリシーを直すときは、`ReadArtifacts` の `Resource` だけを変える。`ReadEnvironment` の `Resource`（`arn:aws:ssm:…`）を S3 の名前に書き換えると、`fetch-env.sh` が動かなくなる。
 - `GetParametersByPath` は、パスそのもの（`/ecsite/stg/env`）にも許可が要る。上の `parameter/ecsite/stg/*` で足りる。
 - SecureString は AWS 管理キー（`aws/ssm`）で暗号化する。このキーなら、KMS の許可を足さなくても復号できる。
 
@@ -252,7 +254,7 @@ timedatectl              # 確かめるだけ。OS のタイムゾーンは UTC 
 sudo useradd --system --home-dir /opt/ecsite --shell /sbin/nologin ecsite
 sudo mkdir -p /opt/ecsite/bin /etc/ecsite /var/lib/ecsite/product-images /var/lib/ecsite/warehouse/out /var/lib/ecsite/warehouse/work
 sudo chown -R ecsite:ecsite /var/lib/ecsite
-sudo chmod 700 /etc/ecsite
+sudo chmod 711 /etc/ecsite   # 一覧は root だけ。アプリ（ecsite）は名前を知っている証明書だけ読める。ecsite.env は root の 600
 
 # RDS の証明書（DB への接続を検証付きの TLS にするため）
 sudo curl -fsSL -o /etc/ecsite/rds-global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
