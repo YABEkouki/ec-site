@@ -121,7 +121,9 @@ public class SecurityConfig {
                                 "/product-images/**",
                                 "/webhooks/payjp",
                                 // Feature168: outside health check (HealthController)
-                                "/health")
+                                "/health",
+                                // Feature173: legal pages (LegalController)
+                                "/legal/**")
                         .permitAll()
                         .requestMatchers(
                                 "/products",

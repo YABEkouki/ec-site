@@ -1,6 +1,6 @@
 # Feature173：取引に必要な表示（特定商取引法の表記・プライバシーポリシー・利用規約）
 
-状態：設計（承認待ち）。ブランチ `feature/173-legal-pages`（main `1037349` から）。
+状態：設計承認済み（2026-12-16、D1〜D7 はすべておすすめどおり）。ブランチ `feature/173-legal-pages`（main `1037349` から）。
 
 ## 1. なぜ要るか
 
@@ -155,3 +155,23 @@ D1〜D3・D5 の実際の値（住所など）は、チャットに書かずに�
 - DB の変更はない（マイグレーションなし）。
 - ステージングへの反映は、158-D（入れ替えの練習）を兼ねて行える。SSM に 8 つの値を足してから、新しい jar を入れる。
 - 予行演習（12/17）は、いまの jar のまま行う。173 はその間に進め、ステージングへは演習のあとに入れる。
+
+## 7. 173-A の実装（2026-12-16）
+
+| 部分 | ファイル |
+|---|---|
+| 値 | `config/LegalProperties`（`app.legal.*`）、`config/LegalInfo`（テンプレートから `${@legalInfo...}`）。送料は `ShippingChargeCalculator` の定数、変更の期限は `app.order.change-deadline-time` |
+| ページ | `controller/LegalController`、`templates/legal/{tokushoho,privacy,terms}.html`。`SecurityConfig` で `/legal/**` をゲストに開く |
+| 共通の部品 | `fragments/footer.html`（お客様向けの 53 画面すべて。管理画面にはない）、`fragments/purchase-terms.html`（`terms`：支払・送料・お届け・キャンセル・返品、`consent`：注文確定で同意する旨） |
+| 画面 | ヘッダーのショップ名、`checkout/confirm.html`（`terms` と `consent`）、`orders/edit-confirm.html`（`terms`）、`users/signup.html`（必須のチェックボックス、`UserForm.agreed` に `@AssertTrue`） |
+| 設定 | 開発：`application.properties` に仮の値（`LEGAL_*` があればそれを使う）。サーバー：`application-server.properties` で `${LEGAL_*}`。`fetch-env.sh` の必須の一覧と `ecsite.env.example` に 8 つを足した（30） |
+| 手順書 | `aws-staging-domain.md` 0.2（Feature173 の jar を入れる前に `LEGAL_*` を作る）、5 章の表 |
+
+設計から変えたところ・分かったこと：
+
+- `LegalInfo` は `@ControllerAdvice` として登録し、値を自分で `Environment` から読む。`@WebMvcTest` の画面テスト（ヘッダーとフッターを描画する）は `@Component` を読み込まないが、`@ControllerAdvice` は読み込むため。値が 1 つでも空なら、全部の名前を並べて起動を止める（`Missing or empty: app.legal.…`）。
+- `.properties` は ISO-8859-1 で読まれるので、開発用の日本語の仮の値は `\u` で書いた。環境変数（サーバー）はそのまま UTF-8 で読まれる。
+- `MockMvcBuilders.standaloneSetup` で組み立てる画面テスト（2 クラス）は、テスト用の `support/LegalInfoForViews` で `legalInfo` を足す。
+- `fetch-env.sh` と `ecsite.env.example` の名前は、テストのコピーに `deploy/` がないので、テストではなく手で確かめた（8 つとも両方にある）。
+
+テスト：`LegalInfoTest`（3）、`UserFormConsentTest`（2）、`LegalPagesWebTest`（6：ゲストで 3 ページ、ログイン画面のフッター、会員登録の同意）、`LegalTemplatesTest`（4：フッターが全画面にあり管理画面にない、注文確認・変更確認で確定ボタンより前に説明がある、サーバーの設定に 8 つ）。画面を描画する既存のテスト 13 クラスも PASS。

@@ -8,8 +8,9 @@ import com.example.ecsite.entity.TaxCategory;
 @Component
 public class ShippingChargeCalculator {
 
-    private static final int SHIPPING_FEE = 550;
-    private static final int FREE_SHIPPING_THRESHOLD = 5000;
+    // Feature173: also shown on the legal pages and the order confirmation (LegalInfo).
+    public static final int SHIPPING_FEE = 550;
+    public static final int FREE_SHIPPING_THRESHOLD = 5000;
     private static final String SHIPPING_CHARGE_NAME = "送料・梱包料";
     private static final int SHIPPING_DISPLAY_ORDER = 10;
 

@@ -146,6 +146,10 @@
 
     </div>
 
+    <!-- Feature173: 特定商取引法の最終確認画面に要る表示 -->
+    <h2>お支払・お届け・キャンセル・返品</h2>
+    <dl th:replace="~{fragments/purchase-terms :: terms}"></dl>
+    <p th:replace="~{fragments/purchase-terms :: consent}"></p>
     <p th:if="${errorMessage}" th:text="${errorMessage}" class="message-error">
     </p>
 
@@ -167,6 +171,7 @@
         </a>
 
     </div>
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body>
 
 </html>

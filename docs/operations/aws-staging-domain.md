@@ -17,6 +17,13 @@ Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメイ
 1. 「RDS」→「パラメータグループ」→ `ecsite-stg-pg17` →「編集」→ `timezone` を検索して **`Asia/Tokyo`** にして保存。再起動は要らない。
 2. 数分待ってから、新しいリポジトリの `deploy/sql/check-database.sql` を前半の 7.1 のとおり置き直して実行する。`default_time_zone` が `ok`（`time_zone` が `Asia/Tokyo`）で、ほかもすべて `ok` であること。
 
+### 0.2 販売者の情報（Feature173）
+
+Feature173 からの jar は、特定商取引法の表記などに出す販売者の情報（`LEGAL_` で始まる 8 つ）がないと起動しない。**その jar を入れる前に**、5 章の表の `LEGAL_*` を Parameter Store に作り、新しい `deploy/bin/fetch-env.sh` を EC2 の `/opt/ecsite/bin/` に置き直してから `sudo /opt/ecsite/bin/fetch-env.sh` を実行する（`(30 values)` と出る。定期処理の有効化を入れていれば、その数だけ増える）。
+
+- 住所・電話番号などは**チャットや手順書に書かず**、Parameter Store に直接入れる。
+- 値を変えたら `fetch-env.sh` のあと `sudo systemctl restart ecsite`。ブラウザで `/legal/tokushoho` を開いて確かめる。
+
 ## 1. DNS（Route 53）
 
 ### 1.1 ホストゾーンを確かめる
@@ -158,7 +165,16 @@ sudo journalctl -u caddy --since "5 min ago" | grep -i -E "certificate obtained|
 | `SPRING_MAIL_USERNAME` | **SecureString** | 3.4 の SMTP ユーザー名 |
 | `SPRING_MAIL_PASSWORD` | **SecureString** | 3.4 の SMTP パスワード |
 | `PAYJP_WEBHOOK_TOKEN` | **SecureString** | 4 章のトークン |
+| `LEGAL_SHOP_NAME` | 文字列 | ショップ名（ヘッダー・フッターに出る） |
+| `LEGAL_SELLER_NAME` | 文字列 | 販売事業者名 |
+| `LEGAL_REPRESENTATIVE` | 文字列 | 運営責任者 |
+| `LEGAL_ADDRESS` | 文字列 | 所在地 |
+| `LEGAL_PHONE` | 文字列 | 電話番号 |
+| `LEGAL_BUSINESS_HOURS` | 文字列 | 問い合わせの受付時間（例：平日 10:00〜17:00） |
+| `LEGAL_CONTACT_EMAIL` | 文字列 | 問い合わせのメールアドレス |
+| `LEGAL_ENACTED_DATE` | 文字列 | 規約・プライバシーポリシーの制定日（例：2026年12月20日） |
 
+- `LEGAL_*`（Feature173）は、特定商取引法の表記・プライバシーポリシー・利用規約に出る。住所などはチャットに書かず、ここに直接入れる。
 - 定期処理の有効化（`*_ENABLED`）は**まだ作らない**。作らなければすべて無効のまま（158-C で 1 つずつ有効にする）。
 - SMTP パスワードには `+`、`/`、`=` が入ることがある。どれも `fetch-env.sh` で使える文字。
 
@@ -168,7 +184,7 @@ EC2 で環境変数のファイルを作り直す。
 sudo /opt/ecsite/bin/fetch-env.sh
 ```
 
-`Wrote /etc/ecsite/ecsite.env (22 values).` と出れば次へ（定期処理の有効化を入れたあとは、その数だけ増える）。
+`Wrote /etc/ecsite/ecsite.env (30 values).` と出れば次へ（Feature173 より前のリポジトリでは 22）（定期処理の有効化を入れたあとは、その数だけ増える）。
 
 - `Missing or empty:` で止まったら、並んだ名前を前半 5.1 か上の表のとおり作ってから、もう一度実行する。
 

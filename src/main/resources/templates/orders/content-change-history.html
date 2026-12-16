@@ -67,5 +67,6 @@
     </div>
     <p><a th:href="@{/orders/{id}(id=${historyPage.orderNumber})}" class="button button-secondary">注文詳細へ戻る</a></p>
     <p><a th:href="@{/orders}" class="button button-secondary">注文履歴へ戻る</a></p>
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body>
 </html>

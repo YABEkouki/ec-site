@@ -19,4 +19,5 @@
 <p class="actions"><a th:href="@{${paymentStatusUrl}}" class="button button-secondary">変更候補の状態を表示する</a></p>
 <script th:if="${feature125AutoContinue == true}" th:attr="nonce=${paymentScriptNonce}">window.orderEditPaymentContinue();</script>
 </main>
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body></html>

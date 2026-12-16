@@ -84,6 +84,23 @@
 
             </div>
 
+            <!-- Feature173: required consent -->
+            <div class="form-group consent-group">
+
+                <label class="consent-label">
+                    <input type="checkbox" th:field="*{agreed}" required>
+                    <a th:href="@{/legal/terms}" target="_blank" rel="noopener">利用規約</a>
+                    と
+                    <a th:href="@{/legal/privacy}" target="_blank" rel="noopener">プライバシーポリシー</a>
+                    に同意する
+                    <span class="required">必須</span>
+                </label>
+
+                <span th:if="${#fields.hasErrors('agreed')}" th:errors="*{agreed}" class="field-error">
+                </span>
+
+            </div>
+
             <button type="submit" class="button-primary">
                 登録
             </button>
@@ -99,6 +116,7 @@
 
     </main>
 
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body>
 
 </html>

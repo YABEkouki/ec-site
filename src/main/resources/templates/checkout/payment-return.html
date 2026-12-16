@@ -21,4 +21,5 @@
 <p th:if="${orderId != null}"><a th:href="@{/orders/{id}(id=${orderId})}">保存済みの注文を確認する</a></p>
 <th:block th:replace="~{fragments/checkout-payment-continuation :: confirmation}"></th:block>
 </main>
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body></html>
