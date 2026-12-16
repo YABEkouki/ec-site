@@ -11,12 +11,21 @@
 
         <nav class="site-nav">
 
-            <a sec:authorize="hasRole('USER')" th:href="@{/}">
+            <!-- Feature173-B: guests see the top page and the catalog too -->
+            <a sec:authorize="isAnonymous() or hasRole('USER')" th:href="@{/}">
                 TOP
             </a>
 
-            <a sec:authorize="hasRole('USER')" th:href="@{/products}">
+            <a sec:authorize="isAnonymous() or hasRole('USER')" th:href="@{/products}">
                 商品一覧
+            </a>
+
+            <a sec:authorize="isAnonymous()" th:href="@{/login}">
+                ログイン
+            </a>
+
+            <a sec:authorize="isAnonymous()" th:href="@{/signup}">
+                会員登録
             </a>
 
             <a sec:authorize="hasRole('USER')" th:href="@{/favorites}">
