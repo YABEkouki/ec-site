@@ -3,8 +3,39 @@
 Feature158-D。後半の手順書（`docs/operations/aws-staging-domain.md`）でアプリが動いたあとに使う。
 
 - 入れ替えるもの：アプリの jar だけ。jar は手元で作り、S3 を通して EC2 に置く。
+- **ふだんは「ふだんの入れ替え」（`deploy/bin/release.sh`、Feature174）を使う。** 1〜4 章の手作業は、スクリプトが使えないとき（AWS CLI が動かない、ログインできないなど）の手順として残す。
 - DB のマイグレーションは、アプリの起動時に Flyway が流す。**DB を前の形に戻す仕組みはない**。DB を戻すのは、スナップショットからの復元（5 章）だけ。
 - アプリは EC2 の 1 台で 1 つだけ動かす。入れ替えのあいだ（1〜2 分）は画面が使えない。
+
+## ふだんの入れ替え（`release.sh`、Feature174）
+
+準備（初めてだけ）は 8 章。開発の PC（WSL）で行う。
+
+```bash
+aws sso login --profile ecsite-stg-release          # ブラウザでログイン（数時間で切れる）
+deploy/bin/release.sh staging status                # いま動いている版、前の版、/health
+deploy/bin/release.sh staging install <コミット>      # 入れ替え
+deploy/bin/release.sh staging rollback              # 直前の版に戻す
+```
+
+`install` がすること（`yes` と打つまで、何も変えない）：
+
+1. コミットが `origin/main` に入っているかを確かめる（入っていなければ断る）。入れる前に、そのコミットで全体の回帰テストを通しておくこと。
+2. `~/ec-site-releases/` にそのコミットの jar がなければ `build-release.sh` で作る。`.sha256` で中身を確かめる。
+3. EC2 で動いている版を読み、そこから**増えたマイグレーション**を出す。動いている版が新しいコミットの祖先でなければ断る（古い版へは `rollback` か、1〜4 章）。
+4. 入れる jar、SHA-256、増えたマイグレーション、取るスナップショットの名前を表示して、確認を求める。
+5. マイグレーションが増えるときだけ、RDS のスナップショット `ecsite-stg-before-<コミット 12 桁>` を取り、「利用可能」になるまで待つ（数分）。
+6. jar を S3 の `releases/` に置く（同じ名前があれば置き直さない）。
+7. EC2 で `install-release.sh install <jar> <SHA-256>` を Run Command で流し、出力を表示する。起動しなければ `rollback` のコマンドを表示して止まる。
+8. 入れ替えのあと：`status`、起動後の WARN/ERROR（最大 20 行）、手元からの `/health` を表示する。
+
+そのあとは 3.3 の 3〜4（「運用の状態」と、その版で変えたところ）をブラウザで確かめる。
+
+`rollback` は、戻す先の jar と、そのあいだに増えたマイグレーションを表示して確認を求める。マイグレーションが出たら、4 章の表で戻してよいかを決めてから `yes` と打つ。
+
+- スクリプトは消す・止める操作をしない（権限もない。8.2）。DB の復元（5 章）は、これまでどおり画面で行う。
+- ログインが切れていると `Not logged in to AWS. Run: aws sso login …` で止まる。
+- 偽の `aws` で試すテスト：`deploy/test/release-test.sh`（AWS には何も送らない）。
 
 ## 0. 使うもの
 
@@ -17,6 +48,8 @@ Feature158-D。後半の手順書（`docs/operations/aws-staging-domain.md`）�
 | `/opt/ecsite/ec-site.jar` | EC2 | 動かす jar へのリンク（`ecsite.service` が読む） |
 
 ## 1. 版を作る（手元：Claude）
+
+1〜4 章は、`release.sh` を使えないときの手作業の手順。
 
 1. 入れ替えるコミットで、全体の回帰テストをすべて通す。
 2. `deploy/bin/build-release.sh <コミット>` で jar を作る。
@@ -122,3 +155,61 @@ DB の中身がおかしくなったとき、または 4 章の表で「DB を�
 2. 版 1 に戻し（4 章）、もう一度版 2 にする。
 3. 手動スナップショットを取り、そこから**別の名前のインスタンスに復元するところまで**行う（5.2 の 2〜3 と 6）。アプリは元の DB のまま。確かめたら、復元したインスタンスを消す。
 4. かかった時間と、手順書と違ったところを記録する。
+
+## 8. `release.sh` の準備（初めてだけ）
+
+### 8.1 IAM Identity Center を有効にする（利用者：AWS の画面）
+
+1. リージョンを「アジアパシフィック（東京）」にして、「IAM Identity Center」→「有効にする」。「AWS Organizations で有効にする」を選ぶ（組織ができ、このアカウントが管理アカウントになる。料金はかからない）。
+2. 「ユーザー」→「ユーザーを追加」。ユーザー名（例 `release-<名前>`）、メールアドレス、氏名を入れる。届いた招待メールからパスワードを決め、MFA（認証アプリ）を登録する。
+
+### 8.2 許可セット（リリースに要る権限だけ）
+
+「許可セット」→「許可セットを作成」→「カスタム許可セット」→「インラインポリシー」に、次を貼る。`<アカウント ID>` と `<バケット名>`（`-an` まで含む名前全体）を置き換える。
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "ReleaseJars", "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::<バケット名>/releases/*" },
+    { "Sid": "ListReleases", "Effect": "Allow", "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::<バケット名>",
+      "Condition": { "StringLike": { "s3:prefix": "releases/*" } } },
+    { "Sid": "RunOnTheAppInstance", "Effect": "Allow", "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ec2:ap-northeast-1:<アカウント ID>:instance/*",
+      "Condition": { "StringEquals": { "ssm:resourceTag/Name": "ecsite-stg-app" } } },
+    { "Sid": "RunShellScriptDocument", "Effect": "Allow", "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ssm:ap-northeast-1::document/AWS-RunShellScript" },
+    { "Sid": "ReadCommandResults", "Effect": "Allow",
+      "Action": ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations", "ec2:DescribeInstances", "rds:DescribeDBSnapshots"],
+      "Resource": "*" },
+    { "Sid": "SnapshotBeforeRelease", "Effect": "Allow",
+      "Action": ["rds:CreateDBSnapshot", "rds:AddTagsToResource"],
+      "Resource": [
+        "arn:aws:rds:ap-northeast-1:<アカウント ID>:db:ecsite-stg-db",
+        "arn:aws:rds:ap-northeast-1:<アカウント ID>:snapshot:ecsite-stg-before-*" ] }
+  ]
+}
+```
+
+- 名前 `ecsite-stg-release`、セッションの期間 **4 時間**。
+- 削除・停止の権限は入れない。Run Command は EC2 の root で動くので、対象は Name タグが `ecsite-stg-app` のインスタンスだけにしてある。
+- 「AWS アカウント」→ このアカウント →「ユーザーまたはグループを割り当て」→ 8.1 のユーザー → 許可セット `ecsite-stg-release`。
+- 「ダッシュボード」の **AWS アクセスポータルの URL** を控える（8.3 で使う。秘密ではない）。
+
+### 8.3 開発の PC（WSL）
+
+1. AWS CLI v2（Claude が `~/.local` に入れる。`sudo` は使わない）。
+2. プロファイルを作る（利用者。ブラウザが開く）：
+
+   ```bash
+   aws configure sso --profile ecsite-stg-release
+   ```
+
+   - SSO session name：`ecsite`、SSO start URL：8.2 で控えた URL、SSO region：`ap-northeast-1`、registration scopes：そのまま。
+   - ブラウザでログインして許可したら、アカウントと `ecsite-stg-release` を選ぶ。CLI default client Region：`ap-northeast-1`、output format：`json`。
+3. 設定ファイル（Claude）：`deploy/env/release.conf.example` を `~/.config/ecsite/release-staging.conf` に写し、バケット名と `ECSITE_PUBLIC_URL` を入れる（リポジトリには入れない）。
+4. 確かめる：`deploy/bin/release.sh staging status` で、いまの版と `Health: OK` が出る。
+

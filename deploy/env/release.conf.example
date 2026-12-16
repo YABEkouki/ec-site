@@ -1,0 +1,17 @@
+# Feature174: settings of deploy/bin/release.sh for one environment, on the development PC only.
+# Copy to ~/.config/ecsite/release-<env>.conf (for example release-staging.conf). Not secret, but
+# keep it out of the repository (account id, domain). docs/operations/aws-staging-release.md.
+
+# AWS CLI profile made by "aws configure sso" (IAM Identity Center), and the region.
+AWS_PROFILE=ecsite-stg-release
+AWS_REGION=ap-northeast-1
+
+# S3 bucket of the jars (the whole name, with the account id and the -an suffix if it has one).
+ECSITE_ARTIFACT_BUCKET=ecsite-stg-artifacts-<account id>
+# Name tag of the EC2 instance; the instance id is looked up from it.
+ECSITE_INSTANCE_NAME=ecsite-stg-app
+# RDS instance, and the name prefix of the snapshot taken before a release with new migrations.
+ECSITE_DB_INSTANCE=ecsite-stg-db
+ECSITE_SNAPSHOT_PREFIX=ecsite-stg-before
+# Public address, checked at /health after the switch (no trailing slash).
+ECSITE_PUBLIC_URL=https://staging.ecsite.<domain>

@@ -1,6 +1,6 @@
 # Feature174：リリースを開発 PC の 1 つのコマンドで行う
 
-状態：設計（承認待ち）。ブランチ `feature/174-release-automation`（main `1037349` から）。12/16 に案 1（開発 PC から AWS CLI と SSM の Run Command で行う）を選んだ。
+状態：設計承認済み（2026-12-16、D1〜D5 はすべておすすめどおり）。ブランチ `feature/174-release-automation`（main `1037349` から）。12/16 に案 1（開発 PC から AWS CLI と SSM の Run Command で行う）を選んだ。
 
 ## 1. いまの流れと、変えたいところ
 
@@ -121,3 +121,14 @@ deploy/bin/release.sh staging rollback
 | 4 | 本物で `status` → Feature173 の jar で `install`（12/17 の予行演習のあと） | 一緒に |
 
 大きさ：スクリプトと手順書で半日、AWS の準備は 30 分ほど。
+
+## 6. 実装（2026-12-16）
+
+| ファイル | 中身 |
+|---|---|
+| `deploy/bin/release.sh` | `install` / `status` / `rollback`（2.1 のとおり）。Run Command は `AWS-RunShellScript`、結果を 5 秒ごとに最大 600 秒待つ |
+| `deploy/env/release.conf.example` | 2.2 の設定の例。実物は `~/.config/ecsite/release-<env>.conf` |
+| `deploy/test/release-test.sh` | 偽の `aws`・`curl` と使い捨ての git リポジトリで 11 件（ログイン切れ、push していないコミット、`yes` 以外、初めての版、マイグレーションなし・あり、同じ版、戻し、古いコミット、入れ替えの失敗、status）。消す・止める呼び出しがないことも見る。`SHOW=1` で出力を表示 |
+| `docs/operations/aws-staging-release.md` | 冒頭に「ふだんの入れ替え」、8 章に準備（Identity Center、許可セットのポリシー、`aws configure sso`）。1〜4 章は手作業の予備 |
+
+設計から足したこと：動いている版が新しいコミットの祖先でないとき（古い版を入れようとしたとき）は断る。古い版へは `rollback` か手作業で。
