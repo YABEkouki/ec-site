@@ -5,6 +5,8 @@
 #   deploy/bin/release.sh <env> rollback           switch back to the previous jar (install-release.sh rollback)
 # <env> names the settings file ~/.config/ecsite/release-<env>.conf (deploy/env/release.conf.example).
 # The server side is install-release.sh, run as root through SSM Run Command. Nothing is done before "yes".
+# Feature175: install also checks that Parameter Store has every name the commit's fetch-env.sh requires (names
+# only, read on the instance), places the commit's server scripts in /opt/ecsite/bin, and runs fetch-env.sh.
 # Login first: aws sso login --profile <AWS_PROFILE>. docs/operations/aws-staging-release.md.
 set -euo pipefail
 
@@ -19,12 +21,15 @@ conf=${ECSITE_RELEASE_CONF_DIR:-$HOME/.config/ecsite}/release-$env_name.conf
 # shellcheck disable=SC1090
 source "$conf"
 for name in AWS_PROFILE AWS_REGION ECSITE_ARTIFACT_BUCKET ECSITE_INSTANCE_NAME ECSITE_DB_INSTANCE \
-        ECSITE_SNAPSHOT_PREFIX ECSITE_PUBLIC_URL; do
+        ECSITE_SNAPSHOT_PREFIX ECSITE_PUBLIC_URL ECSITE_ENV_PREFIX; do
     [[ -n ${!name:-} ]] || { echo "$name is not set in $conf" >&2; exit 2; }
 done
 export AWS_PROFILE AWS_REGION
 releases=${ECSITE_RELEASE_DIR:-$HOME/ec-site-releases}
-remote_bin=/opt/ecsite/bin/install-release.sh
+remote_dir=/opt/ecsite/bin
+remote_bin=$remote_dir/install-release.sh
+server_scripts=(fetch-env.sh install-release.sh admin-account.sh)
+[[ $ECSITE_ENV_PREFIX =~ ^/[A-Za-z0-9/_.-]+/$ ]] || { echo "ECSITE_ENV_PREFIX must look like /ecsite/stg/env/ ($conf)" >&2; exit 2; }
 migrations=src/main/resources/db/migration
 command_wait=${ECSITE_COMMAND_WAIT:-600}
 poll=${ECSITE_POLL_SECONDS:-5}
@@ -87,6 +92,30 @@ new_migrations() {   # <from commit> <to commit> -> migration files added
     git -C "$repo" diff --name-only --diff-filter=A "$1" "$2" -- "$migrations" | sed 's#.*/##' | sort -V
 }
 
+# One read-only look at the instance: install-release.sh status, the SHA-256 of the server scripts, and the
+# names (never the values) of the parameters under ECSITE_ENV_PREFIX.
+look_command() {
+    local f
+    printf '%s; ' "$remote_bin status"
+    for f in "${server_scripts[@]}"; do
+        printf 'echo "SCRIPT %s $(sha256sum %s/%s 2>/dev/null | cut -c1-64)"; ' "$f" "$remote_dir" "$f"
+    done
+    printf 'names=$(aws ssm get-parameters-by-path --region %s --path %s --recursive --query "Parameters[].Name" --output text) || { echo "Could not read the parameter names under %s" >&2; exit 1; }; ' \
+        "$AWS_REGION" "$ECSITE_ENV_PREFIX" "$ECSITE_ENV_PREFIX"
+    printf 'for n in $names; do echo "PARAM $n"; done'
+}
+server_sum() {   # <look output> <script> -> SHA-256 on the instance, or empty
+    sed -nE "s/^SCRIPT $2 ([0-9a-f]{64})\$/\1/p" <<< "$1"
+}
+missing_names() {   # <look output> <commit> -> required names that are not in Parameter Store
+    local script present
+    script=$(git -C "$repo" show "$2:deploy/bin/fetch-env.sh") || fail "No deploy/bin/fetch-env.sh in $2"
+    grep -q -- '--print-required' <<< "$script" \
+        || fail "fetch-env.sh of this commit cannot list its names (before Feature175). Use the manual runbook."
+    present=$(sed -nE "s#^PARAM ${ECSITE_ENV_PREFIX}([A-Z][A-Z0-9_]*)\$#\1#p" <<< "$1" | sort -u)
+    bash -s -- --print-required <<< "$script" | sort -u | comm -23 - <(printf '%s\n' "$present")
+}
+
 check_health() {
     local body
     body=$(curl -s --max-time 10 "$ECSITE_PUBLIC_URL/health" || true)
@@ -125,7 +154,7 @@ do_install() {
     sum=$(cut -d' ' -f1 "$jar.sha256")
 
     iid=$(instance_id)
-    status_out=$(remote "$iid" "$remote_bin status") || fail "Could not read the running version."
+    status_out=$(remote "$iid" "$(look_command)") || fail "Could not read the running version and the parameter names."
     now_jar=$(running_jar "$status_out")
     added=""
     if [[ -n $now_jar ]]; then
@@ -141,11 +170,31 @@ do_install() {
     snapshot=""
     [[ -n $added ]] && snapshot="$ECSITE_SNAPSHOT_PREFIX-$short"
 
+    local missing required_count f local_sum have changed=() script_line="" stage
+    missing=$(missing_names "$status_out" "$commit")
+    required_count=$(git -C "$repo" show "$commit:deploy/bin/fetch-env.sh" | bash -s -- --print-required | wc -l)
+    if [[ -n $missing ]]; then
+        echo "Missing in Parameter Store ($ECSITE_ENV_PREFIX):" >&2; sed 's/^/  /' <<< "$missing" >&2
+        fail "Create them first (aws-staging-domain.md chapter 5). Nothing was changed."
+    fi
+    stage="$releases/scripts-$short"
+    mkdir -p "$stage"
+    for f in "${server_scripts[@]}"; do
+        git -C "$repo" show "$commit:deploy/bin/$f" > "$stage/$f"
+        local_sum=$(sha256sum "$stage/$f" | cut -d' ' -f1)
+        have=$(server_sum "$status_out" "$f")
+        if [[ -z $have ]]; then changed+=("$f"); script_line+="$f (new), "
+        elif [[ $have != "$local_sum" ]]; then changed+=("$f"); script_line+="$f (update), "
+        else script_line+="$f (same), "; fi
+    done
+
     say "== Release to $env_name"
     say "Commit:     $short $(git -C "$repo" log -1 --format=%s "$commit")"
     say "Jar:        $(basename "$jar")"
     say "SHA-256:    $sum"
     say "Running:    ${now_jar:-none}"
+    say "Settings:   $required_count required names in $ECSITE_ENV_PREFIX (all present)"
+    say "Scripts:    ${script_line%, }"
     if [[ -n $added ]]; then
         say "Migrations: new"; sed 's/^/  /' <<< "$added"
         say "Snapshot:   $snapshot of $ECSITE_DB_INSTANCE, before the switch"
@@ -172,6 +221,20 @@ do_install() {
     else
         aws s3 cp --only-show-errors "$jar" "s3://$ECSITE_ARTIFACT_BUCKET/releases/$(basename "$jar")"
         say "Uploaded to S3: releases/$(basename "$jar")"
+    fi
+
+    local place=""
+    for f in "${changed[@]}"; do
+        local_sum=$(sha256sum "$stage/$f" | cut -d' ' -f1)
+        aws s3 cp --only-show-errors "$stage/$f" "s3://$ECSITE_ARTIFACT_BUCKET/releases/scripts/$short/$f"
+        place+="aws s3 cp --only-show-errors s3://$ECSITE_ARTIFACT_BUCKET/releases/scripts/$short/$f \$d/$f && "
+        place+="echo '$local_sum  '\$d/$f | sha256sum -c --quiet && install -m 755 -o root -g root \$d/$f $remote_dir/$f && "
+        place+="echo 'Placed $remote_dir/$f' && "
+    done
+    (( ${#changed[@]} )) && say "Uploaded to S3: releases/scripts/$short/ (${changed[*]})"
+    say ""; say "== Scripts and environment file on $ECSITE_INSTANCE_NAME"
+    if ! remote "$iid" "d=\$(mktemp -d) && trap 'rm -rf \$d' EXIT && ${place}$remote_dir/fetch-env.sh $ECSITE_ENV_PREFIX"; then
+        fail "Placing the scripts or writing the environment file did not finish. The jar was not switched."
     fi
 
     say ""; say "== Switching on $ECSITE_INSTANCE_NAME (up to a few minutes)"
