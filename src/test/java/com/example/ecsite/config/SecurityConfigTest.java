@@ -208,20 +208,28 @@ class SecurityConfigTest {
     }
 
     @Test
-    void unauthenticatedUserIsRedirectedToCustomerLoginForHomePage()
+    void unauthenticatedUserCanViewHomePage()
             throws Exception {
 
+        // Feature173-B: guests may browse the top page.
         mockMvc.perform(get("/"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl(
-                        "/login"));
+                .andExpect(status().isOk());
     }
 
     @Test
-    void unauthenticatedUserIsRedirectedToCustomerLoginForAnnouncementPage()
+    void unauthenticatedUserCanViewAnnouncementPage()
             throws Exception {
 
+        // Feature173-B: guests may read announcements.
         mockMvc.perform(get("/announcements"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void unauthenticatedUserIsRedirectedToCustomerLoginForCartPage()
+            throws Exception {
+
+        mockMvc.perform(get("/cart"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl(
                         "/login"));
