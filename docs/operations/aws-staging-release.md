@@ -161,6 +161,8 @@ DB の中身がおかしくなったとき、または 4 章の表で「DB を�
 ### 8.1 IAM Identity Center を有効にする（利用者：AWS の画面）
 
 1. リージョンを「アジアパシフィック（東京）」にして、「IAM Identity Center」→「有効にする」。「AWS Organizations で有効にする」を選ぶ（組織ができ、このアカウントが管理アカウントになる。料金はかからない）。
+   - 2026-12 の画面では、続けて「インスタンス設定」を選ぶ。**「単一リージョンインスタンス」**（東京）にする。既定の「マルチリージョン」は米国西部にも写し、暗号化にアカウントのカスタマーマネージドキー（KMS、月額の料金）を使う。ログインに使うだけなので要らない。
+   - 「このアカウントにはリソースを保存しないことを勧めます」と出るが、ステージングは 1 つのアカウントのまま進めてよい（権限は 8.2 の許可セットで絞る）。本番でアカウントを分けるかは、本番を作るときに決める。
 2. 「ユーザー」→「ユーザーを追加」。ユーザー名（例 `release-<名前>`）、メールアドレス、氏名を入れる。届いた招待メールからパスワードを決め、MFA（認証アプリ）を登録する。
 
 ### 8.2 許可セット（リリースに要る権限だけ）
@@ -197,7 +199,7 @@ DB の中身がおかしくなったとき、または 4 章の表で「DB を�
 - 名前 `ecsite-stg-release`、セッションの期間 **4 時間**。
 - 削除・停止の権限は入れない。Run Command は EC2 の root で動くので、対象は Name タグが `ecsite-stg-app` のインスタンスだけにしてある。
 - 「AWS アカウント」→ このアカウント →「ユーザーまたはグループを割り当て」→ 8.1 のユーザー → 許可セット `ecsite-stg-release`。
-- 「ダッシュボード」の **AWS アクセスポータルの URL** を控える（8.3 で使う。秘密ではない）。
+- 「設定」の **AWS access portal URL** の「IPv4 専用」（`https://d-…awsapps.com/start`）を控える（8.3 で使う。秘密ではない）。
 
 ### 8.3 開発の PC（WSL）
 
@@ -209,7 +211,10 @@ DB の中身がおかしくなったとき、または 4 章の表で「DB を�
    ```
 
    - SSO session name：`ecsite`、SSO start URL：8.2 で控えた URL、SSO region：`ap-northeast-1`、registration scopes：そのまま。
-   - ブラウザでログインして許可したら、アカウントと `ecsite-stg-release` を選ぶ。CLI default client Region：`ap-northeast-1`、output format：`json`。
+   - WSL ではブラウザが自動で開かない（`gio: … Operation not supported`）。表示された URL を Windows のブラウザで開いてログインし、許可する（`127.0.0.1` への戻りは WSL に届く）。届かなければ Ctrl+C で止め、`--use-device-code` を付けてやり直す。
+   - アカウントとロールが 1 つずつなら自動で選ばれる。CLI default client Region：`ap-northeast-1`、output format：`json`。最後の「AWS skills … for your AI coding agent(s)?」は `n`。
+   - Region を空のまま進めたら：`aws configure set region ap-northeast-1 --profile ecsite-stg-release`。
+   - AWS CLI は `~/.local/bin/aws`。`PATH` に `~/.local/bin` がなければ足す（Ubuntu の `~/.profile` は、そのフォルダがあれば次のログインから足す）。
 3. 設定ファイル（Claude）：`deploy/env/release.conf.example` を `~/.config/ecsite/release-staging.conf` に写し、バケット名と `ECSITE_PUBLIC_URL` を入れる（リポジトリには入れない）。
-4. 確かめる：`deploy/bin/release.sh staging status` で、いまの版と `Health: OK` が出る。
+4. 確かめる：`deploy/bin/release.sh staging status` で、いまの版と `Health: OK` が出る（2026-12-16 に確かめた）。
 
