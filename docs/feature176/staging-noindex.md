@@ -78,3 +78,4 @@ Disallow: /favorites
 - 運用の状態：`OperationsStatusService.Connection` に `searchIndexing` を足し、「PAY.JP・一括編集・検索エンジン」の表に「検索エンジン（SEARCH_ENGINES_ALLOW_INDEXING）」の行。
 - 手順書：`production-enabling.md` 2.6 に本番で `true` にすることと確かめ方。`deploy/env/ecsite.env.example` に説明（コメント）。
 - テスト：`SearchEngineIndexingWebTest`（2：トップ・ログイン・一覧・法令・CSS・管理ログイン・カート（302）・無い URL・robots.txt のすべてに付く／robots.txt の中身）、`SearchEngineIndexingAllowedWebTest`（1：`true` なら付かない）、`OperationsStatusServiceTest`（+1）、`AdminOperationsStatusControllerTest`（表示）。対象 7 クラス PASS。
+- 全体の回帰テスト（2026-12-16）：403 クラス中 402 PASS（5,705 件、4 件 skip）。`OrderEditAfterWindowPostgresTest` は Testcontainers の Ryuk に接続できず（`Could not connect to Ryuk at localhost:59998`）コンテキストが立たなかった。単独で流し直して 8 件 PASS。
