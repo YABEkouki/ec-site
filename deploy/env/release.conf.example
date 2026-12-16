@@ -13,5 +13,8 @@ ECSITE_INSTANCE_NAME=ecsite-stg-app
 # RDS instance, and the name prefix of the snapshot taken before a release with new migrations.
 ECSITE_DB_INSTANCE=ecsite-stg-db
 ECSITE_SNAPSHOT_PREFIX=ecsite-stg-before
+# Feature175: Parameter Store path of the application's environment (with the trailing slash). release.sh checks
+# that every name fetch-env.sh requires is there, then runs fetch-env.sh with it on every install.
+ECSITE_ENV_PREFIX=/ecsite/stg/env/
 # Public address, checked at /health after the switch (no trailing slash).
 ECSITE_PUBLIC_URL=https://staging.ecsite.<domain>

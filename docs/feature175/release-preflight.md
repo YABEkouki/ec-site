@@ -1,6 +1,6 @@
 # Feature175：release.sh で、サーバーのスクリプトと環境変数も入れ替える
 
-状態：設計（承認待ち）。ブランチ `feature/175-release-preflight`（main `451b251` から）。
+状態：設計承認済み（2026-12-16、D1〜D5 はすべておすすめどおり）。実装済み（6 章）。ブランチ `feature/175-release-preflight`（main `451b251` から）。
 
 ## 1. いまの問題
 
@@ -70,3 +70,16 @@ IAM の変更は要らない。名前の一覧は EC2 のロール（`/ecsite/st
 | D3 | fetch-env.sh を流すとき | **毎回の install で流す**（SSM を正とする。SSM を直して再起動を忘れていても、入れ替えでそろう） |
 | D4 | rollback | **今のまま**（スクリプトと環境変数ファイルは戻さない） |
 | D5 | SSM のパスの設定 | **設定ファイルの必須項目 `ECSITE_ENV_PREFIX` にする**（本番を足すときに、既定値でステージングのパスを読む間違いを防ぐ） |
+
+## 6. 実装（2026-12-16）
+
+- `fetch-env.sh`：必須の 30 の名前を配列 `required` にまとめ、`--print-required` で出す。ふだんの動きは同じ。
+- `release.sh`：
+  - 設定の必須項目に `ECSITE_ENV_PREFIX`（`/…/` の形でなければ止まる）。
+  - `look_command`：`install-release.sh status`、`SCRIPT <名前> <SHA-256>` を 3 行、`PARAM <パラメーター名>` を名前の数だけ、を 1 回の Run Command で出す。名前は `get-parameters-by-path --query Parameters[].Name`（`--with-decryption` なし）。
+  - `missing_names`：入れるコミットの `fetch-env.sh` を `git show` で取り出し、`--print-required` を手元で流して比べる。`--print-required` を持たない（Feature175 より前の）コミットは断る。
+  - スクリプトは `~/ec-site-releases/scripts-<12 桁>/` に取り出し、変わるものだけ `releases/scripts/<12 桁>/` に置く。EC2 では一時ディレクトリに取ってきて `sha256sum -c` で確かめ、`install -m 755 -o root -g root` で置き、`fetch-env.sh <ECSITE_ENV_PREFIX>` を流す（1 回の Run Command。どれかが失敗すれば jar は入れ替えない）。
+- テスト `deploy/test/release-test.sh`：13 ケース（足したもの：名前が足りないと止まる、fetch-env が失敗すると入れ替えない、初回は 3 つとも `new` で置かれる、順番が「スクリプトを S3 へ → 置く＋fetch-env → 入れ替え」、同じなら置かずに fetch-env だけ、変わった install-release.sh だけ `update`、値を読む呼び出し（`--with-decryption`）が無い）。すべて PASS。
+- EC2 で流すコマンドの文字列は、偽の `/opt/ecsite/bin` と偽の aws を使って手元の bash で流し、名前の一覧・SHA-256・配置・SHA-256 が違うときに止まること（rc=1）を確かめた。
+- 手元の `~/.config/ecsite/release-staging.conf` に `ECSITE_ENV_PREFIX=/ecsite/stg/env/` を足した。
+- 実際の AWS での動きは、マージ後のコミットで 173 をステージングに入れるとき（12/17 のリハーサルのあと）に確かめる。Feature175 より前のコミット（main `451b251` まで）は `release.sh` で入れられないので、173 も Feature175 のマージ後のコミットで入れる。

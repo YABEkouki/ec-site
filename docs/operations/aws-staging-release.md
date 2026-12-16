@@ -2,7 +2,7 @@
 
 Feature158-D。後半の手順書（`docs/operations/aws-staging-domain.md`）でアプリが動いたあとに使う。
 
-- 入れ替えるもの：アプリの jar だけ。jar は手元で作り、S3 を通して EC2 に置く。
+- 入れ替えるもの：アプリの jar。jar は手元で作り、S3 を通して EC2 に置く。`release.sh` は、そのコミットのサーバー側のスクリプト（`/opt/ecsite/bin/` の 3 つ）と環境変数ファイル（Parameter Store から）も、あわせてそろえる（Feature175）。
 - **ふだんは「ふだんの入れ替え」（`deploy/bin/release.sh`、Feature174）を使う。** 1〜4 章の手作業は、スクリプトが使えないとき（AWS CLI が動かない、ログインできないなど）の手順として残す。
 - DB のマイグレーションは、アプリの起動時に Flyway が流す。**DB を前の形に戻す仕組みはない**。DB を戻すのは、スナップショットからの復元（5 章）だけ。
 - アプリは EC2 の 1 台で 1 つだけ動かす。入れ替えのあいだ（1〜2 分）は画面が使えない。
@@ -23,9 +23,12 @@ deploy/bin/release.sh staging rollback              # 直前の版に戻す
 1. コミットが `origin/main` に入っているかを確かめる（入っていなければ断る）。入れる前に、そのコミットで全体の回帰テストを通しておくこと。
 2. `~/ec-site-releases/` にそのコミットの jar がなければ `build-release.sh` で作る。`.sha256` で中身を確かめる。
 3. EC2 で動いている版を読み、そこから**増えたマイグレーション**を出す。動いている版が新しいコミットの祖先でなければ断る（古い版へは `rollback` か、1〜4 章）。
-4. 入れる jar、SHA-256、増えたマイグレーション、取るスナップショットの名前を表示して、確認を求める。
+   - 同じ Run Command で、Parameter Store の `ECSITE_ENV_PREFIX` の下にある**名前の一覧**（値は読まない）と、`/opt/ecsite/bin/` の `fetch-env.sh`、`install-release.sh`、`admin-account.sh` の SHA-256 を読む（Feature175）。
+   - そのコミットの `fetch-env.sh --print-required` の名前が 1 つでも Parameter Store に無ければ、足りない名前を出して止まる（何も変えない）。`aws-staging-domain.md` の 5 章の表で作ってから、やり直す。
+4. 入れる jar、SHA-256、増えたマイグレーション、取るスナップショットの名前、`Settings:`（必須の名前の数）、`Scripts:`（3 つのスクリプトが `new` / `update` / `same` のどれか）を表示して、確認を求める。
 5. マイグレーションが増えるときだけ、RDS のスナップショット `ecsite-stg-before-<コミット 12 桁>` を取り、「利用可能」になるまで待つ（数分）。
 6. jar を S3 の `releases/` に置く（同じ名前があれば置き直さない）。
+6a. `new` / `update` のスクリプトを S3 の `releases/scripts/<コミット 12 桁>/` に置き、EC2 で取ってきて SHA-256 を確かめ、`/opt/ecsite/bin/` に置く（root、755）。続けて `fetch-env.sh <ECSITE_ENV_PREFIX>` を流す（**毎回**。Parameter Store を正とする）。ここで失敗したら jar は入れ替えずに止まる。
 7. EC2 で `install-release.sh install <jar> <SHA-256>` を Run Command で流し、出力を表示する。起動しなければ `rollback` のコマンドを表示して止まる。
 8. 入れ替えのあと：`status`、起動後の WARN/ERROR（最大 20 行）、手元からの `/health` を表示する。
 
@@ -36,6 +39,8 @@ deploy/bin/release.sh staging rollback              # 直前の版に戻す
 - スクリプトは消す・止める操作をしない（権限もない。8.2）。DB の復元（5 章）は、これまでどおり画面で行う。
 - ログインが切れていると `Not logged in to AWS. Run: aws sso login …` で止まる。
 - 偽の `aws` で試すテスト：`deploy/test/release-test.sh`（AWS には何も送らない）。
+- Parameter Store の値を変えたいだけのとき（jar は同じ）：EC2 で `sudo /opt/ecsite/bin/fetch-env.sh` のあと `sudo systemctl restart ecsite`（これまでどおり）。
+- Feature175 より前のコミットは、`fetch-env.sh` が名前を出せないので `release.sh` が断る。そのときは 1〜4 章で入れる。
 
 ## 0. 使うもの
 
