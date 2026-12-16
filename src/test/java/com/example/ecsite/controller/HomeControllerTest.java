@@ -132,4 +132,30 @@ class HomeControllerTest {
 
     }
 
+
+    @Test
+    void guestsSeeTheTopPageWithoutNameOrHistory() {
+
+        when(announcementService.findLatestPublished(5))
+                .thenReturn(List.of());
+        when(productService.findLatestAvailableProducts(5))
+                .thenReturn(List.of());
+        when(productService.findPopularProducts(5))
+                .thenReturn(List.of());
+        when(categoryService.findHomeCategories())
+                .thenReturn(List.of());
+
+        HomeController controller = new HomeController(
+                announcementService,
+                productService,
+                categoryService,
+                productViewHistoryService);
+
+        Model model = new ConcurrentModel();
+
+        assertEquals("index", controller.index(null, model));
+        assertEquals(null, model.getAttribute("username"));
+        assertEquals(List.of(), model.getAttribute("recentlyViewedProducts"));
+        org.mockito.Mockito.verifyNoInteractions(productViewHistoryService);
+    }
 }
