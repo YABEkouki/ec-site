@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>特定商取引法に基づく表記</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+    <header th:replace="~{fragments/header :: header}">
+    </header>
+
+    <main class="legal-page">
+        <h1>特定商取引法に基づく表記</h1>
+
+        <table class="legal-table">
+            <tbody>
+                <tr>
+                    <th>販売事業者</th>
+                    <td th:text="${@legalInfo.sellerName}"></td>
+                </tr>
+                <tr>
+                    <th>運営責任者</th>
+                    <td th:text="${@legalInfo.representative}"></td>
+                </tr>
+                <tr>
+                    <th>所在地</th>
+                    <td th:text="${@legalInfo.address}"></td>
+                </tr>
+                <tr>
+                    <th>電話番号</th>
+                    <td>
+                        <span th:text="${@legalInfo.phone}"></span>
+                        （受付時間：<span th:text="${@legalInfo.businessHours}"></span>）
+                    </td>
+                </tr>
+                <tr>
+                    <th>メールアドレス</th>
+                    <td th:text="${@legalInfo.contactEmail}"></td>
+                </tr>
+                <tr>
+                    <th>販売価格</th>
+                    <td>各商品のページに表示しています（消費税込み）。</td>
+                </tr>
+                <tr>
+                    <th>商品代金以外の必要料金</th>
+                    <td>
+                        送料・梱包料
+                        <span th:text="${#numbers.formatInteger(@legalInfo.shippingFee, 1, 'COMMA')}">550</span>
+                        円（税込）。商品小計が
+                        <span th:text="${#numbers.formatInteger(@legalInfo.freeShippingThreshold, 1, 'COMMA')}">5,000</span>
+                        円（税込）以上のときは無料です。
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>お支払・お届け・キャンセル・返品</h2>
+        <dl th:replace="~{fragments/purchase-terms :: terms}"></dl>
+    </main>
+
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
+</body>
+
+</html>

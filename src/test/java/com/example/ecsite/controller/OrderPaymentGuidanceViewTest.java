@@ -48,6 +48,7 @@ class OrderPaymentGuidanceViewTest {
         var resolver=new ClassLoaderTemplateResolver();resolver.setPrefix("templates/");resolver.setSuffix(".html");resolver.setTemplateMode("HTML");resolver.setCharacterEncoding("UTF-8");
         var engine=new SpringTemplateEngine();engine.setTemplateResolver(resolver);var views=new ThymeleafViewResolver();views.setTemplateEngine(engine);views.setCharacterEncoding("UTF-8");views.setContentType("text/html;charset=UTF-8");
         var mvc=MockMvcBuilders.standaloneSetup(new ViewController(order,service)).setViewResolvers(views).build();
+        com.example.ecsite.support.LegalInfoForViews.addTo(views); // Feature173: header and footer
         String html=mvc.perform(get("/test-order")).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         if(missing)assertThat(html).doesNotContain("カード決済を再開").contains("決済結果を確認中", "管理者へお問い合わせ", "42");
         else assertThat(html).contains("カード決済を再開").doesNotContain("管理者へお問い合わせ");

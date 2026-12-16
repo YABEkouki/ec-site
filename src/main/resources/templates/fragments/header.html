@@ -5,7 +5,7 @@
 
     <header th:fragment="header" class="site-header">
 
-        <a th:href="@{/}" class="site-title">
+        <a th:href="@{/}" class="site-title" th:text="${@legalInfo.shopName}">
             ECサイト
         </a>
 

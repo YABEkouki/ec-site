@@ -20,7 +20,7 @@ while IFS=$'\t' read -r name value; do
     printf '%s=%s\n' "$key" "$value"
 done > "$tmp"
 count=$(wc -l < "$tmp")
-# Feature169: every value the runbooks create (aws-staging.md 5.1, aws-staging-domain.md 5). The scheduled-processing
+# Feature169: every value the runbooks create (aws-staging.md 5.1, aws-staging-domain.md 5; LEGAL_* Feature173). The scheduled-processing
 # switches (*_ENABLED) are optional: absent means off. All missing names are listed at once.
 missing=()
 for required in SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOURCE_PASSWORD \
@@ -29,7 +29,9 @@ for required in SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOUR
         PAYJP_CAPTURECONNECTION_CONNECTIONID PAYJP_CAPTURECONNECTION_PROVIDERACCOUNTREF \
         PAYJP_CAPTURECONNECTION_MODE PAYJP_CAPTURECONNECTION_APIORIGIN \
         PAYMENT_AUDIT_HANDLING_HMAC_KEY PAYMENT_AUDIT_MANUAL_RESEND_HMAC_KEY \
-        APP_BASE_URL APP_MAIL_FROM SPRING_MAIL_HOST SPRING_MAIL_PORT SPRING_MAIL_USERNAME SPRING_MAIL_PASSWORD; do
+        APP_BASE_URL APP_MAIL_FROM SPRING_MAIL_HOST SPRING_MAIL_PORT SPRING_MAIL_USERNAME SPRING_MAIL_PASSWORD \
+        LEGAL_SHOP_NAME LEGAL_SELLER_NAME LEGAL_REPRESENTATIVE LEGAL_ADDRESS LEGAL_PHONE \
+        LEGAL_BUSINESS_HOURS LEGAL_CONTACT_EMAIL LEGAL_ENACTED_DATE; do
     grep -q "^$required=." "$tmp" || missing+=("$required")
 done
 if (( ${#missing[@]} )); then echo "Missing or empty: ${missing[*]}" >&2; exit 1; fi
