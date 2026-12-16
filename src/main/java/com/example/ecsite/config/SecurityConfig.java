@@ -123,7 +123,9 @@ public class SecurityConfig {
                                 // Feature168: outside health check (HealthController)
                                 "/health",
                                 // Feature173: legal pages (LegalController)
-                                "/legal/**")
+                                "/legal/**",
+                                // Feature176: RobotsController
+                                "/robots.txt")
                         .permitAll()
                         // Feature173-B: guests browse the top page, the catalog and the announcements (GET only).
                         // Cart, favorites, reviews and everything else stay members-only.

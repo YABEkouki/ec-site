@@ -31,7 +31,8 @@ public class OperationsStatusService {
     /** Feature125 runtime as {@code f125_runtime_status()} reports it, or {@code readable=false}. */
     public record RuntimeStatus(boolean readable, String storedState, boolean available, Long version, String generation,
             long openAdmissions, long unresolvedDispatches, long activeLeases) {}
-    public record Connection(String mode, String apiOrigin, boolean live) {}
+    /** Feature176: {@code searchIndexing} is app.search-engines.allow-indexing (true only in production). */
+    public record Connection(String mode, String apiOrigin, boolean live, boolean searchIndexing) {}
     public record Status(List<Process> enabling, List<Process> alwaysOn, RuntimeStatus runtime, Connection connection,
             List<String> warnings, LocalDateTime readAt) {}
 
@@ -200,7 +201,8 @@ public class OperationsStatusService {
 
     private Connection connection() {
         String mode = env.getProperty("payjp.capture-connection.mode", "");
-        return new Connection(mode.isBlank() ? "未設定" : mode, env.getProperty("payjp.api-base-url", ""), "LIVE".equals(mode));
+        return new Connection(mode.isBlank() ? "未設定" : mode, env.getProperty("payjp.api-base-url", ""), "LIVE".equals(mode),
+                flag("app.search-engines.allow-indexing", false));
     }
 
     private static List<String> warnings(List<Process> p, RuntimeStatus runtime, Connection connection) {

@@ -62,6 +62,12 @@ class OperationsStatusServiceTest {
         assertThat(s.runtime().readable()).isTrue();
         assertThat(s.runtime().available()).isTrue();
         assertThat(s.connection().live()).isTrue();
+        assertThat(s.connection().searchIndexing()).isFalse();
+    }
+
+    @Test void searchIndexingFollowsTheSetting() {
+        env.setProperty("app.search-engines.allow-indexing", "true");
+        assertThat(service().read().connection().searchIndexing()).isTrue();
     }
 
     @Test void leftOpenThreeDsFlowsWarnWhileOffAndRejectedOnesAlways() {
