@@ -136,7 +136,9 @@
             <div th:each="review : ${reviews}">
                 <p>
                     投稿者：
-                    <span th:text="${review.user.username}"></span>
+                    <span sec:authorize="hasRole('USER')" th:text="${review.user.username}"></span>
+                    <!-- Feature173-B: reviewer names are hidden from guests. -->
+                    <span sec:authorize="!hasRole('USER')">会員</span>
                 </p>
 
                 <p>

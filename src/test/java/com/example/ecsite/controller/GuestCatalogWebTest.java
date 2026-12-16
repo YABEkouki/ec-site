@@ -3,11 +3,14 @@ package com.example.ecsite.controller;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,8 +18,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.example.ecsite.security.CustomUserDetails;
 
 /** Feature173-B: guests browse the top page, the catalog and the announcements; buying stays for members. */
 @SpringBootTest
@@ -69,6 +75,26 @@ class GuestCatalogWebTest {
                 .andExpect(content().string(not(containsString("action=\"/cart/add\""))))
                 .andExpect(content().string(not(containsString("/favorites"))))
                 .andExpect(content().string(not(containsString("/reviews\""))));
+    }
+
+    @Test
+    void reviewerNamesAreHiddenFromGuestsButShownToMembers() throws Exception {
+        String reviewer = "f173b-reviewer-name";
+        long user = jdbc.queryForObject("insert into users(username,password,created_at,updated_at) "
+                + "values(?,'unused',localtimestamp,localtimestamp) returning id", Long.class, reviewer);
+        jdbc.update("insert into reviews(product_id,user_id,rating,comment,created_at,updated_at) "
+                + "values(?,?,4,'f173b review',localtimestamp,localtimestamp)", productId, user);
+
+        mockMvc.perform(get("/products/{id}", productId))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("f173b review")))
+                .andExpect(content().string(containsString("会員")))
+                .andExpect(content().string(not(containsString(reviewer))));
+
+        mockMvc.perform(get("/products/{id}", productId).with(user(new CustomUserDetails(user, reviewer, "unused", true,
+                        List.of(new SimpleGrantedAuthority("ROLE_USER"))))))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(reviewer)));
     }
 
     @Test
