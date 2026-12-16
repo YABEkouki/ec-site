@@ -27,7 +27,7 @@
         </section>
 
         <section id="operations-connection">
-            <h2>PAY.JP と一括編集</h2>
+            <h2>PAY.JP・一括編集・検索エンジン</h2>
             <table>
                 <tbody>
                     <tr>
@@ -38,6 +38,11 @@
                     <tr>
                         <th>PAY.JP の API の接続先</th>
                         <td th:text="${status.connection.apiOrigin}"></td>
+                    </tr>
+                    <tr>
+                        <th>検索エンジン（SEARCH_ENGINES_ALLOW_INDEXING）</th>
+                        <td id="operations-search-indexing"
+                            th:text="${status.connection.searchIndexing} ? '載せる' : '載せない（noindex）'"></td>
                     </tr>
                     <tr>
                         <th>一括編集（Feature125）の runtime</th>

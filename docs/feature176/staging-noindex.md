@@ -1,6 +1,6 @@
 # Feature176：ステージングを検索エンジンに載せない
 
-状態：設計（承認待ち）。ブランチ `feature/176-staging-noindex`（main `afd7b47` から）。
+状態：設計承認済み（2026-12-16、D1〜D4 はすべておすすめどおり）。実装済み（6 章）。ブランチ `feature/176-staging-noindex`（main `afd7b47` から）。
 
 ## 1. なぜ
 
@@ -69,3 +69,12 @@ Disallow: /favorites
 | D2 | 既定値 | **載せない（`false`）**。本番で切り替えを忘れても「載らない」だけで、すぐ気づいて直せる。逆（既定で載せる）だと、ステージングで忘れたときに載ってしまい、消すのに時間がかかる |
 | D3 | ステージングの `robots.txt` | **全部禁止にせず、本番と同じ中身**（2.2 の理由） |
 | D4 | 運用の状態への表示 | **出す**（2.3） |
+
+## 6. 実装（2026-12-16）
+
+- `config/SearchEngineIndexingFilter`：`@Component` の `OncePerRequestFilter`、順番は最優先（`HIGHEST_PRECEDENCE`）。Spring Security より前に付けるので、ログイン画面へのリダイレクトや 403、エラーの応答にも付く。エラーの再ディスパッチでも付ける。
+- `controller/RobotsController`：`GET /robots.txt`（`text/plain`）。`SecurityConfig` の客側の permitAll に `/robots.txt`。
+- `application.properties`：`app.search-engines.allow-indexing=${SEARCH_ENGINES_ALLOW_INDEXING:false}`（`application-server.properties` には書かない。既定の `false` がそのまま効く）。
+- 運用の状態：`OperationsStatusService.Connection` に `searchIndexing` を足し、「PAY.JP・一括編集・検索エンジン」の表に「検索エンジン（SEARCH_ENGINES_ALLOW_INDEXING）」の行。
+- 手順書：`production-enabling.md` 2.6 に本番で `true` にすることと確かめ方。`deploy/env/ecsite.env.example` に説明（コメント）。
+- テスト：`SearchEngineIndexingWebTest`（2：トップ・ログイン・一覧・法令・CSS・管理ログイン・カート（302）・無い URL・robots.txt のすべてに付く／robots.txt の中身）、`SearchEngineIndexingAllowedWebTest`（1：`true` なら付かない）、`OperationsStatusServiceTest`（+1）、`AdminOperationsStatusControllerTest`（表示）。対象 7 クラス PASS。

@@ -47,7 +47,7 @@ class AdminOperationsStatusControllerTest {
                                 List.of(new OperationsStatusService.Setting("自動処理の期限からの待ち", "60m")), "最後の自動終了の受付", null, List.of(), null)),
                 List.of(new OperationsStatusService.Process(0, "決済照合の監査", "app.payment.discrepancy-audit.enabled", true, true, "PAY.JP GET",
                         List.of(), "最後の実行の開始", AT, List.of(new OperationsStatusService.Count("直近24時間の失敗・一部失敗", 0)), "/admin/payment-discrepancy-audits")),
-                runtime, new OperationsStatusService.Connection("TEST", "https://api.pay.jp", false), warnings, AT);
+                runtime, new OperationsStatusService.Connection("TEST", "https://api.pay.jp", false, false), warnings, AT);
     }
 
     @Test void showsProcessesRuntimeAndWarnings() throws Exception {
@@ -59,6 +59,7 @@ class AdminOperationsStatusControllerTest {
                 .andExpect(content().string(containsString("&lt;b&gt;PAY.JP&lt;/b&gt; の売上確定の接続")))
                 .andExpect(content().string(not(containsString("<b>PAY.JP</b>"))))
                 .andExpect(content().string(containsString("CUSTOMER_NOTIFICATION_ENABLED")))
+                .andExpect(content().string(containsString("載せない（noindex）")))
                 .andExpect(content().string(containsString("有効")))
                 .andExpect(content().string(containsString("無効")))
                 .andExpect(content().string(containsString("間隔：30s")))
