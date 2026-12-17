@@ -22,6 +22,8 @@ Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメイ
 Feature173 からの jar は、特定商取引法の表記などに出す販売者の情報（`LEGAL_` で始まる 8 つ）がないと起動しない。**その jar を入れる前に**、5 章の表の `LEGAL_*` を Parameter Store に作る。そのあとは `deploy/bin/release.sh staging install <コミット>`（Feature175 以降のコミット）が、新しい `fetch-env.sh` を EC2 に置き、環境変数ファイルを作り直してから jar を入れ替える（`Wrote /etc/ecsite/ecsite.env (30 values).` と出る。定期処理の有効化を入れていれば、その数だけ増える）。作り忘れがあれば、`release.sh` が足りない名前を出して、何も変えずに止まる。
 
 - 住所・電話番号などは**チャットや手順書に書かず**、Parameter Store に直接入れる。
+- 日本語と、途中の空白は使える（Feature178）。使えないのは `"` `'` `\` `$` `` ` `` と、前後の空白。使えば `fetch-env.sh` が `Value has a character that is not allowed: <名前>` で止まり、何も変えない（括弧は全角の「（）」なら使える）。
+- アプリは環境変数を UTF-8 で読む必要がある。`deploy/systemd/ecsite.service` に `LANG=C.UTF-8` がある（Feature178）。2026-12-17 のステージングは、unit になくても systemd の既定（`/etc/locale.conf`）で `C.UTF-8` だったので、unit の置き換えは要らない。UTF-8 でないと、アプリは起動しない（`Environment variables must be read as UTF-8`）。
 - 値を変えたら `fetch-env.sh` のあと `sudo systemctl restart ecsite`。ブラウザで `/legal/tokushoho` を開いて確かめる。
 
 ## 1. DNS（Route 53）
