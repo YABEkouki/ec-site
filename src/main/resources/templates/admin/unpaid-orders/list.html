@@ -58,7 +58,7 @@
                         <span th:if="${r.closureStatus != null}"
                             th:text="|（${#temporals.format(r.closureCreatedAt, 'yyyy/MM/dd HH:mm:ss')}・${r.requestedBy}）|"></span>
                     </td>
-                    <td th:text="${r.sendCount == 0} ? '未送信' : |${r.sendCount}回（${r.sendStatus}）|"></td>
+                    <td th:text="${r.sendLabel}"></td>
                 </tr>
             </tbody>
         </table>

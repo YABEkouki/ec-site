@@ -66,6 +66,12 @@ public class UnpaidOrderClosureStore {
         return Boolean.TRUE.equals(jdbc.queryForObject("select f142_unpaid_order_closable(?)", Boolean.class, orderId));
     }
 
+    /** Feature179: the order's active payment has no Payment Flow id recorded (closed without PAY.JP). */
+    public boolean withoutFlow(long orderId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from orders o join payments p on p.id=o.active_payment_id "
+                + "where o.id=? and p.provider_payment_id is null)", Boolean.class, orderId));
+    }
+
     /** Empty when the order is not eligible. A second open closure of the same order is refused by the unique index. */
     public Optional<Closure> request(long orderId, Actor actor) {
         return tx.execute(s -> requestLocked(orderId, actor));
