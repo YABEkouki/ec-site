@@ -81,6 +81,7 @@ public class UnpaidOrderClosureService {
     }
 
     private Outcome start(Closure closure) {
+        if (closure.flowId() == null) return closeWithoutFlow(closure);
         Optional<AuthorizationResult> observed = observe(closure);
         if (observed.isEmpty()) return released(closure, ReleaseReason.UNREADABLE, Outcome.UNREADABLE);
         switch (observed.get().status()) {
@@ -96,6 +97,20 @@ public class UnpaidOrderClosureService {
         if (send.isEmpty()) return released(closure, ReleaseReason.CHANGED, Outcome.CHANGED);
         dispatch(closure, send.get());
         return settle(closure, observe(closure));
+    }
+
+    /**
+     * Feature179: the Payment Flow id was never recorded, so no card can be authorized and nothing is sent to PAY.JP
+     * (docs/feature179/missing-provider-id.md). Closed locally in one transaction, or released when anything changed.
+     */
+    private Outcome closeWithoutFlow(Closure closure) {
+        boolean closed;
+        try {
+            closed = results.closeWithoutProviderId(snapshots.authorizationWithoutProvider(closure.orderId(), closure.paymentId()));
+        } catch (RuntimeException changed) {
+            closed = false;
+        }
+        return closed ? Outcome.CLOSED : released(closure, ReleaseReason.CHANGED, Outcome.CHANGED);
     }
 
     /**

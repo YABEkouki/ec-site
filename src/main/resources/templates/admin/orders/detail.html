@@ -558,7 +558,8 @@
                     <td th:text="${row.closure().completedAt() == null ? '-' : #temporals.format(row.closure().completedAt(), 'yyyy/MM/dd HH:mm:ss')}"></td>
                     <td th:text="${row.closure().note() ?: '-'}"></td>
                     <td>
-                        <span th:if="${row.sends().isEmpty()}">送信なし</span>
+                        <span th:if="${row.closure().flowId() == null}">不要（決済IDなし）</span>
+                        <span th:if="${row.closure().flowId() != null and row.sends().isEmpty()}">送信なし</span>
                         <div th:each="send : ${row.sends()}">
                             <span th:text="${#temporals.format(send.createdAt(), 'yyyy/MM/dd HH:mm:ss')}"></span>
                             <span th:text="${send.status().name()}"></span>
@@ -569,7 +570,11 @@
             </tbody>
         </table>
         <th:block th:if="${canCloseUnpaid}">
-            <p th:if="${!unpaidClosureOpen}">
+            <p th:if="${!unpaidClosureOpen and unpaidWithoutFlow == true}">
+                カードの決済の準備（PAY.JPの決済の作成）が完了しなかった、正式受注前の注文です。PAY.JPの決済IDが記録されていないため、カードで支払われることはありません。
+                PAY.JPには何も送らずに、注文を終了して在庫を戻します。お客様には、注文が成立しなかったことを知らせるメールが送られます。
+            </p>
+            <p th:if="${!unpaidClosureOpen and unpaidWithoutFlow != true}">
                 カードの決済が完了していない、正式受注前の注文です。PAY.JPに決済の取消を送り、取り消されたことを確認してから、注文を終了して在庫を戻します。
                 与信が完了していた場合は終了せず、正式受注にします。お客様には、注文が成立しなかったことを知らせるメールが送られます。
             </p>

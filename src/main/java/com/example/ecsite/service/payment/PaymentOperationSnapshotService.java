@@ -46,6 +46,18 @@ public class PaymentOperationSnapshotService {
         return snapshot;
     }
 
+    /** Feature179: the initial authorization of a payment whose Payment Flow id was never recorded. */
+    @Transactional(readOnly = true)
+    public PaymentOperationSnapshot authorizationWithoutProvider(Long orderId, Long paymentId) {
+        var candidates = transactions.findByPaymentIdOrderByCreatedAtAscIdAsc(paymentId).stream()
+                .filter(t -> t.getTransactionType() == PaymentTransactionType.AUTHORIZE).toList();
+        if (candidates.size() != 1) throw new IllegalStateException("与信操作が一意ではありません。");
+        var snapshot = PaymentOperationSnapshot.from(candidates.getFirst());
+        if (!snapshot.orderId().equals(orderId)) throw new IllegalArgumentException("注文と決済が一致しません。");
+        if (snapshot.providerPaymentId() != null) throw new IllegalStateException("決済プロバイダーIDが設定されています。");
+        return snapshot;
+    }
+
     /** All entity access is confined to this short read transaction. */
     @Transactional(readOnly = true)
     public Optional<PaymentOperationSnapshot> pendingForProvider(String providerPaymentId, PaymentTransactionType type) {

@@ -44,10 +44,11 @@ class AdminUnpaidOrderControllerTest {
     @Test void showsEveryKindOfRow() throws Exception {
         when(properties.after()).thenReturn(Duration.ofHours(24));
         when(queries.list(View.ALL, 0)).thenReturn(new Result(List.of(
-                new Row(26, AT, 1030, "PENDING", true, null, null, null, null, 0, false),
-                new Row(40, AT, 5980, "REQUIRES_ACTION", false, "SENDING", "SYSTEM", AT.plusDays(1), "UNCONFIRMED", 2, true),
-                new Row(41, AT, 100, "PENDING", true, "REJECTED", "<b>closer</b>", AT.plusDays(1), "REJECTED", 1, true),
-                new Row(42, AT, 100, null, false, null, null, null, null, 0, false)), 0, 60, true));
+                new Row(26, AT, 1030, "PENDING", true, null, null, null, null, 0, false, false),
+                new Row(40, AT, 5980, "REQUIRES_ACTION", false, "SENDING", "SYSTEM", AT.plusDays(1), "UNCONFIRMED", 2, true, false),
+                new Row(41, AT, 100, "PENDING", true, "REJECTED", "<b>closer</b>", AT.plusDays(1), "REJECTED", 1, true, false),
+                new Row(42, AT, 100, null, false, null, null, null, null, 0, false, false),
+                new Row(43, AT, 1750, "PENDING", true, null, null, null, null, 0, false, true)), 0, 60, true));
         mvc.perform(get("/admin/unpaid-orders").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("自動終了：無効")))
                 .andExpect(content().string(containsString("1,030円")))
@@ -56,6 +57,8 @@ class AdminUnpaidOrderControllerTest {
                 .andExpect(content().string(containsString("2回（UNCONFIRMED）")))
                 .andExpect(content().string(containsString("PAY.JPが取消を拒否")))
                 .andExpect(content().string(containsString("決済なし")))
+                .andExpect(content().string(containsString("未完了（決済IDなし）")))
+                .andExpect(content().string(containsString("不要（決済IDなし）")))
                 .andExpect(content().string(not(containsString("<b>closer</b>"))))
                 .andExpect(content().string(containsString("view=ALL&amp;page=1")));
     }

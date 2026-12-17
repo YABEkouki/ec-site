@@ -237,7 +237,7 @@ class UnpaidOrderClosurePostgresTest {
         assertReleased("UNREADABLE");
     }
 
-    enum Ineligible { TOO_RECENT, LEGACY, CANCELLED, NO_FLOW, EXTRA_TRANSACTION, CARD_SEND, AMOUNT, REVISION, AUTHORIZED }
+    enum Ineligible { TOO_RECENT, LEGACY, CANCELLED, NOT_A_FLOW, BLANK_FLOW, EXTRA_TRANSACTION, CARD_SEND, AMOUNT, REVISION, AUTHORIZED }
 
     @ParameterizedTest @EnumSource(Ineligible.class)
     void ineligibleOrdersAreRefusedByTheApplicationAndTheDatabase(Ineligible reason) {
@@ -255,7 +255,9 @@ class UnpaidOrderClosurePostgresTest {
                 provider = AuthorizationResultStatus.FAILED;
                 synchronization.synchronize(snapshot());
             }
-            case NO_FLOW -> jdbc.update("update payments set provider_payment_id=null where id=?", f.payment());
+            // Feature179: no id at all (NULL) is closable without PAY.JP; any recorded value must still be a Payment Flow id.
+            case NOT_A_FLOW -> jdbc.update("update payments set provider_payment_id='ch_legacy' where id=?", f.payment());
+            case BLANK_FLOW -> jdbc.update("update payments set provider_payment_id='' where id=?", f.payment());
             case EXTRA_TRANSACTION -> jdbc.update("insert into payment_transactions(payment_id,transaction_type,status,amount,"
                     + "order_content_revision,idempotency_key,created_at,completed_at,purpose) values (?,'AUTHORIZE','FAILED',5980,0,?,"
                     + "localtimestamp,localtimestamp,'INITIAL_ORDER_AUTHORIZATION')", f.payment(), UUID.randomUUID().toString());
@@ -890,6 +892,144 @@ class UnpaidOrderClosurePostgresTest {
     }
 
     // ---- helpers ----
+
+    // ---- Feature179: no Payment Flow id was ever recorded (the POST failed or its answer was not saved) ----
+
+    void withoutFlow() { jdbc.update("update payments set provider_payment_id=null where id=?", f.payment()); }
+
+    long adminAccount(String name) {
+        return jdbc.queryForObject("insert into admin_accounts(username,password,enabled,created_at,updated_at,role) "
+                + "values (?,'unused',true,localtimestamp,localtimestamp,'ADMIN') returning id", Long.class, name);
+    }
+
+    @Test void anOrderWithoutAFlowIsClosedWithoutPayJp() {
+        withoutFlow();
+        assertThat(store.closable(f.order())).isTrue();
+        assertThat(store.withoutFlow(f.order())).isTrue();
+        assertThat(service.close(f.order(), ADMIN)).isEqualTo(Outcome.CLOSED);
+
+        assertClosed();
+        assertThat(sendStatuses()).isEmpty();
+        assertThat(jdbc.queryForMap("select provider_payment_flow_id,requested_by_type,requested_by_username from unpaid_order_closures "
+                + "where order_id=?", f.order())).containsEntry("provider_payment_flow_id", null)
+                .containsEntry("requested_by_type", "ADMIN").containsEntry("requested_by_username", "closer");
+        assertThat(jdbc.queryForMap("select failure_code,provider_transaction_id from payment_transactions where id=?", f.transaction()))
+                .containsEntry("failure_code", PaymentService.FAILURE_WITHOUT_PROVIDER_ID).containsEntry("provider_transaction_id", null);
+        assertThat(one("select provider_payment_id from payments where id=?", f.payment())).isNull();
+        verifyNoInteractions(gateway);
+    }
+
+    @Test void theAutomaticClosureTakesAnOrderWithoutAFlow() {
+        f = fixture(1440);
+        withoutFlow();
+        automatic();
+        assertClosed();
+        assertThat(jdbc.queryForMap("select requested_by_type,internal_note from unpaid_order_closures where order_id=?", f.order()))
+                .containsEntry("requested_by_type", "SYSTEM").containsEntry("internal_note", "自動終了");
+        automatic();
+        assertThat(count("unpaid_order_closures")).isEqualTo(1);
+        verifyNoInteractions(gateway);
+    }
+
+    @Test void anOrderWithoutAFlowWaitsSixtyMinutesToo() {
+        f = fixture(59);
+        withoutFlow();
+        assertThat(store.closable(f.order())).isFalse();
+        assertThatThrownBy(() -> service.close(f.order(), ADMIN)).isInstanceOf(UnpaidOrderClosureException.class);
+        assertThat(store.requestDue(f.order(), Duration.ofMinutes(1), RETRY)).isEmpty(); // V110/V126 keep the 60 minutes
+        assertUntouched();
+        assertThat(count("unpaid_order_closures")).isZero();
+    }
+
+    @Test void aPaymentWaitingForAuthenticationWithoutAFlowIsNotClosable() {
+        withoutFlow();
+        jdbc.update("update payments set status='REQUIRES_ACTION' where id=?", f.payment());
+        assertThat(store.closable(f.order())).isFalse();
+    }
+
+    @Test void aLateAnswerCannotRecordTheFlowAfterTheClosure() {
+        withoutFlow();
+        var before = snapshot();
+        assertThat(before.providerPaymentId()).isNull();
+        assertThat(service.close(f.order(), ADMIN)).isEqualTo(Outcome.CLOSED);
+        assertThat(results.setProviderPaymentId(before, "pfw_late")).isNotIn(PaymentResultApplication.APPLIED,
+                PaymentResultApplication.ALREADY_APPLIED);
+        assertThat(one("select provider_payment_id from payments where id=?", f.payment())).isNull();
+        assertClosed();
+    }
+
+    @Test void whileItIsOpenNoFlowIsRecordedAndNothingIsSent() {
+        withoutFlow();
+        var closure = store.request(f.order(), ADMIN).orElseThrow();
+        assertThat(closure.flowId()).isNull();
+        assertThatThrownBy(() -> results.setProviderPaymentId(snapshot(), "pfw_late")).isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("being closed without a Payment Flow");
+        assertThatThrownBy(() -> jdbc.update("update unpaid_order_closures set status='SENDING' where id=?", closure.id()))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("never sent");
+        assertThat(one("select provider_payment_id from payments where id=?", f.payment())).isNull();
+        assertOpen("REQUESTED");
+    }
+
+    @Test void theDatabaseRefusesAClosureWithoutAFlowForAPaymentWithOne() {
+        assertThatThrownBy(() -> jdbc.update("insert into unpaid_order_closures(order_id,payment_id,transaction_id,provider_payment_flow_id,"
+                + "requested_by_type,requested_by_account_id,requested_by_username,status,created_at) "
+                + "values (?,?,?,null,'ADMIN',1,'closer','REQUESTED',localtimestamp)", f.order(), f.payment(), f.transaction()))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("An unpaid order closure needs an unaccepted order");
+        withoutFlow();
+        assertThatThrownBy(this::insertClosure).isInstanceOf(DataAccessException.class) // the recorded flow must match: none
+                .hasMessageContaining("An unpaid order closure needs an unaccepted order");
+        assertThat(count("unpaid_order_closures")).isZero();
+    }
+
+    @Test void anOrderChangedAfterTheRequestIsReleasedNotClosed() {
+        withoutFlow();
+        doAnswer(call -> {
+            Object requested = call.callRealMethod();
+            jdbc.update("update orders set content_revision=1 where id=?", f.order());
+            return requested;
+        }).when(store).request(eq(f.order()), any());
+        assertThat(service.close(f.order(), ADMIN)).isEqualTo(Outcome.CHANGED);
+        assertReleased("CHANGED");
+        assertThat(one("select status from payment_transactions where id=?", f.transaction())).isEqualTo("PENDING");
+        assertThat(stock()).isEqualTo(14);
+        assertThat(count("customer_order_notifications")).isZero();
+        verifyNoInteractions(gateway);
+    }
+
+    @Test void theListAndTheOrderDetailShowAnOrderWithoutAFlow() throws Exception {
+        withoutFlow();
+        var row = queries.list(AdminUnpaidOrderQueries.View.ALL, 0).rows().stream().filter(r -> r.orderId() == f.order()).findFirst().orElseThrow();
+        assertThat(row.withoutFlow()).isTrue();
+        assertThat(row.getPaymentLabel()).isEqualTo("未完了（決済IDなし）");
+        assertThat(row.getSendLabel()).isEqualTo("不要（決済IDなし）");
+        assertThat(row.closable()).isTrue();
+
+        String name = "f179-" + f.order();
+        var account = new com.example.ecsite.security.AdminUserDetails(adminAccount(name), name, "unused", true,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        mvc.perform(get("/admin/orders/{id}", f.order()).with(user(account))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("PAY.JPには何も送らずに")))
+                .andExpect(content().string(not(containsString("PAY.JPに決済の取消を送り"))));
+        mvc.perform(post("/admin/orders/{id}/close-unpaid", f.order()).with(user(account)).with(csrf()))
+                .andExpect(flash().attribute("successMessage", containsString("終了しました")));
+        assertClosed();
+        mvc.perform(get("/admin/orders/{id}", f.order()).with(user(account))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("不要（決済IDなし）")));
+        verifyNoInteractions(gateway);
+    }
+
+    @Test void anOrderWithAFlowStillExplainsTheCancel() throws Exception {
+        String name = "f179b-" + f.order();
+        var account = new com.example.ecsite.security.AdminUserDetails(adminAccount(name), name, "unused", true,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        assertThat(store.withoutFlow(f.order())).isFalse();
+        mvc.perform(get("/admin/orders/{id}", f.order()).with(user(account))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("PAY.JPに決済の取消を送り")))
+                .andExpect(content().string(not(containsString("PAY.JPには何も送らずに"))));
+        var row = queries.list(AdminUnpaidOrderQueries.View.ALL, 0).rows().stream().filter(r -> r.orderId() == f.order()).findFirst().orElseThrow();
+        assertThat(row.withoutFlow()).isFalse();
+        assertThat(row.getSendLabel()).isEqualTo("未送信");
+    }
 
     RequestPostProcessor customer() {
         return user(new CustomUserDetails(f.user(), "fixture", "unused", true, List.of(new SimpleGrantedAuthority("ROLE_USER"))));

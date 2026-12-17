@@ -195,6 +195,7 @@ public class AdminOrderViewParts {
         model.addAttribute("unpaidClosures", closures);
         model.addAttribute("unpaidClosureOpen", open);
         model.addAttribute("canCloseUnpaid", open || unpaidClosures.closable(orderId));
+        model.addAttribute("unpaidWithoutFlow", unpaidClosures.withoutFlow(orderId));
     }
 
     private void addThreeDsFlowCancellations(long orderId, Model model) {

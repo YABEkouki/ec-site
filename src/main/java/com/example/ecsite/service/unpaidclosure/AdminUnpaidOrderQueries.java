@@ -26,7 +26,7 @@ public class AdminUnpaidOrderQueries {
 
     public record Row(long orderId, LocalDateTime orderedAt, int totalAmount, String paymentStatus, boolean closable,
             String closureStatus, String requestedBy, LocalDateTime closureCreatedAt, String sendStatus, int sendCount,
-            boolean stuck) {
+            boolean stuck, boolean withoutFlow) {
         public String getClosureLabel() {
             if (closureStatus == null) return "なし";
             return switch (closureStatus) {
@@ -37,8 +37,14 @@ public class AdminUnpaidOrderQueries {
                 default -> closureStatus;
             };
         }
+        /** Feature179: an order without a recorded Payment Flow is closed without sending anything to PAY.JP. */
+        public String getSendLabel() {
+            if (withoutFlow) return "不要（決済IDなし）";
+            return sendCount == 0 ? "未送信" : sendCount + "回（" + sendStatus + "）";
+        }
         public String getPaymentLabel() {
             if (paymentStatus == null) return "決済なし";
+            if (withoutFlow) return "未完了（決済IDなし）";
             return switch (paymentStatus) {
                 case "PENDING" -> "未完了";
                 case "REQUIRES_ACTION" -> "本人認証待ち";
@@ -55,6 +61,7 @@ public class AdminUnpaidOrderQueries {
     private static final String UNPAID = """
             with base as materialized (
                 select o.id,o.ordered_at,o.total_amount,p.status as payment_status,
+                    (p.id is not null and p.provider_payment_id is null) as without_flow,
                     c.id as closure_id,c.status as closure_status,c.requested_by_username,c.created_at as closure_created_at
                 from orders o
                 left join payments p on p.id=o.active_payment_id
@@ -93,7 +100,7 @@ public class AdminUnpaidOrderQueries {
                 (r, n) -> new Row(r.getLong("id"), r.getObject("ordered_at", LocalDateTime.class), r.getInt("total_amount"),
                         r.getString("payment_status"), r.getBoolean("closable"), r.getString("closure_status"),
                         r.getString("requested_by_username"), r.getObject("closure_created_at", LocalDateTime.class),
-                        r.getString("send_status"), r.getInt("send_count"), r.getBoolean("stuck")),
+                        r.getString("send_status"), r.getInt("send_count"), r.getBoolean("stuck"), r.getBoolean("without_flow")),
                 stuckAfter, PAGE_SIZE, (long) safePage * PAGE_SIZE);
         return new Result(rows, safePage, total, (long) (safePage + 1) * PAGE_SIZE < total);
     }

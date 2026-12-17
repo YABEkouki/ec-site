@@ -382,6 +382,39 @@ public class PaymentService {
         return PaymentResultApplication.APPLIED;
     }
 
+    /**
+     * Feature179: fails the initial authorization of a payment whose Payment Flow id was never recorded. No card can be
+     * authorized for it (the client secret came only with the lost answer), so nothing is asked of PAY.JP. Only for an
+     * order being closed as unpaid (the caller holds the order lock and an open closure without a Payment Flow).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PaymentResultApplication failWithoutProviderId(Order order, PaymentOperationSnapshot snapshot) {
+        if (snapshot == null || snapshot.providerPaymentId() != null
+                || snapshot.purpose() != PaymentTransactionPurpose.INITIAL_ORDER_AUTHORIZATION)
+            return PaymentResultApplication.CONFLICT;
+        var target = target(order, snapshot, PaymentTransactionType.AUTHORIZE, true);
+        if (target == null) return PaymentResultApplication.CONFLICT;
+        Payment payment = target.payment();
+        PaymentTransaction transaction = target.transaction();
+        if (payment.getProviderPaymentId() != null
+                || !target.currentPurposeMatches()
+                || !matchesOrder(order, snapshot)
+                || payment.getAmount() != snapshot.amount()) return PaymentResultApplication.CONFLICT;
+        if (transaction.getStatus() != PaymentTransactionStatus.PENDING
+                || payment.getStatus() != PaymentStatus.PENDING
+                || order.getStatus() != OrderStatus.ORDERED
+                || competingPending(target)) return PaymentResultApplication.IGNORED_STALE;
+        LocalDateTime now = LocalDateTime.now(clock);
+        order.clearActivePaymentAfterTermination(payment.getId());
+        payment.markFailed(now);
+        transaction.markFailed(null, FAILURE_WITHOUT_PROVIDER_ID,
+                "Payment Flow id was never recorded; closed without PAY.JP", now);
+        return PaymentResultApplication.APPLIED;
+    }
+
+    /** Feature179: the failure code of an authorization closed without a recorded Payment Flow. */
+    public static final String FAILURE_WITHOUT_PROVIDER_ID = "PROVIDER_ID_MISSING";
+
     @Transactional(readOnly = true)
     public String getProviderPaymentId(Long paymentId) {
 
