@@ -60,7 +60,8 @@
         <span th:text="${product.description}"></span>
     </p>
     
-    <div>
+    <!-- Feature173-B: favorites, cart and reviews are for members; guests are asked to log in. -->
+    <div sec:authorize="hasRole('USER')">
         <form th:if="${!isFavorite}" th:action="@{/products/{id}/favorites(id=${product.id})}" method="post">
 
             <button type="submit" class="button-secondary">
@@ -76,7 +77,7 @@
         </form>
     </div>
 
-    <form th:if="${product.stock > 0}" th:action="@{/cart/add}" method="post">
+    <form sec:authorize="hasRole('USER')" th:if="${product.stock > 0}" th:action="@{/cart/add}" method="post">
         <input type="hidden" name="productId" th:value="${product.id}">
 
         <label for="quantity">数量：</label>
@@ -88,6 +89,16 @@
             カートに追加
         </button>
     </form>
+
+    <div sec:authorize="!hasRole('USER')" class="guest-purchase">
+        <p th:if="${product.stock > 0}">
+            ご購入・お気に入りへの追加には、ログインが必要です。
+        </p>
+        <p class="actions">
+            <a th:href="@{/login}" class="button button-primary">ログイン</a>
+            <a th:href="@{/signup}" class="button button-secondary">会員登録（無料）</a>
+        </p>
+    </div>
 
     <p th:if="${product.stock == 0}" class="message-error">
         申し訳ありません。この商品は現在在庫切れです。
@@ -125,7 +136,9 @@
             <div th:each="review : ${reviews}">
                 <p>
                     投稿者：
-                    <span th:text="${review.user.username}"></span>
+                    <span sec:authorize="hasRole('USER')" th:text="${review.user.username}"></span>
+                    <!-- Feature173-B: reviewer names are hidden from guests. -->
+                    <span sec:authorize="!hasRole('USER')">会員</span>
                 </p>
 
                 <p>
@@ -148,7 +161,7 @@
         </div>
 
         <!-- まだレビューを投稿していない -->
-        <div th:if="${myReview.isEmpty()}">
+        <div sec:authorize="hasRole('USER')" th:if="${myReview.isEmpty()}">
 
             <h3>レビューを投稿する</h3>
 
@@ -188,7 +201,7 @@
         </div>
 
         <!-- すでにレビューを投稿している -->
-        <div th:if="${myReview.isPresent()}">
+        <div sec:authorize="hasRole('USER')" th:if="${myReview.isPresent()}">
             <h3>あなたのレビュー</h3>
 
             <form th:action="@{/products/{productId}/reviews/{reviewId}/edit(
@@ -236,6 +249,10 @@
             </form>
         </div>
 
+        <p sec:authorize="!hasRole('USER')">
+            レビューの投稿には、<a th:href="@{/login}">ログイン</a>が必要です。
+        </p>
+
     </section>
 
     <p>
@@ -244,6 +261,7 @@
         </a>
     </p>
 
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body>
 
 </html>

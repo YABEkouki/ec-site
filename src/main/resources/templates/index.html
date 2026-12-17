@@ -11,7 +11,7 @@
     <header th:replace="~{fragments/header :: header}">
     </header>
 
-    <h1>ECサイト</h1>
+    <h1 th:text="${@legalInfo.shopName}">ECサイト</h1>
 
     <section class="announcement-section">
         <div class="announcement-section-header">
@@ -204,6 +204,7 @@
         </div>
     </section>
 
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body>
 
 </html>

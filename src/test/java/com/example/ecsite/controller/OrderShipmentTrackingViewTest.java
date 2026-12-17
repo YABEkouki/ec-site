@@ -68,7 +68,9 @@ class OrderShipmentTrackingViewTest {
     }
 
     String customerHtml(Tracking tracking) throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new CustomerView(shippedByImport(), tracking)).setViewResolvers(views()).build();
+        var views = views();
+        var mvc = MockMvcBuilders.standaloneSetup(new CustomerView(shippedByImport(), tracking)).setViewResolvers(views).build();
+        com.example.ecsite.support.LegalInfoForViews.addTo(views); // Feature173: header and footer
         return mvc.perform(get("/test-order")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
@@ -99,7 +101,9 @@ class OrderShipmentTrackingViewTest {
         var reader = mock(OrderShipmentTrackingReader.class);
         when(reader.find(42L)).thenReturn(Optional.of(TRACKING));
         parts.setShipmentTracking(reader);
-        var mvc = MockMvcBuilders.standaloneSetup(controller).setViewResolvers(views()).build();
+        var views = views();
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setViewResolvers(views).build();
+        com.example.ecsite.support.LegalInfoForViews.addTo(views); // Feature173: header and footer
 
         String html = mvc.perform(get("/admin/orders/42")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 
@@ -125,7 +129,9 @@ class OrderShipmentTrackingViewTest {
     }
 
     String frozenHtml(boolean frozen) throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new FrozenView(frozen)).setViewResolvers(views()).build();
+        var views = views();
+        var mvc = MockMvcBuilders.standaloneSetup(new FrozenView(frozen)).setViewResolvers(views).build();
+        com.example.ecsite.support.LegalInfoForViews.addTo(views); // Feature173: header and footer
         return mvc.perform(get("/test-frozen")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 

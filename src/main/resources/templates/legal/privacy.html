@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>プライバシーポリシー</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+    <header th:replace="~{fragments/header :: header}">
+    </header>
+
+    <main class="legal-page">
+        <h1>プライバシーポリシー</h1>
+
+        <p>
+            <span th:text="${@legalInfo.sellerName}"></span>（以下「当店」）は、
+            <span th:text="${@legalInfo.shopName}"></span>（以下「本サービス」）でお預かりする個人情報を、次のとおり取り扱います。
+        </p>
+
+        <h2>1. 取得する情報</h2>
+        <p>会員登録やご注文のときに、氏名、メールアドレス、住所、電話番号、ご注文の履歴を取得します。</p>
+        <p>クレジットカードの番号は当店では保持しません。カード情報は決済代行会社（PAY.JP）が管理します。</p>
+
+        <h2>2. 利用の目的</h2>
+        <ul>
+            <li>ご注文の処理、商品の発送、代金の決済</li>
+            <li>ご本人の確認</li>
+            <li>お問い合わせへの返信</li>
+            <li>ご注文に関するお知らせのメールの送信</li>
+        </ul>
+
+        <h2>3. 第三者への提供</h2>
+        <p>法令に基づく場合を除き、ご本人の同意なく第三者に提供しません。</p>
+        <p>業務の委託先（決済代行会社、配送会社、倉庫）には、委託する業務に必要な範囲で提供します。</p>
+
+        <h2>4. 安全管理</h2>
+        <p>通信の暗号化（HTTPS）、パスワードを復元できない形で保存すること、情報に触れられる者の制限などにより、個人情報を守ります。</p>
+
+        <h2>5. 開示・訂正・削除のご請求</h2>
+        <p>
+            ご本人からの開示・訂正・利用の停止・削除のご請求には、本人であることを確かめたうえで対応します。
+            下のお問い合わせ先までご連絡ください。会員情報は、マイページからも変更できます。
+        </p>
+
+        <h2>6. Cookie</h2>
+        <p>ログインの状態を保つためだけに Cookie を使います。広告やアクセス解析には使っていません。</p>
+
+        <h2>7. このポリシーの変更</h2>
+        <p>このポリシーを変更するときは、本サービスに掲示します。</p>
+
+        <h2>8. お問い合わせ先</h2>
+        <p>
+            <span th:text="${@legalInfo.sellerName}"></span><br>
+            メールアドレス：<span th:text="${@legalInfo.contactEmail}"></span>
+        </p>
+
+        <p class="legal-date">制定日：<span th:text="${@legalInfo.enactedDate}"></span></p>
+    </main>
+
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
+</body>
+
+</html>

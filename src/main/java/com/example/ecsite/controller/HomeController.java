@@ -1,5 +1,7 @@
 package com.example.ecsite.controller;
 
+import java.util.List;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -36,9 +38,10 @@ public class HomeController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Model model) {
 
+        // Feature173-B: guests see the top page too (no name, no viewing history).
         model.addAttribute(
                 "username",
-                userDetails.getUsername());
+                userDetails == null ? null : userDetails.getUsername());
 
         model.addAttribute(
                 "announcements",
@@ -54,9 +57,11 @@ public class HomeController {
 
         model.addAttribute(
                 "recentlyViewedProducts",
-                productViewHistoryService.findRecentAvailableProducts(
-                        userDetails.getId(),
-                        5));
+                userDetails == null
+                        ? List.of()
+                        : productViewHistoryService.findRecentAvailableProducts(
+                                userDetails.getId(),
+                                5));
 
         model.addAttribute(
                 "categories",

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<body>
+
+    <!--
+        Feature173: payment, delivery, cancellation and returns. The same text is shown on the order
+        confirmation (特定商取引法の最終確認画面), the order change confirmation and the 特商法 page.
+    -->
+    <dl th:fragment="terms" class="purchase-terms">
+        <dt>お支払</dt>
+        <dd>
+            クレジットカード（PAY.JP）。注文の確定時にカードの与信（ご利用枠の確保）を行い、商品の出荷時に代金を確定します。
+            カード会社からの請求の時期は、カード会社の規約によります。
+        </dd>
+        <dt>送料</dt>
+        <dd>
+            送料・梱包料
+            <span th:text="${#numbers.formatInteger(@legalInfo.shippingFee, 1, 'COMMA')}">550</span>
+            円（税込）。商品小計が
+            <span th:text="${#numbers.formatInteger(@legalInfo.freeShippingThreshold, 1, 'COMMA')}">5,000</span>
+            円（税込）以上のときは無料です。
+        </dd>
+        <dt>お届け</dt>
+        <dd>
+            営業日の
+            <span th:text="${@legalInfo.changeDeadline}">14:00</span>
+            までのご注文は当日、それ以降と休業日のご注文は次の営業日に出荷の準備に入ります。
+            出荷後、通常 1〜3 日でお届けします（地域によって異なります）。
+        </dd>
+        <dt>キャンセル・変更</dt>
+        <dd>
+            出荷の準備に入る前（営業日の
+            <span th:text="${@legalInfo.changeDeadline}">14:00</span>
+            まで）は、注文履歴からキャンセルや数量の変更ができます。出荷の準備に入ったあとは、キャンセル・変更はできません。
+        </dd>
+        <dt>返品・交換</dt>
+        <dd>
+            商品に不良があった場合、またはご注文と異なる商品が届いた場合に限り、商品の到着から 7 日以内にご連絡いただければ、
+            当店の負担で交換または返金します。お客様のご都合による返品はお受けしていません。
+        </dd>
+    </dl>
+
+    <p th:fragment="consent" class="purchase-consent">
+        注文を確定すると、
+        <a th:href="@{/legal/terms}" target="_blank" rel="noopener">利用規約</a>
+        と
+        <a th:href="@{/legal/privacy}" target="_blank" rel="noopener">プライバシーポリシー</a>
+        に同意したことになります。
+    </p>
+
+</body>
+
+</html>

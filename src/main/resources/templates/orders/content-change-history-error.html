@@ -5,5 +5,6 @@
     <h1><span th:text="${historyError.status}"></span> 注文変更履歴を表示できません</h1>
     <p th:text="${historyError.message}"></p>
     <p><a th:href="@{/orders}" class="button button-secondary">注文履歴へ戻る</a></p>
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body>
 </html>

@@ -55,6 +55,8 @@
 
 これらは今 `application.properties` に直接書いてあり、環境変数では変えられない。本番の設定ファイル（`--spring.config.additional-location` など）で上書きする。
 
+- `SEARCH_ENGINES_ALLOW_INDEXING`（Feature176）：既定は `false` で、すべての応答に `X-Robots-Tag: noindex, nofollow` が付き、検索エンジンに載らない。**本番を公開するときだけ `true` にする**（ステージングと開発は設定しない）。切り替えたら、`/admin/operations` の「検索エンジン」が「載せる」になっていること、`curl -sI https://<本番のホスト>/ | grep -i x-robots-tag` で何も出ないことを確かめる。`/robots.txt` はどの環境でも同じ中身（管理画面と会員のページを読ませない）。
+
 ## 3. 有効にする順番
 
 1 つずつ有効にし、そのたびに 4 章の「確かめるところ」で動作を確かめてから次へ進む。

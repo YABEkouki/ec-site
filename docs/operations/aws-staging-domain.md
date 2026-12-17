@@ -4,7 +4,7 @@ Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメイ
 
 - 前半の 7 章の確かめが済んでいること（DB の確認がすべて `ok`、`fetch-env.sh` が `Missing or empty:` で、後半で作る値の名前だけを出して止まる）。
 - この環境は**ステージング**。PAY.JP は**テストモード**のキーを使う。
-- 読み替え：`<domain>` は移管したドメイン。ステージングのホスト名は **`staging.<domain>`**、メールの送信元は **`no-reply@<domain>`**。
+- 読み替え：`<domain>` は移管したドメイン。ステージングのホスト名は **`staging.ecsite.<domain>`**、メールの送信元は **`no-reply@<domain>`**。
 - アプリは **EC2 の 1 台で、1 つだけ**動かす。2 つ同時に起動しない。理由は 2 つある：定期処理が二重に動くこと、起動時に前のプロセスが残した「実行中」の監査を閉じる処理（158-B2）が、1 つだけで動いている前提で作ってあること。
 - パスワード、キー、トークンは、前半と同じく Parameter Store にだけ置く。
 
@@ -16,6 +16,13 @@ Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメイ
 
 1. 「RDS」→「パラメータグループ」→ `ecsite-stg-pg17` →「編集」→ `timezone` を検索して **`Asia/Tokyo`** にして保存。再起動は要らない。
 2. 数分待ってから、新しいリポジトリの `deploy/sql/check-database.sql` を前半の 7.1 のとおり置き直して実行する。`default_time_zone` が `ok`（`time_zone` が `Asia/Tokyo`）で、ほかもすべて `ok` であること。
+
+### 0.2 販売者の情報（Feature173）
+
+Feature173 からの jar は、特定商取引法の表記などに出す販売者の情報（`LEGAL_` で始まる 8 つ）がないと起動しない。**その jar を入れる前に**、5 章の表の `LEGAL_*` を Parameter Store に作る。そのあとは `deploy/bin/release.sh staging install <コミット>`（Feature175 以降のコミット）が、新しい `fetch-env.sh` を EC2 に置き、環境変数ファイルを作り直してから jar を入れ替える（`Wrote /etc/ecsite/ecsite.env (30 values).` と出る。定期処理の有効化を入れていれば、その数だけ増える）。作り忘れがあれば、`release.sh` が足りない名前を出して、何も変えずに止まる。
+
+- 住所・電話番号などは**チャットや手順書に書かず**、Parameter Store に直接入れる。
+- 値を変えたら `fetch-env.sh` のあと `sudo systemctl restart ecsite`。ブラウザで `/legal/tokushoho` を開いて確かめる。
 
 ## 1. DNS（Route 53）
 
@@ -35,7 +42,7 @@ Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメイ
 
 | 項目 | 値 |
 |---|---|
-| レコード名 | `staging` |
+| レコード名 | `staging.ecsite`（ゾーン `<domain>` の中。`staging.ecsite.<domain>` になる） |
 | レコードタイプ | A |
 | 値 | 前半 6.1 の Elastic IP（`ecsite-stg-app-ip`）。先に「EC2」→ インスタンスの一覧で、`ecsite-stg-app` の「Elastic IP」の欄にその IP が出ているかを見る（「–」なら関連付けがまだ。自動のパブリック IP は停止・起動で変わるので、DNS に使わない） |
 | TTL | 300 |
@@ -43,7 +50,7 @@ Feature158-B。前半（`docs/operations/aws-staging.md`）の続き。ドメイ
 手元（Windows の PowerShell）で、登録が見えるかを確かめる（数分かかることがある）。
 
 ```powershell
-Resolve-DnsName staging.<domain> -Type A
+Resolve-DnsName staging.ecsite.<domain> -Type A
 ```
 
 Elastic IP が返れば次へ。
@@ -81,15 +88,15 @@ sudo mkdir -p /etc/caddy
 | `deploy/systemd/caddy.service` | `/etc/systemd/system/caddy.service` |
 
 ```bash
-echo 'ECSITE_DOMAIN=staging.<domain>' | sudo tee /etc/caddy/caddy.env
-sudo env ECSITE_DOMAIN=staging.<domain> /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile   # 「Valid configuration」と出ること
+echo 'ECSITE_DOMAIN=staging.ecsite.<domain>' | sudo tee /etc/caddy/caddy.env
+sudo env ECSITE_DOMAIN=staging.ecsite.<domain> /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile   # 「Valid configuration」と出ること
 sudo systemctl daemon-reload
 sudo systemctl enable --now caddy
 sudo journalctl -u caddy --since "5 min ago" | grep -i -E "certificate obtained|error"
 ```
 
 - `certificate obtained successfully` が出れば、証明書が取れている。
-- ブラウザで `https://staging.<domain>/` を開くと、鍵マークが付いて **502** になる（アプリがまだ動いていないため）。これで正しい。
+- ブラウザで `https://staging.ecsite.<domain>/` を開くと、鍵マークが付いて **502** になる（アプリがまだ動いていないため）。これで正しい。
 - 証明書が取れないとき：1.2 の DNS、前半 2.1 のセキュリティグループ（80・443）を見直す。何度も失敗すると Let's Encrypt に一時的に断られるので、直してから 1 回だけ再起動する（`sudo systemctl restart caddy`）。
 
 ## 3. メール（Amazon SES）
@@ -136,7 +143,7 @@ sudo journalctl -u caddy --since "5 min ago" | grep -i -E "certificate obtained|
 
 ## 4. PAY.JP の Webhook（テストモード）
 
-1. PAY.JP の管理画面 →「設定」→「Webhook」で、URL `https://staging.<domain>/webhooks/payjp`、モード「**テスト**」を追加する。
+1. PAY.JP の管理画面 →「設定」→「Webhook」で、URL `https://staging.ecsite.<domain>/webhooks/payjp`、モード「**テスト**」を追加する。
 2. 同じ設定画面の **Webhook のトークン**（`whook_` で始まる）を、5 章の `PAYJP_WEBHOOK_TOKEN` に入れる。
    - トークンはアカウントに 1 つ。開発と同じ PAY.JP アカウントなら、開発の `.env` の `PAYJP_WEBHOOK_TOKEN` と同じ値になる。
 
@@ -151,14 +158,23 @@ sudo journalctl -u caddy --since "5 min ago" | grep -i -E "certificate obtained|
 
 | 名前 | タイプ | 値 |
 |---|---|---|
-| `APP_BASE_URL` | 文字列 | `https://staging.<domain>`（最後に `/` を付けない） |
+| `APP_BASE_URL` | 文字列 | `https://staging.ecsite.<domain>`（最後に `/` を付けない） |
 | `APP_MAIL_FROM` | 文字列 | `no-reply@<domain>`（アドレスだけ。表示名は付けない） |
 | `SPRING_MAIL_HOST` | 文字列 | `email-smtp.ap-northeast-1.amazonaws.com` |
 | `SPRING_MAIL_PORT` | 文字列 | `587` |
 | `SPRING_MAIL_USERNAME` | **SecureString** | 3.4 の SMTP ユーザー名 |
 | `SPRING_MAIL_PASSWORD` | **SecureString** | 3.4 の SMTP パスワード |
 | `PAYJP_WEBHOOK_TOKEN` | **SecureString** | 4 章のトークン |
+| `LEGAL_SHOP_NAME` | 文字列 | ショップ名（ヘッダー・フッターに出る） |
+| `LEGAL_SELLER_NAME` | 文字列 | 販売事業者名 |
+| `LEGAL_REPRESENTATIVE` | 文字列 | 運営責任者 |
+| `LEGAL_ADDRESS` | 文字列 | 所在地 |
+| `LEGAL_PHONE` | 文字列 | 電話番号 |
+| `LEGAL_BUSINESS_HOURS` | 文字列 | 問い合わせの受付時間（例：平日 10:00〜17:00） |
+| `LEGAL_CONTACT_EMAIL` | 文字列 | 問い合わせのメールアドレス |
+| `LEGAL_ENACTED_DATE` | 文字列 | 規約・プライバシーポリシーの制定日（例：2026年12月20日） |
 
+- `LEGAL_*`（Feature173）は、特定商取引法の表記・プライバシーポリシー・利用規約に出る。住所などはチャットに書かず、ここに直接入れる。
 - 定期処理の有効化（`*_ENABLED`）は**まだ作らない**。作らなければすべて無効のまま（158-C で 1 つずつ有効にする）。
 - SMTP パスワードには `+`、`/`、`=` が入ることがある。どれも `fetch-env.sh` で使える文字。
 
@@ -168,7 +184,7 @@ EC2 で環境変数のファイルを作り直す。
 sudo /opt/ecsite/bin/fetch-env.sh
 ```
 
-`Wrote /etc/ecsite/ecsite.env (22 values).` と出れば次へ（定期処理の有効化を入れたあとは、その数だけ増える）。
+`Wrote /etc/ecsite/ecsite.env (30 values).` と出れば次へ（Feature173 より前のリポジトリでは 22）（定期処理の有効化を入れたあとは、その数だけ増える）。
 
 - `Missing or empty:` で止まったら、並んだ名前を前半 5.1 か上の表のとおり作ってから、もう一度実行する。
 
@@ -249,8 +265,8 @@ run -v action=status                                   # storedState が RUNNING
 
 ブラウザ（シークレットウィンドウ）で行う。
 
-1. `https://staging.<domain>/` に鍵マーク付きでトップページが出る。`http://` で開くと `https://` に移る。
-2. `https://staging.<domain>/admin/login` から 6.4 の管理者でログインできる。
+1. `https://staging.ecsite.<domain>/` に鍵マーク付きでトップページが出る。`http://` で開くと `https://` に移る。
+2. `https://staging.ecsite.<domain>/admin/login` から 6.4 の管理者でログインできる。
 3. 管理画面「運用の状態」（`/admin/operations`）：
    - 一括編集の承認が「RUNNING」で使える状態
    - 定期処理はすべて無効（決済照合の監査だけは常に動く）
@@ -259,7 +275,7 @@ run -v action=status                                   # storedState が RUNNING
 5. Webhook：PAY.JP の管理画面の Webhook の設定に、テスト送信があれば送ってみる。応答が **200** なら届いている（中身はステージングにない決済なので、何も起きない）。テスト送信がなければ、158-C で決済を作ったときに確かめる。
 6. EC2 で、起動後のログに WARN と ERROR がないこと：`sudo journalctl -u ecsite --since today | grep -E ' (WARN|ERROR) '`（何も出なければよい）
    - アプリのログは journald ではすべて「info」として記録されるので、`journalctl -p warning` では拾えない（Feature168）。
-7. `https://staging.<domain>/health` に `OK` と出る（監視のヘルスチェックが見るところ。ログインは要らない）。
+7. `https://staging.ecsite.<domain>/health` に `OK` と出る（監視のヘルスチェックが見るところ。ログインは要らない）。
 
 ### 7.1 知らせてほしいこと
 
@@ -290,3 +306,10 @@ run -v action=status                                   # storedState が RUNNING
   - 無効になっている管理者なら、その旨が表示される（ログインするには、別の管理者が管理画面で有効にする）。
   - ログインできる管理者がいるなら、このスクリプトではなく管理画面でパスワードを変える。
 - 前半 8 章（費用を止める）も同じ。RDS を止めて動かしたら、前半 3.4 の承認し直しが要る。
+- ホスト名を変えるとき（Feature172。2026-12-16 に `staging.<domain>` から `staging.ecsite.<domain>` へ変えた手順）。アプリの jar、SES、Elastic IP、ほかの環境変数はそのまま。
+  1. 1.2 と同じ画面で、新しい名前の A レコードを同じ Elastic IP で作る。古いレコードは最後まで残す。`Resolve-DnsName <新しい名前> -Type A -Server 8.8.8.8` で IP が返るまで待つ（返る前に進むと証明書が取れない）。
+  2. 2.2 の `caddy.env` と `validate` を新しい名前で行い、`sudo systemctl restart caddy`。`certificate obtained successfully` は数秒〜数十秒あとに出るので、すぐ出なくても再起動を繰り返さない。ここで古い名前は TLS でつながらなくなる。
+  3. すぐに、監視の手順書 7 章のヘルスチェックを「編集」し、ドメイン名を `<新しい名前>:443/health` にする（2〜3 の間に死活のアラームのメールが来ることがある。「正常」に戻れば OK に戻る）。
+  4. 5 章の `APP_BASE_URL` を新しい URL に変え、`fetch-env.sh` のあと `sudo systemctl restart ecsite`（ログイン中の人はログアウトされる）。
+  5. 4 章の PAY.JP の Webhook の URL を新しい名前に変える（トークンは変わらない）。
+  6. 7 の 1・2・7 を新しい名前で確かめてから、古い A レコードを消す。古い名前で送ったメールのリンクは使えなくなる。

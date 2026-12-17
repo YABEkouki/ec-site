@@ -54,4 +54,5 @@
 <p class="actions"><a th:href="@{/orders/{id}/cancel(id=${orderId})}" class="button button-secondary">すべての商品を取り消す場合は注文キャンセルへ</a></p>
 <p class="actions"><a th:href="@{/orders/{id}(id=${orderId})}" class="button button-secondary">注文詳細へ戻る</a></p>
 </main>
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
 </body></html>

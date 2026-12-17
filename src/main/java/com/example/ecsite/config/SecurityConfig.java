@@ -121,7 +121,21 @@ public class SecurityConfig {
                                 "/product-images/**",
                                 "/webhooks/payjp",
                                 // Feature168: outside health check (HealthController)
-                                "/health")
+                                "/health",
+                                // Feature173: legal pages (LegalController)
+                                "/legal/**",
+                                // Feature176: RobotsController
+                                "/robots.txt")
+                        .permitAll()
+                        // Feature173-B: guests browse the top page, the catalog and the announcements (GET only).
+                        // Cart, favorites, reviews and everything else stay members-only.
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/",
+                                "/products",
+                                "/products/{id}",
+                                "/announcements",
+                                "/announcements/{id}")
                         .permitAll()
                         .requestMatchers(
                                 "/products",

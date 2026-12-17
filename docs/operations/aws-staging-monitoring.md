@@ -27,7 +27,7 @@ Feature168。AWS のステージング環境で、次のことが起きたらメ
 | RDS の空き容量 | `ecsite-stg-rds-storage` | 4 GiB 未満（20 GiB のうち） | 5 |
 | RDS の CPU | `ecsite-stg-rds-cpu` | 平均 80% 超が 15 分続く | 5 |
 | アプリのログの ERROR | `ecsite-stg-app-error` | 5 分のあいだに 1 件以上 | 6 |
-| アプリの死活（外から） | `ecsite-stg-health` | `https://staging.<domain>/health` が 3 回続けて失敗（30 秒ごと） | 7 |
+| アプリの死活（外から） | `ecsite-stg-health` | `https://staging.ecsite.<domain>/health` が 3 回続けて失敗（30 秒ごと） | 7 |
 
 - 通知はすべて、SNS のトピックからメールで届く。アラームが「OK」に戻ったときにも届く。
 - `/health` は、アプリが DB に簡単な問い合わせ（`select 1`）をして、答えがあれば `OK`（200）、なければ `NG`（503）を返す。ログインは要らない。ほかの情報は出さない。
@@ -186,7 +186,7 @@ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
 
 ## 7. アプリの死活（第 2 部：Route 53 のヘルスチェック）
 
-1. EC2 で、まず手元から確かめる：`curl -s -i https://staging.<domain>/health`
+1. EC2 で、まず手元から確かめる：`curl -s -i https://staging.ecsite.<domain>/health`
    - `HTTP/2 200` と本文 `OK` が返ればよい。
 2. 「Route 53」→「ヘルスチェック」→「ヘルスチェックの作成」。
 
@@ -196,14 +196,14 @@ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
 | モニタリングの対象 | エンドポイント（パブリックエンドポイント） |
 | エンドポイントの指定方法 | **ドメイン名** |
 | プロトコル | **HTTPS** |
-| ドメイン名 | **`staging.<domain>:443/health`**（2026-12 の画面は、ホスト名・ポート・パスを 1 つの欄に入れる。古い画面でポートとパスの欄が別なら、443 と `health`） |
+| ドメイン名 | **`staging.ecsite.<domain>:443/health`**（2026-12 の画面は、ホスト名・ポート・パスを 1 つの欄に入れる。古い画面でポートとパスの欄が別なら、443 と `health`） |
 | 高度な設定 → リクエストの間隔 | 標準（30 秒） |
 | 高度な設定 → 失敗のしきい値 | **3** |
 | 高度な設定 → 文字列マッチング | なし（費用が増えるため。200 が返るかだけを見る） |
 | 高度な設定 → SNI を有効にする | **オン**（Caddy の証明書をホスト名で選ばせるため） |
 | 高度な設定 → ヘルスチェッカーのリージョン | 推奨（既定）のまま |
 
-3. 作成したら、ヘルスチェックの詳細の **URL が `https://staging.<domain>:443/health`** であることを見る。`…:443/` で終わっていたら、パスが入っていない（トップページはログイン画面への 302 を返し、それも「正常」になるので、DB が止まっても気づけない）。「編集」で直す。
+3. 作成したら、ヘルスチェックの詳細の **URL が `https://staging.ecsite.<domain>:443/health`** であることを見る。`…:443/` で終わっていたら、パスが入っていない（トップページはログイン画面への 302 を返し、それも「正常」になるので、DB が止まっても気づけない）。「編集」で直す。
 4. 通知（2026-12 の画面では作成の途中に出ない）：ヘルスチェックの詳細 →「アラーム」のタブ →「CloudWatch アラームを作成する」→「**ヘルスチェックステータスをモニタリング**」。CloudWatch のアラーム作成が us-east-1 で、`AWS/Route53` の `HealthCheckStatus` を選んだ状態で開く。既定の値は合わないので直す。
 
    | 項目 | 値 |

@@ -2,9 +2,45 @@
 
 Feature158-D。後半の手順書（`docs/operations/aws-staging-domain.md`）でアプリが動いたあとに使う。
 
-- 入れ替えるもの：アプリの jar だけ。jar は手元で作り、S3 を通して EC2 に置く。
+- 入れ替えるもの：アプリの jar。jar は手元で作り、S3 を通して EC2 に置く。`release.sh` は、そのコミットのサーバー側のスクリプト（`/opt/ecsite/bin/` の 3 つ）と環境変数ファイル（Parameter Store から）も、あわせてそろえる（Feature175）。
+- **ふだんは「ふだんの入れ替え」（`deploy/bin/release.sh`、Feature174）を使う。** 1〜4 章の手作業は、スクリプトが使えないとき（AWS CLI が動かない、ログインできないなど）の手順として残す。
 - DB のマイグレーションは、アプリの起動時に Flyway が流す。**DB を前の形に戻す仕組みはない**。DB を戻すのは、スナップショットからの復元（5 章）だけ。
 - アプリは EC2 の 1 台で 1 つだけ動かす。入れ替えのあいだ（1〜2 分）は画面が使えない。
+
+## ふだんの入れ替え（`release.sh`、Feature174）
+
+準備（初めてだけ）は 8 章。開発の PC（WSL）で行う。
+
+```bash
+aws sso login --profile ecsite-stg-release          # ブラウザでログイン（数時間で切れる）
+deploy/bin/release.sh staging status                # いま動いている版、前の版、/health
+deploy/bin/release.sh staging install <コミット>      # 入れ替え
+deploy/bin/release.sh staging rollback              # 直前の版に戻す
+```
+
+`install` がすること（`yes` と打つまで、何も変えない）：
+
+1. コミットが `origin/main` に入っているかを確かめる（入っていなければ断る）。入れる前に、そのコミットで全体の回帰テストを通しておくこと。
+2. `~/ec-site-releases/` にそのコミットの jar がなければ `build-release.sh` で作る。`.sha256` で中身を確かめる。
+3. EC2 で動いている版を読み、そこから**増えたマイグレーション**を出す。動いている版が新しいコミットの祖先でなければ断る（古い版へは `rollback` か、1〜4 章）。
+   - 同じ Run Command で、Parameter Store の `ECSITE_ENV_PREFIX` の下にある**名前の一覧**（値は読まない）と、`/opt/ecsite/bin/` の `fetch-env.sh`、`install-release.sh`、`admin-account.sh` の SHA-256 を読む（Feature175）。
+   - そのコミットの `fetch-env.sh --print-required` の名前が 1 つでも Parameter Store に無ければ、足りない名前を出して止まる（何も変えない）。`aws-staging-domain.md` の 5 章の表で作ってから、やり直す。
+4. 入れる jar、SHA-256、増えたマイグレーション、取るスナップショットの名前、`Settings:`（必須の名前の数）、`Scripts:`（3 つのスクリプトが `new` / `update` / `same` のどれか）を表示して、確認を求める。
+5. マイグレーションが増えるときだけ、RDS のスナップショット `ecsite-stg-before-<コミット 12 桁>` を取り、「利用可能」になるまで待つ（数分）。
+6. jar を S3 の `releases/` に置く（同じ名前があれば置き直さない）。
+6a. `new` / `update` のスクリプトを S3 の `releases/scripts/<コミット 12 桁>/` に置き、EC2 で取ってきて SHA-256 を確かめ、`/opt/ecsite/bin/` に置く（root、755）。続けて `fetch-env.sh <ECSITE_ENV_PREFIX>` を流す（**毎回**。Parameter Store を正とする）。ここで失敗したら jar は入れ替えずに止まる。
+7. EC2 で `install-release.sh install <jar> <SHA-256>` を Run Command で流し、出力を表示する。起動しなければ `rollback` のコマンドを表示して止まる。
+8. 入れ替えのあと：`status`、起動後の WARN/ERROR（最大 20 行）、手元からの `/health` を表示する。
+
+そのあとは 3.3 の 3〜4（「運用の状態」と、その版で変えたところ）をブラウザで確かめる。
+
+`rollback` は、戻す先の jar と、そのあいだに増えたマイグレーションを表示して確認を求める。マイグレーションが出たら、4 章の表で戻してよいかを決めてから `yes` と打つ。
+
+- スクリプトは消す・止める操作をしない（権限もない。8.2）。DB の復元（5 章）は、これまでどおり画面で行う。
+- ログインが切れていると `Not logged in to AWS. Run: aws sso login …` で止まる。
+- 偽の `aws` で試すテスト：`deploy/test/release-test.sh`（AWS には何も送らない）。
+- Parameter Store の値を変えたいだけのとき（jar は同じ）：EC2 で `sudo /opt/ecsite/bin/fetch-env.sh` のあと `sudo systemctl restart ecsite`（これまでどおり）。
+- Feature175 より前のコミットは、`fetch-env.sh` が名前を出せないので `release.sh` が断る。そのときは 1〜4 章で入れる。
 
 ## 0. 使うもの
 
@@ -17,6 +53,8 @@ Feature158-D。後半の手順書（`docs/operations/aws-staging-domain.md`）�
 | `/opt/ecsite/ec-site.jar` | EC2 | 動かす jar へのリンク（`ecsite.service` が読む） |
 
 ## 1. 版を作る（手元：Claude）
+
+1〜4 章は、`release.sh` を使えないときの手作業の手順。
 
 1. 入れ替えるコミットで、全体の回帰テストをすべて通す。
 2. `deploy/bin/build-release.sh <コミット>` で jar を作る。
@@ -122,3 +160,66 @@ DB の中身がおかしくなったとき、または 4 章の表で「DB を�
 2. 版 1 に戻し（4 章）、もう一度版 2 にする。
 3. 手動スナップショットを取り、そこから**別の名前のインスタンスに復元するところまで**行う（5.2 の 2〜3 と 6）。アプリは元の DB のまま。確かめたら、復元したインスタンスを消す。
 4. かかった時間と、手順書と違ったところを記録する。
+
+## 8. `release.sh` の準備（初めてだけ）
+
+### 8.1 IAM Identity Center を有効にする（利用者：AWS の画面）
+
+1. リージョンを「アジアパシフィック（東京）」にして、「IAM Identity Center」→「有効にする」。「AWS Organizations で有効にする」を選ぶ（組織ができ、このアカウントが管理アカウントになる。料金はかからない）。
+   - 2026-12 の画面では、続けて「インスタンス設定」を選ぶ。**「単一リージョンインスタンス」**（東京）にする。既定の「マルチリージョン」は米国西部にも写し、暗号化にアカウントのカスタマーマネージドキー（KMS、月額の料金）を使う。ログインに使うだけなので要らない。
+   - 「このアカウントにはリソースを保存しないことを勧めます」と出るが、ステージングは 1 つのアカウントのまま進めてよい（権限は 8.2 の許可セットで絞る）。本番でアカウントを分けるかは、本番を作るときに決める。
+2. 「ユーザー」→「ユーザーを追加」。ユーザー名（例 `release-<名前>`）、メールアドレス、氏名を入れる。届いた招待メールからパスワードを決め、MFA（認証アプリ）を登録する。
+
+### 8.2 許可セット（リリースに要る権限だけ）
+
+「許可セット」→「許可セットを作成」→「カスタム許可セット」→「インラインポリシー」に、次を貼る。`<アカウント ID>` と `<バケット名>`（`-an` まで含む名前全体）を置き換える。
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "ReleaseJars", "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::<バケット名>/releases/*" },
+    { "Sid": "ListReleases", "Effect": "Allow", "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::<バケット名>",
+      "Condition": { "StringLike": { "s3:prefix": "releases/*" } } },
+    { "Sid": "RunOnTheAppInstance", "Effect": "Allow", "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ec2:ap-northeast-1:<アカウント ID>:instance/*",
+      "Condition": { "StringEquals": { "ssm:resourceTag/Name": "ecsite-stg-app" } } },
+    { "Sid": "RunShellScriptDocument", "Effect": "Allow", "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ssm:ap-northeast-1::document/AWS-RunShellScript" },
+    { "Sid": "ReadCommandResults", "Effect": "Allow",
+      "Action": ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations", "ec2:DescribeInstances", "rds:DescribeDBSnapshots"],
+      "Resource": "*" },
+    { "Sid": "SnapshotBeforeRelease", "Effect": "Allow",
+      "Action": ["rds:CreateDBSnapshot", "rds:AddTagsToResource"],
+      "Resource": [
+        "arn:aws:rds:ap-northeast-1:<アカウント ID>:db:ecsite-stg-db",
+        "arn:aws:rds:ap-northeast-1:<アカウント ID>:snapshot:ecsite-stg-before-*" ] }
+  ]
+}
+```
+
+- 名前 `ecsite-stg-release`、セッションの期間 **4 時間**。
+- 削除・停止の権限は入れない。Run Command は EC2 の root で動くので、対象は Name タグが `ecsite-stg-app` のインスタンスだけにしてある。
+- 「AWS アカウント」→ このアカウント →「ユーザーまたはグループを割り当て」→ 8.1 のユーザー → 許可セット `ecsite-stg-release`。
+- 「設定」の **AWS access portal URL** の「IPv4 専用」（`https://d-…awsapps.com/start`）を控える（8.3 で使う。秘密ではない）。
+
+### 8.3 開発の PC（WSL）
+
+1. AWS CLI v2（Claude が `~/.local` に入れる。`sudo` は使わない）。
+2. プロファイルを作る（利用者。ブラウザが開く）：
+
+   ```bash
+   aws configure sso --profile ecsite-stg-release
+   ```
+
+   - SSO session name：`ecsite`、SSO start URL：8.2 で控えた URL、SSO region：`ap-northeast-1`、registration scopes：そのまま。
+   - WSL ではブラウザが自動で開かない（`gio: … Operation not supported`）。表示された URL を Windows のブラウザで開いてログインし、許可する（`127.0.0.1` への戻りは WSL に届く）。届かなければ Ctrl+C で止め、`--use-device-code` を付けてやり直す。
+   - アカウントとロールが 1 つずつなら自動で選ばれる。CLI default client Region：`ap-northeast-1`、output format：`json`。最後の「AWS skills … for your AI coding agent(s)?」は `n`。
+   - Region を空のまま進めたら：`aws configure set region ap-northeast-1 --profile ecsite-stg-release`。
+   - AWS CLI は `~/.local/bin/aws`。`PATH` に `~/.local/bin` がなければ足す（Ubuntu の `~/.profile` は、そのフォルダがあれば次のログインから足す）。
+3. 設定ファイル（Claude）：`deploy/env/release.conf.example` を `~/.config/ecsite/release-staging.conf` に写し、バケット名と `ECSITE_PUBLIC_URL` を入れる（リポジトリには入れない）。
+4. 確かめる：`deploy/bin/release.sh staging status` で、いまの版と `Health: OK` が出る（2026-12-16 に確かめた）。
+

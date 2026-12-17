@@ -1,5 +1,6 @@
 package com.example.ecsite.form;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -22,6 +23,10 @@ public class UserForm {
     @NotBlank(message = "確認用パスワードを入力してください。")
     @Size(min = 8, max = 100, message = "確認用パスワードは8文字以上100文字以内で入力してください。")
     private String confirmPassword;
+
+    // Feature173: the required consent to the terms and the privacy policy (the time is not stored).
+    @AssertTrue(message = "利用規約とプライバシーポリシーへの同意が必要です。")
+    private boolean agreed;
 
     public String getUsername() {
         return username;
@@ -53,5 +58,13 @@ public class UserForm {
 
     public void setConfirmPassword(String confirmPassword) {
         this.confirmPassword = confirmPassword;
+    }
+
+    public boolean isAgreed() {
+        return agreed;
+    }
+
+    public void setAgreed(boolean agreed) {
+        this.agreed = agreed;
     }
 }
