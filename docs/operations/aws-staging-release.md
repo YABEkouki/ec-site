@@ -23,9 +23,9 @@ deploy/bin/release.sh staging rollback              # 直前の版に戻す
 1. コミットが `origin/main` に入っているかを確かめる（入っていなければ断る）。入れる前に、そのコミットで全体の回帰テストを通しておくこと。
 2. `~/ec-site-releases/` にそのコミットの jar がなければ `build-release.sh` で作る。`.sha256` で中身を確かめる。
 3. EC2 で動いている版を読み、そこから**増えたマイグレーション**を出す。動いている版が新しいコミットの祖先でなければ断る（古い版へは `rollback` か、1〜4 章）。
-   - 同じ Run Command で、Parameter Store の `ECSITE_ENV_PREFIX` の下にある**名前の一覧**（値は読まない）と、`/opt/ecsite/bin/` の `fetch-env.sh`、`install-release.sh`、`admin-account.sh` の SHA-256 を読む（Feature175）。
+   - 同じ Run Command で、Parameter Store の `ECSITE_ENV_PREFIX` の下にある**名前の一覧**（値は読まない）と、`/opt/ecsite/bin/` の `fetch-env.sh`、`install-release.sh`、`admin-account.sh`、`maintenance.sh`（Feature177）の SHA-256 を読む（Feature175）。
    - そのコミットの `fetch-env.sh --print-required` の名前が 1 つでも Parameter Store に無ければ、足りない名前を出して止まる（何も変えない）。`aws-staging-domain.md` の 5 章の表で作ってから、やり直す。
-4. 入れる jar、SHA-256、増えたマイグレーション、取るスナップショットの名前、`Settings:`（必須の名前の数）、`Scripts:`（3 つのスクリプトが `new` / `update` / `same` のどれか）を表示して、確認を求める。
+4. 入れる jar、SHA-256、増えたマイグレーション、取るスナップショットの名前、`Settings:`（必須の名前の数）、`Scripts:`（4 つのスクリプトが `new` / `update` / `same` のどれか）を表示して、確認を求める。
 5. マイグレーションが増えるときだけ、RDS のスナップショット `ecsite-stg-before-<コミット 12 桁>` を取り、「利用可能」になるまで待つ（数分）。
 6. jar を S3 の `releases/` に置く（同じ名前があれば置き直さない）。
 6a. `new` / `update` のスクリプトを S3 の `releases/scripts/<コミット 12 桁>/` に置き、EC2 で取ってきて SHA-256 を確かめ、`/opt/ecsite/bin/` に置く（root、755）。続けて `fetch-env.sh <ECSITE_ENV_PREFIX>` を流す（**毎回**。Parameter Store を正とする）。ここで失敗したら jar は入れ替えずに止まる。
@@ -41,6 +41,21 @@ deploy/bin/release.sh staging rollback              # 直前の版に戻す
 - 偽の `aws` で試すテスト：`deploy/test/release-test.sh`（AWS には何も送らない）。
 - Parameter Store の値を変えたいだけのとき（jar は同じ）：EC2 で `sudo /opt/ecsite/bin/fetch-env.sh` のあと `sudo systemctl restart ecsite`（これまでどおり）。
 - Feature175 より前のコミットは、`fetch-env.sh` が名前を出せないので `release.sh` が断る。そのときは 1〜4 章で入れる。
+
+### メンテナンス画面と合わせて入れ替える（Feature177）
+
+お客様に見せずに入れ替えて確かめたいとき（DB の変更が大きい版、DB の復元、158-D の練習など）。設計は `docs/feature177/maintenance-mode.md`、Caddy への入れ方は `aws-staging-domain.md` の 2.3。
+
+1. 自分の回線の IP が `/etc/caddy/caddy.env` の `ECSITE_MAINTENANCE_ALLOW` に入っているかを見る（`sudo /opt/ecsite/bin/maintenance.sh status`）。家の回線の IP は変わることがある。変えたら `sudo systemctl reload caddy`。
+2. EC2 で `sudo /opt/ecsite/bin/maintenance.sh on`。お客様（通さない IP）には「ただいまメンテナンス中です」（503）が出る。`/health` と `/webhooks/payjp` はアプリに届く。
+3. 手元で `deploy/bin/release.sh staging install <コミット>`。
+4. 自分の PC（通す IP）のブラウザで、3.3 の 3〜4 を確かめる。スマートフォンのモバイル回線（通さない IP）では、メンテナンスの画面が出ることも見る。
+5. EC2 で `sudo /opt/ecsite/bin/maintenance.sh off`。Caddy の再読み込みは要らない（すぐに戻る）。
+
+- `release.sh` は on/off をしない（確かめる前に開いてしまわないように）。
+- メンテナンスにしていなくても、アプリが止まっている間（入れ替えの 1 分ほど）は、同じ画面が 503 で出る。
+- `/health` はメンテナンス中でもアプリに届くので、アプリが止まれば死活のアラームは今までどおり鳴る。
+- 偽のアプリで Caddyfile を試すテスト：`CADDY=<caddy 2.11.9> deploy/test/maintenance-test.sh`。
 
 ## 0. 使うもの
 

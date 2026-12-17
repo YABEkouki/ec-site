@@ -1,10 +1,50 @@
 # Feature158-A: HTTPS in front of the application (certificate from Let's Encrypt, renewed by Caddy).
 # Install: /etc/caddy/Caddyfile; set ECSITE_DOMAIN for the caddy service (for example in
 # /etc/caddy/caddy.env with EnvironmentFile=). Ports 80 and 443 must be open to the internet.
+#
+# Feature177: maintenance page. While the file <maintenance dir>/enabled exists (deploy/bin/maintenance.sh on),
+# every request gets the maintenance page (503) except
+#   - requests from ECSITE_MAINTENANCE_ALLOW (CIDRs in caddy.env, quoted and space-separated:
+#     ECSITE_MAINTENANCE_ALLOW="203.0.113.10/32 198.51.100.0/24"; the connecting address only,
+#     no forwarded headers; unset = nobody), who use the site as usual, and
+#   - /health (monitoring) and /webhooks/payjp (PAY.JP notifications), which always reach the application.
+# The file is looked up on every request: switching needs no reload. The same page (503) is shown whenever
+# the application does not answer (502/503/504), for example during a jar switch.
+# ECSITE_MAINTENANCE_DIR and ECSITE_UPSTREAM exist for deploy/test/maintenance-test.sh only.
+
+(maintenance_page) {
+	header Retry-After 3600
+	header Cache-Control no-store
+	header X-Robots-Tag "noindex, nofollow"
+	root * {$ECSITE_MAINTENANCE_DIR:/etc/caddy/maintenance}
+	rewrite * /maintenance.html
+	method GET
+	file_server {
+		status 503
+	}
+}
+
 {$ECSITE_DOMAIN} {
 	encode gzip
 	request_body {
 		max_size 12MB
 	}
-	reverse_proxy 127.0.0.1:8080
+
+	@maintenance {
+		file {
+			root {$ECSITE_MAINTENANCE_DIR:/etc/caddy/maintenance}
+			try_files /enabled
+		}
+		not remote_ip {$ECSITE_MAINTENANCE_ALLOW:127.0.0.1/32}
+		not path /health /webhooks/payjp /webhooks/payjp/*
+	}
+	handle @maintenance {
+		import maintenance_page
+	}
+	handle {
+		reverse_proxy {$ECSITE_UPSTREAM:127.0.0.1:8080}
+	}
+	handle_errors 502 503 504 {
+		import maintenance_page
+	}
 }

@@ -101,6 +101,40 @@ sudo journalctl -u caddy --since "5 min ago" | grep -i -E "certificate obtained|
 - ブラウザで `https://staging.ecsite.<domain>/` を開くと、鍵マークが付いて **502** になる（アプリがまだ動いていないため）。これで正しい。
 - 証明書が取れないとき：1.2 の DNS、前半 2.1 のセキュリティグループ（80・443）を見直す。何度も失敗すると Let's Encrypt に一時的に断られるので、直してから 1 回だけ再起動する（`sudo systemctl restart caddy`）。
 
+
+### 2.3 メンテナンス画面（Feature177）
+
+`deploy/caddy/Caddyfile` は Feature177 から、メンテナンスの画面を出せる（設計は `docs/feature177/maintenance-mode.md`、使い方は `aws-staging-release.md` の「メンテナンス画面と合わせて入れ替える」）。2.2 で Caddy を入れたあと、または Feature177 より前の Caddyfile を使っているときに行う。アプリ（ecsite）の再起動は要らない。
+
+1. 自分の回線の IP（IPv4）を、IP を調べるサイトなどで見る。
+2. EC2 で、画面の置き場所を作り、リポジトリの `deploy/caddy/maintenance.html` を貼り付けて置く。続けて `deploy/caddy/Caddyfile` も `/etc/caddy/Caddyfile` に置き直す（2.2 と同じく `sudo tee`）。
+
+   ```bash
+   sudo mkdir -p /etc/caddy/maintenance
+   sudo tee /etc/caddy/maintenance/maintenance.html > /dev/null   # 貼り付けて Ctrl+D
+   sudo tee /etc/caddy/Caddyfile > /dev/null                      # 貼り付けて Ctrl+D
+   sudo chmod 644 /etc/caddy/maintenance/maintenance.html /etc/caddy/Caddyfile
+   ```
+
+3. `caddy.env` に通す IP を足す。値は `"…"` で囲む。複数なら空白で区切る（例：`"203.0.113.10/32 198.51.100.0/24"`。1 つの IP は `/32`）。
+
+   ```bash
+   echo 'ECSITE_MAINTENANCE_ALLOW="<1 の IP>/32"' | sudo tee -a /etc/caddy/caddy.env
+   sudo /usr/local/bin/caddy validate --envfile /etc/caddy/caddy.env --config /etc/caddy/Caddyfile --adapter caddyfile   # 「Valid configuration」
+   sudo systemctl reload caddy
+   ```
+
+   - IP を変えるときは、`sudo nano /etc/caddy/caddy.env` などでその行を書き換え、上の `validate` と `reload` を行う（同じ名前の行を 2 つ書かない）。
+
+   - 書かなければ（または空なら）、メンテナンス中は誰も通らない。
+   - 判定は接続してきた相手の IP だけ。`X-Forwarded-For` などのヘッダーは見ない。
+4. `maintenance.sh` は、次の `release.sh` の入れ替えで `/opt/ecsite/bin/` に置かれる。それより前に試すなら、`deploy/bin/maintenance.sh` を `/opt/ecsite/bin/maintenance.sh` に `sudo tee` で置き、`sudo chmod 755`。
+5. 試す：`sudo /opt/ecsite/bin/maintenance.sh on` のあと、
+   - 自分の PC のブラウザ：ふだんどおりの画面（管理画面にも入れる）。
+   - スマートフォンのモバイル回線（Wi-Fi を切る）：「ただいまメンテナンス中です」。
+   - 手元で `curl -s -o /dev/null -w '%{http_code}\n' https://staging.ecsite.<domain>/health` → `200`（監視は止まらない）。
+   - 終わったら `sudo /opt/ecsite/bin/maintenance.sh off`。スマートフォンでふだんの画面に戻るのを見る。
+
 ## 3. メール（Amazon SES）
 
 ### 3.1 ドメインを確かめてもらう（DKIM）
