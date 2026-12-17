@@ -16,8 +16,7 @@ public class OrderEditForm {
 
     @NotEmpty
     @Size(max = 1000)
-    @Valid
-    private List<Line> lines = new ArrayList<>();
+    private List<@Valid Line> lines = new ArrayList<>();
 
     public static class Line {
         @Positive private Long existingItemId;
