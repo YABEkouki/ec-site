@@ -276,6 +276,13 @@ run -v action=status                                   # storedState が RUNNING
 6. EC2 で、起動後のログに WARN と ERROR がないこと：`sudo journalctl -u ecsite --since today | grep -E ' (WARN|ERROR) '`（何も出なければよい）
    - アプリのログは journald ではすべて「info」として記録されるので、`journalctl -p warning` では拾えない（Feature168）。
 7. `https://staging.ecsite.<domain>/health` に `OK` と出る（監視のヘルスチェックが見るところ。ログインは要らない）。
+8. EC2 で、PAY.JP の秘密キーが使えること（Feature171。キーは画面にも履歴にも出ない。読み取りの GET だけで、PAY.JP には何も作られない）。`HTTP 200` ならよい。`401` ならキーが違う（Parameter Store の値を直し、`fetch-env.sh` と再起動）。
+
+   ```bash
+   k=$(sudo sed -n 's/^PAYJP_SECRET_KEY=//p' /etc/ecsite/ecsite.env)
+   curl -s -w '\nHTTP %{http_code}\n' -H @<(printf 'Authorization: Bearer %s\n' "$k") 'https://api.pay.jp/v2/payment_flows?limit=1' | grep -oE '"code" *: *"[a-z_]+"|^HTTP [0-9]+'
+   unset k
+   ```
 
 ### 7.1 知らせてほしいこと
 
@@ -286,7 +293,7 @@ run -v action=status                                   # storedState が RUNNING
 3. SES のドメインが「検証済み」になったか、DKIM が PASS か
 4. 6.3 の起動の結果（`Started EcSiteApplication` の行。出なければ、エラーの行）
 5. 6.5 の最後の `status` の `storedState` と `available`
-6. 7 の 1〜7 の結果
+6. 7 の 1〜8 の結果
 7. 手順書と画面が違ったところ
 
 ここまで済んだら、監視の手順書（`docs/operations/aws-staging-monitoring.md`）の第 2 部（6〜7 章）を行い、158-C（テストのキーで、本番と同じ流れを通す練習）に進む。
@@ -302,6 +309,7 @@ run -v action=status                                   # storedState が RUNNING
   /opt/ecsite/bin/admin-account.sh reset-password "host=<RDS のエンドポイント> port=5432 dbname=ecsite user=ecsite_app sslmode=verify-full sslrootcert=/etc/ecsite/rds-global-bundle.pem" <管理者のユーザー名>
   ```
 
+  - psql が聞く `ecsite_app` のパスワードは、先に `read -r PGPASSWORD < <(sudo sed -n 's/^SPRING_DATASOURCE_PASSWORD=//p' /etc/ecsite/ecsite.env); export PGPASSWORD` で読み込めば入力しなくてよい（画面に出ない）。終わったら `unset PGPASSWORD`。
   - `Changed the admin password.` と出れば完了。その名前の管理者がいなければ `Nothing was changed.` で終わり、何も変わらない。
   - 無効になっている管理者なら、その旨が表示される（ログインするには、別の管理者が管理画面で有効にする）。
   - ログインできる管理者がいるなら、このスクリプトではなく管理画面でパスワードを変える。
