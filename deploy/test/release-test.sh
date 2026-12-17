@@ -38,7 +38,7 @@ case "$1 $2" in
         out+=$'\n'"Running:  $(cat "$s/running" 2>/dev/null || echo none)"$'\n'"Previous: $(cat "$s/previous" 2>/dev/null || echo none)"
     fi
     if [[ $cmd == *"SCRIPT fetch-env.sh"* ]]; then
-        for f in fetch-env.sh install-release.sh admin-account.sh; do
+        for f in fetch-env.sh install-release.sh admin-account.sh maintenance.sh; do
             out+=$'\n'"SCRIPT $f $([[ -e $s/server/$f ]] && sha256sum "$s/server/$f" | cut -c1-64)"
         done
         [[ $cmd == *"--path /ecsite/stg/env/ "* ]] || { out="wrong path"; st=Failed; }
@@ -70,7 +70,7 @@ cd "$t/repo" || exit 1
 git config user.email test@example.com; git config user.name test
 git checkout -q -b main
 mkdir -p deploy/bin src/main/resources/db/migration
-cp "$src/deploy/bin/release.sh" "$src/deploy/bin/fetch-env.sh" "$src/deploy/bin/install-release.sh" "$src/deploy/bin/admin-account.sh" deploy/bin/
+cp "$src/deploy/bin/release.sh" "$src/deploy/bin/fetch-env.sh" "$src/deploy/bin/install-release.sh" "$src/deploy/bin/admin-account.sh" "$src/deploy/bin/maintenance.sh" deploy/bin/
 cat > deploy/bin/build-release.sh <<'BUILD'
 #!/usr/bin/env bash
 c=$(git rev-parse "$1"); n="ec-site-20261216-${c:0:12}.jar"
@@ -138,9 +138,10 @@ rm "$stub/failfetch"; rm -f "$stub/server/"* "$stub/calls"   # the failed step h
 
 rel yes install "$c1"
 check "first install: snapshot, upload, switch" 0 "Health: +OK" "$stub/snap.ecsite-stg-before-$s1"
-grep -qF "Scripts:    fetch-env.sh (new), install-release.sh (new), admin-account.sh (new)" "$t/out" \
+grep -qF "Scripts:    fetch-env.sh (new), install-release.sh (new), admin-account.sh (new), maintenance.sh (new)" "$t/out" \
     && grep -qE "Settings: +30 required names in /ecsite/stg/env/" "$t/out" \
     && cmp -s "$stub/server/fetch-env.sh" "$src/deploy/bin/fetch-env.sh" \
+    && cmp -s "$stub/server/maintenance.sh" "$src/deploy/bin/maintenance.sh" \
     || { echo "FAIL  ... scripts placed and settings shown"; fails=$((fails + 1)); }
 # the place + fetch-env step comes after the script upload and before the switch
 up=$(grep -n "^s3 cp .*releases/scripts/$s1/fetch-env.sh" "$stub/calls" | cut -d: -f1)
@@ -152,7 +153,7 @@ grep -q "Running:  ec-site-20261216-$s1.jar" "$t/out" || { echo "FAIL  ... statu
 
 rm -f "$stub/fetched"; rel yes install "$c2"
 check "no new migration: no snapshot" 0 "Migrations: none" "!$stub/snap.ecsite-stg-before-$s2"
-grep -qF "Scripts:    fetch-env.sh (same), install-release.sh (same), admin-account.sh (same)" "$t/out" && [[ -s $stub/fetched ]] \
+grep -qF "Scripts:    fetch-env.sh (same), install-release.sh (same), admin-account.sh (same), maintenance.sh (same)" "$t/out" && [[ -s $stub/fetched ]] \
     && ! grep -q "releases/scripts/" "$stub/fetched" \
     || { echo "FAIL  ... same scripts: none uploaded, fetch-env still run"; fails=$((fails + 1)); }
 

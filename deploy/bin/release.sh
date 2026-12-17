@@ -28,7 +28,7 @@ export AWS_PROFILE AWS_REGION
 releases=${ECSITE_RELEASE_DIR:-$HOME/ec-site-releases}
 remote_dir=/opt/ecsite/bin
 remote_bin=$remote_dir/install-release.sh
-server_scripts=(fetch-env.sh install-release.sh admin-account.sh)
+server_scripts=(fetch-env.sh install-release.sh admin-account.sh maintenance.sh)   # Feature177: maintenance.sh
 [[ $ECSITE_ENV_PREFIX =~ ^/[A-Za-z0-9/_.-]+/$ ]] || { echo "ECSITE_ENV_PREFIX must look like /ecsite/stg/env/ ($conf)" >&2; exit 2; }
 migrations=src/main/resources/db/migration
 command_wait=${ECSITE_COMMAND_WAIT:-600}
