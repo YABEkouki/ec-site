@@ -1,1 +1,1 @@
-org.springframework.boot.EnvironmentPostProcessor=com.example.ecsite.config.ServerTimeZoneCheck
+org.springframework.boot.EnvironmentPostProcessor=com.example.ecsite.config.ServerTimeZoneCheck,com.example.ecsite.config.ServerEnvironmentEncodingCheck

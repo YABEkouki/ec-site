@@ -18,6 +18,19 @@ required=(
     LEGAL_ADDRESS LEGAL_PHONE LEGAL_BUSINESS_HOURS LEGAL_CONTACT_EMAIL LEGAL_ENACTED_DATE
 )
 if [[ ${1:-} == --print-required ]]; then printf '%s\n' "${required[@]}"; exit 0; fi
+# Feature178: LEGAL_* are display text (Japanese, spaces). systemd's EnvironmentFile takes the rest of the line
+# literally except quotes and backslashes, and Spring would resolve ${...}, so those characters, control
+# characters and spaces at either end are refused; the value must be valid UTF-8. Every other value keeps the
+# strict ASCII set below.
+value_allowed() {
+    local key=$1 value=$2 LC_ALL=C
+    if [[ $key != LEGAL_* ]]; then
+        [[ $value =~ ^[A-Za-z0-9._:/@+=,?\&%-]*$ ]]
+        return
+    fi
+    [[ ! $value =~ [[:cntrl:]\"\'\\\$\`] && $value != [[:space:]]* && $value != *[[:space:]] ]] || return 1
+    printf '%s' "$value" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1
+}
 prefix=${1:-/ecsite/stg/env/}
 [[ $prefix == */ ]] || prefix=$prefix/
 out=${ECSITE_ENV_FILE:-/etc/ecsite/ecsite.env}
@@ -29,7 +42,7 @@ aws ssm get-parameters-by-path --region ap-northeast-1 --path "$prefix" --recurs
 while IFS=$'\t' read -r name value; do
     key=${name#"$prefix"}
     if [[ ! $key =~ ^[A-Z][A-Z0-9_]*$ ]]; then echo "Parameter name not usable: $name" >&2; exit 1; fi
-    if [[ ! $value =~ ^[A-Za-z0-9._:/@+=,?\&%-]*$ ]]; then echo "Value has a character that is not allowed: $key" >&2; exit 1; fi
+    if ! value_allowed "$key" "$value"; then echo "Value has a character that is not allowed: $key" >&2; exit 1; fi
     printf '%s=%s\n' "$key" "$value"
 done > "$tmp"
 count=$(wc -l < "$tmp")

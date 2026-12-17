@@ -12,6 +12,8 @@ Group=ecsite
 WorkingDirectory=/opt/ecsite
 EnvironmentFile=/etc/ecsite/ecsite.env
 Environment=TZ=Asia/Tokyo
+# Feature178: the JVM decodes environment variables (the Japanese LEGAL_* values) with the locale
+Environment=LANG=C.UTF-8
 Environment=SPRING_PROFILES_ACTIVE=server
 # Feature168: /var/log/ecsite, owned by ecsite (logging.file.name in application-server.properties)
 LogsDirectory=ecsite
