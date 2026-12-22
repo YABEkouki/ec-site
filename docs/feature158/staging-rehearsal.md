@@ -84,5 +84,6 @@
 ### 6.3 このあと
 
 - 定期処理は、有効のまま使う。`UNPAID_ORDER_CLOSURE_AFTER=60m` は、158-D の練習が終わるまで 60m のままにする。
+  - 12/22：158-D の練習が終わったので `24h` に戻した（`aws-production-investigation.md` の 12 章）。
 - Feature173〜176 をステージングに入れる（`LEGAL_*` を Parameter Store に作ってから `release.sh`）。
 - 候補：注文 1 のような、決済 ID のない未払いの注文の片付け。`@Valid` の書き方。
