@@ -1,5 +1,7 @@
 package com.example.ecsite.controller;
 
+import com.example.ecsite.security.throttle.AccountLoginFailures;
+
 import org.springframework.data.domain.Page;
 import org.springframework.mail.MailException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,12 +34,16 @@ public class AdminCustomerController {
     private final OrderService orderService;
     private final PasswordResetService passwordResetService;
     private final MailService mailService;
+    private final AccountLoginFailures loginFailures;
 
     public AdminCustomerController(
             AdminCustomerService adminCustomerService,
             OrderService orderService,
             PasswordResetService passwordResetService,
-            MailService mailService) {
+            MailService mailService,
+            AccountLoginFailures loginFailures) {
+
+        this.loginFailures = loginFailures;
 
         this.adminCustomerService = adminCustomerService;
         this.orderService = orderService;
@@ -81,6 +87,8 @@ public class AdminCustomerController {
 
         model.addAttribute("customer", customer);
         model.addAttribute("purchaseSummary", purchaseSummary);
+        // Feature182: end of a login lock, or null
+        model.addAttribute("loginLockedUntil", loginFailures.lockedUntil(AccountLoginFailures.Kind.CUSTOMER, id));
 
         return "admin/customers/detail";
     }

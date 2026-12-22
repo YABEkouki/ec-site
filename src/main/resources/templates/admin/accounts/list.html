@@ -74,6 +74,17 @@
                     <span th:if="${!adminAccount.deleted and !adminAccount.enabled}">
                         無効
                     </span>
+
+                    <th:block th:if="${loginLocks.containsKey(adminAccount.id)}">
+                        <br>
+                        <span class="action-required-danger login-locked"
+                            th:text="|ログイン停止中（${#temporals.format(loginLocks.get(adminAccount.id), 'HH:mm')} まで）|">
+                            ログイン停止中
+                        </span>
+                        <form th:action="@{/admin/accounts/{id}/unlock(id=${adminAccount.id})}" method="post">
+                            <button type="submit" class="button-secondary">停止を解除</button>
+                        </form>
+                    </th:block>
                 </td>
 
                 <td th:text="${adminAccount.role.label}">

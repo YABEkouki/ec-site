@@ -36,6 +36,9 @@ class PasswordResetServiceTest {
     @Mock
     private UserService userService;
 
+    @Mock
+    private com.example.ecsite.security.throttle.AccountLoginFailures loginFailures;
+
     private SecureTokenService secureTokenService;
     private PasswordResetService service;
 
@@ -46,7 +49,7 @@ class PasswordResetServiceTest {
         service = new PasswordResetService(
                 tokenRepository,
                 userService,
-                secureTokenService, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE));
+                secureTokenService, java.time.Clock.system(com.example.ecsite.config.TokyoTime.ZONE), loginFailures);
     }
 
     @Test
@@ -392,6 +395,10 @@ class PasswordResetServiceTest {
 
         assertNotNull(resetToken.getUsedAt());
         assertNotNull(anotherToken.getUsedAt());
+        // Feature182: the reset ends a login lock.
+        verify(loginFailures).unlock(
+                org.mockito.ArgumentMatchers.eq(com.example.ecsite.security.throttle.AccountLoginFailures.Kind.CUSTOMER),
+                org.mockito.ArgumentMatchers.eq(10L), any());
     }
 
     @Test
@@ -415,6 +422,7 @@ class PasswordResetServiceTest {
                 .resetPassword(
                         any(),
                         any());
+        org.mockito.Mockito.verifyNoInteractions(loginFailures);
     }
 
     @Test
@@ -564,7 +572,7 @@ class PasswordResetServiceTest {
     void issueTokenUsesTheInjectedClockForCooldownAndExpiry() {
         var issuedAt = java.time.Instant.parse("2026-12-08T23:30:00Z");  // 2026-12-09 08:30 in Tokyo
         var clock = java.time.Clock.fixed(issuedAt, com.example.ecsite.config.TokyoTime.ZONE);
-        var fixed = new PasswordResetService(tokenRepository, userService, secureTokenService, clock);
+        var fixed = new PasswordResetService(tokenRepository, userService, secureTokenService, clock, loginFailures);
         User user = createUser(10L, "user@example.com");
         when(userService.findByEmail("user@example.com")).thenReturn(user);
         when(tokenRepository.findByUserIdAndUsedAtIsNull(10L)).thenReturn(List.of());

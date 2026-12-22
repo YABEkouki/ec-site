@@ -40,6 +40,9 @@ class AdminAccountControllerTest {
     private com.example.ecsite.service.AdminAccountDeletionService adminAccountDeletionService;
 
     @Mock
+    private com.example.ecsite.security.throttle.AccountLoginFailures loginFailures;
+
+    @Mock
     private Model model;
 
     @Mock
@@ -55,7 +58,7 @@ class AdminAccountControllerTest {
 
     @BeforeEach
     void setUp() {
-        adminAccountController = new AdminAccountController(adminAccountService, adminAccountDeletionService);
+        adminAccountController = new AdminAccountController(adminAccountService, adminAccountDeletionService, loginFailures);
     }
 
     @Test
@@ -514,4 +517,18 @@ class AdminAccountControllerTest {
                 adminAccountPage);
     }
 
+
+    /** Feature182: unlocking a locked administrator; an account that is not locked gets an error message. */
+    @Test
+    void unlockEndsALoginLock() {
+        when(loginUser.getId()).thenReturn(1L);
+        when(loginFailures.unlock(com.example.ecsite.security.throttle.AccountLoginFailures.Kind.ADMIN, 7L)).thenReturn(true);
+        org.junit.jupiter.api.Assertions.assertEquals("redirect:/admin/accounts",
+                adminAccountController.unlockLogin(7L, loginUser, redirectAttributes));
+        org.mockito.Mockito.verify(redirectAttributes).addFlashAttribute("successMessage", "ログインの停止を解除しました。");
+
+        when(loginFailures.unlock(com.example.ecsite.security.throttle.AccountLoginFailures.Kind.ADMIN, 8L)).thenReturn(false);
+        adminAccountController.unlockLogin(8L, loginUser, redirectAttributes);
+        org.mockito.Mockito.verify(redirectAttributes).addFlashAttribute("errorMessage", "このアカウントは、ログインを止められていません。");
+    }
 }
