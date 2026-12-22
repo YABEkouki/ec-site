@@ -29,6 +29,8 @@
     </scm>
     <properties>
         <java.version>21</java.version>
+        <!-- Feature181: deploy/bin/build-release.sh passes -Decsite.release.commit=<commit>; "unrecorded" in development (build-info refuses an empty value). -->
+        <ecsite.release.commit>unrecorded</ecsite.release.commit>
     </properties>
     <dependencies>
         <dependency>
@@ -124,6 +126,19 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <!-- Feature181: META-INF/build-info.properties (build time and commit) for the admin operations page. -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                        <configuration>
+                            <additionalProperties>
+                                <commit>${ecsite.release.commit}</commit>
+                            </additionalProperties>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

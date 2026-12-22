@@ -26,6 +26,33 @@
             </ul>
         </section>
 
+        <section id="operations-release">
+            <h2>動いている版</h2>
+            <table>
+                <tbody>
+                    <tr>
+                        <th>コミット</th>
+                        <td id="operations-release-commit" th:text="${release.commit} ?: '記録なし（開発環境）'"></td>
+                    </tr>
+                    <tr>
+                        <th>ビルドした日時</th>
+                        <td id="operations-release-built-at"
+                            th:text="${release.builtAt == null} ? '記録なし' : ${#temporals.format(release.builtAt, 'yyyy/MM/dd HH:mm:ss')}"></td>
+                    </tr>
+                    <tr>
+                        <th>DB のマイグレーション</th>
+                        <td id="operations-release-migration"
+                            th:text="${!release.migrationReadable} ? '読み取れません' : (${release.migration} ?: 'なし')"></td>
+                    </tr>
+                    <tr>
+                        <th>アプリを起動した日時</th>
+                        <td id="operations-release-started-at"
+                            th:text="${#temporals.format(release.startedAt, 'yyyy/MM/dd HH:mm:ss')}"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
         <section id="operations-connection">
             <h2>PAY.JP・一括編集・検索エンジン</h2>
             <table>
