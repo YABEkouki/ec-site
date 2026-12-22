@@ -131,7 +131,15 @@ class PaymentDiscrepancyOptimisticLockPostgresTest {
         String schema = "version_upgrade";
         Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target("47").load().migrate();
         tx(() -> {
-            jdbc.update("insert into version_upgrade.users select * from public.users where id = ?", f.userId());
+            // Copy the V47 columns only; public.users also contains the V127 login-failure columns.
+            jdbc.update("""
+                    insert into version_upgrade.users
+                    (id, username, password, enabled, created_at, updated_at,
+                     previous_login_at, last_login_at, email, email_verified_at)
+                    select id, username, password, enabled, created_at, updated_at,
+                           previous_login_at, last_login_at, email, email_verified_at
+                    from public.users where id = ?
+                    """, f.userId());
             // Copy the V47 columns only; public.orders also contains the V53 shipping metadata.
             jdbc.update("""
                     insert into version_upgrade.orders
