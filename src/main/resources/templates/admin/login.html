@@ -17,6 +17,14 @@
             ユーザー名またはパスワードが正しくありません。
         </p>
 
+        <p th:if="${param.locked}" id="login-locked" class="message-error">
+            ログインに続けて失敗したため、しばらくログインできません。15 分ほどたってから、もう一度お試しください。急ぐときは、システム管理者に解除を依頼してください。
+        </p>
+
+        <p class="login-throttle-note">
+            パスワードを続けてまちがえると、しばらくログインできなくなります。
+        </p>
+
         <p th:if="${param.disabled}" class="message-error">
             アカウントが無効になったため、ログアウトしました。
         </p>

@@ -34,7 +34,11 @@
                 </tr>
                 <tr>
                     <th>アカウント状態</th>
-                    <td th:text="${customer.enabled ? '有効' : '無効'}"></td>
+                    <td>
+                        <span th:text="${customer.enabled ? '有効' : '無効'}"></span>
+                        <span th:if="${loginLockedUntil != null}" id="customer-login-locked" class="action-required-danger"
+                            th:text="|（ログイン停止中：${#temporals.format(loginLockedUntil, 'HH:mm')} まで。パスワードの再設定でも解けます）|"></span>
+                    </td>
                 </tr>
                 <tr>
                     <th>メールアドレス</th>

@@ -12,6 +12,11 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.web.authentication.ExceptionMappingAuthenticationFailureHandler;
+import org.springframework.beans.factory.ObjectProvider;
+import com.example.ecsite.security.throttle.AccountLoginFailures;
+import com.example.ecsite.security.throttle.LoginThrottle;
+import java.util.Map;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -56,14 +61,17 @@ public class SecurityConfig {
             HttpSecurity http,
             AdminUserDetailsService adminUserDetailsService,
             AdminAuthenticationSuccessHandler adminAuthenticationSuccessHandler,
-            PasswordEncoder passwordEncoder) throws Exception {
+            PasswordEncoder passwordEncoder,
+            ObjectProvider<LoginThrottle> loginThrottle) throws Exception {
 
         http
                 .securityMatcher("/admin/**")
                 .authenticationManager(
                         authenticationManager(
                                 adminUserDetailsService,
-                                passwordEncoder))
+                                passwordEncoder,
+                                loginThrottle.getIfAvailable(),
+                                AccountLoginFailures.Kind.ADMIN))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/admin/login")
                         .permitAll()
@@ -83,6 +91,7 @@ public class SecurityConfig {
                         .loginPage("/admin/login")
                         .loginProcessingUrl("/admin/login")
                         .successHandler(adminAuthenticationSuccessHandler)
+                        .failureHandler(failureHandler("/admin/login"))
                         .permitAll())
                 .exceptionHandling(exception -> exception
                         .accessDeniedPage("/403"))
@@ -100,13 +109,16 @@ public class SecurityConfig {
             HttpSecurity http,
             CustomUserDetailsService customUserDetailsService,
             CustomerAuthenticationSuccessHandler customerAuthenticationSuccessHandler,
-            PasswordEncoder passwordEncoder) throws Exception {
+            PasswordEncoder passwordEncoder,
+            ObjectProvider<LoginThrottle> loginThrottle) throws Exception {
 
         http
                 .authenticationManager(
                         authenticationManager(
                                 customUserDetailsService,
-                                passwordEncoder))
+                                passwordEncoder,
+                                loginThrottle.getIfAvailable(),
+                                AccountLoginFailures.Kind.CUSTOMER))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/login",
@@ -150,6 +162,7 @@ public class SecurityConfig {
                         .loginPage("/login")
                         .loginProcessingUrl("/login")
                         .successHandler(customerAuthenticationSuccessHandler)
+                        .failureHandler(failureHandler("/login"))
                         .permitAll())
                 .exceptionHandling(exception -> exception
                         .accessDeniedPage("/403"))
@@ -161,15 +174,32 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * Feature182: the password check is wrapped by {@link LoginThrottle}. Web slice tests import this class without
+     * the throttle beans; they get the plain password check.
+     */
     private AuthenticationManager authenticationManager(
             UserDetailsService userDetailsService,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            LoginThrottle loginThrottle,
+            AccountLoginFailures.Kind kind) {
 
         DaoAuthenticationProvider authenticationProvider = new DaoAuthenticationProvider(userDetailsService);
 
         authenticationProvider.setPasswordEncoder(passwordEncoder);
 
-        return new ProviderManager(authenticationProvider);
+        return new ProviderManager(loginThrottle == null
+                ? authenticationProvider
+                : loginThrottle.wrap(authenticationProvider, kind));
+    }
+
+    /** Feature182: a lock shows "?locked"; every other failure keeps the usual "?error". */
+    private static ExceptionMappingAuthenticationFailureHandler failureHandler(String loginPage) {
+        var handler = new ExceptionMappingAuthenticationFailureHandler();
+        handler.setDefaultFailureUrl(loginPage + "?error");
+        handler.setExceptionMappings(Map.of(
+                LoginThrottle.LoginThrottledException.class.getName(), loginPage + "?locked"));
+        return handler;
     }
 
     @Bean

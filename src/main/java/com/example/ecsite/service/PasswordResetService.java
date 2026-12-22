@@ -1,5 +1,7 @@
 package com.example.ecsite.service;
 
+import com.example.ecsite.security.throttle.AccountLoginFailures;
+
 import java.time.Clock;
 
 import java.time.LocalDateTime;
@@ -23,12 +25,16 @@ public class PasswordResetService {
     private final UserService userService;
     private final SecureTokenService secureTokenService;
 
+    private final AccountLoginFailures loginFailures;
+
     public PasswordResetService(
             PasswordResetTokenRepository tokenRepository,
             UserService userService,
             SecureTokenService secureTokenService,
-            Clock clock) {
+            Clock clock,
+            AccountLoginFailures loginFailures) {
         this.clock = clock;
+        this.loginFailures = loginFailures;
 
         this.tokenRepository = tokenRepository;
         this.userService = userService;
@@ -147,6 +153,9 @@ public class PasswordResetService {
         LocalDateTime now = LocalDateTime.now(clock);
 
         invalidateUnusedTokens(userId, now);
+
+        // Feature182: the reset proves the owner, so a login lock ends at once.
+        loginFailures.unlock(AccountLoginFailures.Kind.CUSTOMER, userId, now);
 
         return PasswordResetResult.VALID;
     }

@@ -59,6 +59,9 @@ class AdminCustomerControllerTest {
     @MockitoBean
     private MailService mailService;
 
+    @MockitoBean
+    private com.example.ecsite.security.throttle.AccountLoginFailures loginFailures;
+
     @Test
     void listReturnsCustomerListView() throws Exception {
 
@@ -274,6 +277,28 @@ class AdminCustomerControllerTest {
 
         verify(adminCustomerService)
                 .findCustomerDetail(10L);
+    }
+
+    /** Feature182: a locked customer shows the end of the lock; an unlocked one shows nothing. */
+    @Test
+    void detailShowsLoginLock() throws Exception {
+        AdminCustomerDetail customer = new AdminCustomerDetail(10L, "customer01", "customer01@example.com",
+                LocalDateTime.of(2026, 9, 25, 10, 30), true, "山田太郎", "100-0001", "東京都", "千代田区", "千代田1-1",
+                "090-1111-2222", List.of());
+        when(adminCustomerService.findCustomerDetail(10L)).thenReturn(customer);
+        when(adminCustomerService.getPurchaseSummary(10L)).thenReturn(new AdminCustomerPurchaseSummary(0L, 0L, null));
+        when(loginFailures.lockedUntil(com.example.ecsite.security.throttle.AccountLoginFailures.Kind.CUSTOMER, 10L))
+                .thenReturn(LocalDateTime.of(2026, 12, 22, 15, 40));
+        mockMvc.perform(get("/admin/customers/10").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(
+                        org.hamcrest.Matchers.containsString("ログイン停止中：15:40 まで")));
+        when(loginFailures.lockedUntil(com.example.ecsite.security.throttle.AccountLoginFailures.Kind.CUSTOMER, 10L))
+                .thenReturn(null);
+        mockMvc.perform(get("/admin/customers/10").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("customer-login-locked"))));
     }
 
     @Test

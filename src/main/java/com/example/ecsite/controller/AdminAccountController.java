@@ -1,5 +1,7 @@
 package com.example.ecsite.controller;
 
+import com.example.ecsite.security.throttle.AccountLoginFailures;
+
 import java.util.Objects;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,15 +30,20 @@ import jakarta.validation.Valid;
 @Controller
 @RequestMapping("/admin/accounts")
 public class AdminAccountController {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AdminAccountController.class);
+
 
     private final AdminAccountService adminAccountService;
     private final AdminAccountDeletionService adminAccountDeletionService;
+    private final AccountLoginFailures loginFailures;
 
     public AdminAccountController(
             AdminAccountService adminAccountService,
-            AdminAccountDeletionService adminAccountDeletionService) {
+            AdminAccountDeletionService adminAccountDeletionService,
+            AccountLoginFailures loginFailures) {
         this.adminAccountService = adminAccountService;
         this.adminAccountDeletionService = adminAccountDeletionService;
+        this.loginFailures = loginFailures;
     }
 
     @GetMapping
@@ -51,6 +58,9 @@ public class AdminAccountController {
                 adminAccountService.findPage(page, includeDeleted));
 
         model.addAttribute("includeDeleted", includeDeleted);
+
+        // Feature182: administrator accounts locked after repeated login failures (id → end of the lock)
+        model.addAttribute("loginLocks", loginFailures.locked(AccountLoginFailures.Kind.ADMIN));
 
         model.addAttribute(
                 "loginAdminId",
@@ -235,6 +245,22 @@ public class AdminAccountController {
                 "successMessage",
                 "管理者アカウントを更新しました。");
 
+        return "redirect:/admin/accounts";
+    }
+
+    /** Feature182: a システム管理者 ends a login lock at once (only システム管理者 reach /admin/accounts/**). */
+    @PostMapping("/{id}/unlock")
+    public String unlockLogin(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AdminUserDetails loginUser,
+            RedirectAttributes redirectAttributes) {
+        boolean wasLocked = loginFailures.unlock(AccountLoginFailures.Kind.ADMIN, id);
+        if (wasLocked) {
+            log.info("LOGIN_ACCOUNT_UNLOCKED kind=ADMIN adminAccountId={} by adminAccountId={}", id, loginUser.getId());
+        }
+        redirectAttributes.addFlashAttribute(
+                wasLocked ? "successMessage" : "errorMessage",
+                wasLocked ? "ログインの停止を解除しました。" : "このアカウントは、ログインを止められていません。");
         return "redirect:/admin/accounts";
     }
 
