@@ -14,7 +14,7 @@
 ## 3. 作ったもの
 
 - `pom.xml`：`spring-boot-maven-plugin` に `build-info` を足した。追加の項目 `commit` は `${ecsite.release.commit}`（既定は `unrecorded`）。
-- `deploy/bin/build-release.sh`：`-Decsite.release.commit=<コミット>` を渡す。できた jar の `build-info.properties` に同じコミットが入っていなければ、止まる。
+- `deploy/bin/build-release.sh`：`-Decsite.release.commit=<コミット>` を渡す。できた jar の `META-INF/build-info.properties`（Spring Boot 4 の jar では `BOOT-INF/classes/` ではなく jar の直下。`spring.factories` と同じ）に同じコミットが入っていなければ、止まる。
 - `ReleaseInfoService`：次を読む。どれかが読めなくても画面は止めない。
   - コミット：40 文字の 16 進のときだけ、先頭 12 文字を出す。ほか（`unrecorded` など）は「記録なし（開発環境）」。
   - ビルドした日時：`build.time`（東京の時刻）。

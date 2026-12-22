@@ -18,7 +18,7 @@ git -C "$repo" worktree add -q --detach "$work/src" "$commit"
 (cd "$work/src" && ./mvnw -q -o -DskipTests -Decsite.release.commit="$commit" package)   # Feature181: commit into build-info
 jars=("$work"/src/target/ec-site-*.jar)
 [[ ${#jars[@]} -eq 1 && -f ${jars[0]} ]] || { echo "Expected one jar in target/" >&2; exit 1; }
-recorded=$(unzip -p "${jars[0]}" BOOT-INF/classes/META-INF/build-info.properties | sed -n 's/^build\.commit=//p')
+recorded=$(unzip -p "${jars[0]}" META-INF/build-info.properties | sed -n 's/^build\.commit=//p')
 [[ $recorded == "$commit" ]] || { echo "The jar does not record commit $commit in build-info.properties" >&2; exit 1; }
 cp "${jars[0]}" "$outdir/$name"
 (cd "$outdir" && sha256sum "$name" > "$name.sha256")
