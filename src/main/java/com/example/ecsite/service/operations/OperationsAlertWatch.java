@@ -3,6 +3,8 @@ package com.example.ecsite.service.operations;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -60,7 +62,7 @@ public class OperationsAlertWatch {
                 log.error("OPERATIONS_ALERT key={} {}", alert.key(), alert.message());
                 active.put(alert.key(), new Seen(now, now));
             } else if (!now.isBefore(seen.lastLogged().plus(remindAfter))) {
-                log.error("OPERATIONS_ALERT key={} still active since {} {}", alert.key(), seen.since(), alert.message());
+                log.error("OPERATIONS_ALERT key={} still active since {} {}", alert.key(), local(seen.since()), alert.message());
                 active.put(alert.key(), new Seen(seen.since(), now));
             }
         }
@@ -68,8 +70,13 @@ public class OperationsAlertWatch {
         while (cleared.hasNext()) {
             String key = cleared.next();
             if (current.contains(key)) continue;
-            log.info("OPERATIONS_ALERT_CLEARED key={} since={}", key, active.get(key).since());
+            log.info("OPERATIONS_ALERT_CLEARED key={} since={}", key, local(active.get(key).since()));
             cleared.remove();
         }
+    }
+
+    /** Asia/Tokyo (the Clock bean's zone) to the second, e.g. 2026-12-22T20:42:13+09:00. */
+    private OffsetDateTime local(Instant instant) {
+        return instant.truncatedTo(ChronoUnit.SECONDS).atZone(clock.getZone()).toOffsetDateTime();
     }
 }

@@ -20,8 +20,8 @@ Feature183 では、アプリが 5 分ごとに同じ判定をして、**状態�
 
 ```text
 ERROR ... OperationsAlertWatch : OPERATIONS_ALERT key=F125_RUNTIME_UNAVAILABLE 一括編集（Feature125）の runtime が使えません（RUNNING）。DB の再起動のあとは承認し直します。
-ERROR ... OperationsAlertWatch : OPERATIONS_ALERT key=F125_RUNTIME_UNAVAILABLE still active since 2026-12-22T07:00:00Z ...
-INFO  ... OperationsAlertWatch : OPERATIONS_ALERT_CLEARED key=F125_RUNTIME_UNAVAILABLE since=2026-12-22T07:00:00Z
+ERROR ... OperationsAlertWatch : OPERATIONS_ALERT key=F125_RUNTIME_UNAVAILABLE still active since 2026-12-22T16:00:13+09:00 ...
+INFO  ... OperationsAlertWatch : OPERATIONS_ALERT_CLEARED key=F125_RUNTIME_UNAVAILABLE since=2026-12-22T16:00:13+09:00
 ```
 
 - 新しく出た警告は、1 回だけ ERROR で出す。件数が変わっても、キーが同じなら出し直さない。

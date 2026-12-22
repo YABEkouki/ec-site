@@ -86,7 +86,7 @@ class OperationsAlertWatchTest {
         assertThat(drain()).containsExactly("ERROR OPERATIONS_ALERT key=FAILURES_CUSTOMER_NOTIFICATION_1 " + MAIL.message());
         alerts(MAIL);
         watch.check();
-        assertThat(drain()).containsExactly("INFO OPERATIONS_ALERT_CLEARED key=F125_RUNTIME_UNAVAILABLE since=2026-12-22T00:00:00Z");
+        assertThat(drain()).containsExactly("INFO OPERATIONS_ALERT_CLEARED key=F125_RUNTIME_UNAVAILABLE since=2026-12-22T09:00+09:00");
         // It comes back: a new alert again.
         alerts(F125, MAIL);
         watch.check();
@@ -102,7 +102,7 @@ class OperationsAlertWatchTest {
         assertThat(drain()).isEmpty();
         now = now.plusSeconds(1);
         watch.check();
-        assertThat(drain()).containsExactly("ERROR OPERATIONS_ALERT key=F125_RUNTIME_UNAVAILABLE still active since 2026-12-22T00:00:00Z "
+        assertThat(drain()).containsExactly("ERROR OPERATIONS_ALERT key=F125_RUNTIME_UNAVAILABLE still active since 2026-12-22T09:00+09:00 "
                 + F125.message());
         now = now.plus(Duration.ofHours(23));
         watch.check();
