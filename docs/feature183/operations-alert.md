@@ -49,3 +49,7 @@ INFO  ... OperationsAlertWatch : OPERATIONS_ALERT_CLEARED key=F125_RUNTIME_UNAVA
 2. 管理画面「運用の状態」で、同じ警告を見る。
 3. `F125_RUNTIME_*` なら、DB が再起動していないかを見て、手順書どおりに承認し直す（ステージングは `docs/operations/aws-staging.md` 3.4、開発は同じ世代で `stop` → `probe` → `check` → `enable`）。承認し直すと、5 分以内に `OPERATIONS_ALERT_CLEARED` が出る。
 4. `FAILURES_*` と `THREE_DS_FLOW_CANCEL_REJECTED` は、その処理の画面で 1 件ずつ確かめる（`docs/operations/production-enabling.md`）。
+
+## WARN の通知（183-B）
+
+`OPERATIONS_ALERT` とは別に、アプリのログの WARN を 1 時間ごとに数えて、1 件以上ならメールで知らせる（CloudWatch のメトリクスフィルターとアラーム。アプリの変更はない）。作り方と、メールが来たときにすることは `docs/operations/aws-staging-monitoring.md` の 6.4〜6.6。
