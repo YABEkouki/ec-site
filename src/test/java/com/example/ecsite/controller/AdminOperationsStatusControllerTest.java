@@ -49,7 +49,7 @@ class AdminOperationsStatusControllerTest {
                                 List.of(new OperationsStatusService.Setting("自動処理の期限からの待ち", "60m")), "最後の自動終了の受付", null, List.of(), null)),
                 List.of(new OperationsStatusService.Process(0, "決済照合の監査", "app.payment.discrepancy-audit.enabled", true, true, "PAY.JP GET",
                         List.of(), "最後の実行の開始", AT, List.of(new OperationsStatusService.Count("直近24時間の失敗・一部失敗", 0)), "/admin/payment-discrepancy-audits")),
-                runtime, new OperationsStatusService.Connection("TEST", "https://api.pay.jp", false, false), warnings, AT);
+                runtime, new OperationsStatusService.Connection("TEST", "https://api.pay.jp", false, false), warnings, List.of(), AT);
     }
 
     static final ReleaseInfoService.ReleaseInfo RELEASE = new ReleaseInfoService.ReleaseInfo(

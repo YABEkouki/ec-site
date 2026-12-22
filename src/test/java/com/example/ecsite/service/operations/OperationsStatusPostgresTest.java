@@ -58,6 +58,9 @@ class OperationsStatusPostgresTest {
         assertThat(s.warnings()).anySatisfy(w -> assertThat(w).contains("LIVE ではありません"));
         // A fresh database has never approved the Feature125 runtime.
         if (s.runtime().readable()) assertThat(s.runtime().available()).isFalse();
+        // Feature183: that is the one state alert; TEST mode is a setting and is not alerted.
+        assertThat(s.alerts()).singleElement().satisfies(a ->
+                assertThat(a.key()).isIn("F125_RUNTIME_UNAVAILABLE", "F125_RUNTIME_UNREADABLE"));
         assertThat(s.readAt()).isNotNull();
     }
 

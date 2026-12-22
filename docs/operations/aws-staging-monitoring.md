@@ -183,6 +183,7 @@ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
 
 - 通知は `ecsite-stg-alerts`。
 - 通知が来たら、ロググループで「ログイベントを検索」に `" ERROR "` と入れて、その時刻の行を見る。アプリの中の調査は、その行を Claude に渡す（お客様の個人情報やキーが含まれていないかを見てから）。
+- `OPERATIONS_ALERT` の行は、管理画面「運用の状態」の警告をアプリが知らせたもの（Feature183）。DB の再起動で Feature125 の承認が外れたときも、これで届く。対応は `docs/feature183/operations-alert.md` の「メールが来たら」。
 
 ## 7. アプリの死活（第 2 部：Route 53 のヘルスチェック）
 
