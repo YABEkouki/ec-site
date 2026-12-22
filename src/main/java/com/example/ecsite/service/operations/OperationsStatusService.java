@@ -33,8 +33,14 @@ public class OperationsStatusService {
             long openAdmissions, long unresolvedDispatches, long activeLeases) {}
     /** Feature176: {@code searchIndexing} is app.search-engines.allow-indexing (true only in production). */
     public record Connection(String mode, String apiOrigin, boolean live, boolean searchIndexing) {}
+    /**
+     * Feature183: a warning about the state of the data (not about a combination of settings). {@code key} is stable
+     * while the condition lasts; {@code message} may change (counts). OperationsAlertWatch logs these at ERROR.
+     */
+    public record Alert(String key, String message) {}
+    /** {@code alerts} is the subset of {@code warnings} that is a state, not a setting. */
     public record Status(List<Process> enabling, List<Process> alwaysOn, RuntimeStatus runtime, Connection connection,
-            List<String> warnings, LocalDateTime readAt) {}
+            List<String> warnings, List<Alert> alerts, LocalDateTime readAt) {}
 
     private final JdbcTemplate jdbc;
     private final Environment env;
@@ -51,7 +57,10 @@ public class OperationsStatusService {
         var alwaysOn = List.of(reconciliation(), discrepancyAudit());
         var runtime = runtime();
         var connection = connection();
-        return new Status(enabling, alwaysOn, runtime, connection, warnings(enabling, runtime, connection),
+        var warnings = warnings(enabling, runtime, connection);
+        return new Status(enabling, alwaysOn, runtime, connection,
+                warnings.stream().map(Warning::message).toList(),
+                warnings.stream().filter(w -> w.key() != null).map(w -> new Alert(w.key(), w.message())).toList(),
                 jdbc.queryForObject("select timezone('Asia/Tokyo', clock_timestamp())", LocalDateTime.class));
     }
 
@@ -205,38 +214,48 @@ public class OperationsStatusService {
                 flag("app.search-engines.allow-indexing", false));
     }
 
-    private static List<String> warnings(List<Process> p, RuntimeStatus runtime, Connection connection) {
-        var warnings = new ArrayList<String>();
-        if (!connection.live()) warnings.add("PAY.JP の売上確定の接続が LIVE ではありません（" + connection.mode() + "）。本番では LIVE にします。");
-        if (!runtime.readable()) warnings.add("一括編集（Feature125）の runtime の状態を読み取れません。");
+    /** {@code key} is null for a setting warning (shown on the page only), non-null for a state warning (Feature183). */
+    private record Warning(String key, String message) {}
+
+    private static List<Warning> warnings(List<Process> p, RuntimeStatus runtime, Connection connection) {
+        var warnings = new ArrayList<Warning>();
+        if (!connection.live()) warnings.add(settingWarning("PAY.JP の売上確定の接続が LIVE ではありません（" + connection.mode() + "）。本番では LIVE にします。"));
+        if (!runtime.readable()) warnings.add(new Warning("F125_RUNTIME_UNREADABLE", "一括編集（Feature125）の runtime の状態を読み取れません。"));
         else if (!runtime.available()) {
-            warnings.add("一括編集（Feature125）の runtime が使えません（" + runtime.storedState() + "）。"
+            warnings.add(new Warning("F125_RUNTIME_UNAVAILABLE", "一括編集（Feature125）の runtime が使えません（" + runtime.storedState() + "）。"
                     + (runtime.openAdmissions() > 0 ? "処理中の一括編集が " + runtime.openAdmissions() + " 件あります。" : "")
-                    + "DB の再起動のあとは承認し直します。");
-            if (p.get(4).enabled()) warnings.add("終わらなかった注文変更の自動終了は有効ですが、runtime が使えないため何もしません。");
+                    + "DB の再起動のあとは承認し直します。"));
+            if (p.get(4).enabled()) warnings.add(settingWarning("終わらなかった注文変更の自動終了は有効ですが、runtime が使えないため何もしません。"));
         }
         backlogWhileOff(warnings, p.get(1), 0, "有効にすると、作成から送る期限内のものだけが送られ、古いものは期限切れになります。");
         backlogWhileOff(warnings, p.get(6), 0, "有効にすると古い順に書き出します。");
         backlogWhileOff(warnings, p.get(7), 0, "有効にするまで出荷と売上の確定は行われません。");
         backlogWhileOff(warnings, p.get(8), 0, "PAY.JP の決済が開いたままで、照合のずれとして残ります。");
         if (p.get(8).backlog().get(1).count() > 0)
-            warnings.add("3D セキュアの失敗で取りやめた変更の決済のうち、PAY.JP が取消を受け付けなかったものが "
-                    + p.get(8).backlog().get(1).count() + " 件あります。注文詳細で確かめてください。");
+            warnings.add(new Warning("THREE_DS_FLOW_CANCEL_REJECTED", "3D セキュアの失敗で取りやめた変更の決済のうち、PAY.JP が取消を受け付けなかったものが "
+                    + p.get(8).backlog().get(1).count() + " 件あります。注文詳細で確かめてください。"));
         if (p.get(6).enabled() && !p.get(5).enabled())
-            warnings.add("倉庫ファイルの書き出しは有効ですが、14:05 の倉庫向け出力は無効です（緊急出荷の分だけを書き出します）。");
+            warnings.add(settingWarning("倉庫ファイルの書き出しは有効ですが、14:05 の倉庫向け出力は無効です（緊急出荷の分だけを書き出します）。"));
         if (p.get(7).enabled() && !p.get(6).enabled())
-            warnings.add("出荷済み CSV の取り込みは有効ですが、倉庫ファイルの書き出しは無効です。");
+            warnings.add(settingWarning("出荷済み CSV の取り込みは有効ですが、倉庫ファイルの書き出しは無効です。"));
         for (Process process : p)
-            if (process.enabled()) for (Count c : process.backlog())
-                if (c.label().contains("失敗") || c.label().contains("上限")) if (c.count() > 0)
-                    warnings.add(process.name() + "：" + c.label() + "が " + c.count() + " 件あります。");
+            if (process.enabled()) for (int i = 0; i < process.backlog().size(); i++) {
+                Count c = process.backlog().get(i);
+                if ((c.label().contains("失敗") || c.label().contains("上限")) && c.count() > 0)
+                    warnings.add(new Warning("FAILURES_" + process.variable().replace("_ENABLED", "") + "_" + i,
+                            process.name() + "：" + c.label() + "が " + c.count() + " 件あります。"));
+            }
         return List.copyOf(warnings);
     }
 
-    private static void backlogWhileOff(List<String> warnings, Process process, int index, String consequence) {
+    private static Warning settingWarning(String message) {
+        return new Warning(null, message);
+    }
+
+    private static void backlogWhileOff(List<Warning> warnings, Process process, int index, String consequence) {
         if (process.enabled() || process.backlog().isEmpty()) return;
         long waiting = process.backlog().get(index).count();
-        if (waiting > 0) warnings.add(process.name() + "は無効ですが、" + process.backlog().get(index).label() + "が " + waiting + " 件あります。" + consequence);
+        if (waiting > 0) warnings.add(settingWarning(process.name() + "は無効ですが、" + process.backlog().get(index).label() + "が " + waiting + " 件あります。" + consequence));
     }
 
     private boolean flag(String key, boolean fallback) {

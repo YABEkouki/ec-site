@@ -54,6 +54,7 @@ class OperationsStatusServiceTest {
         assertThat(s.enabling()).allSatisfy(p -> assertThat(p.enabled()).isFalse());
         assertThat(s.alwaysOn()).allSatisfy(p -> assertThat(p.enabled()).isTrue());
         assertThat(s.warnings()).isEmpty();
+        assertThat(s.alerts()).isEmpty();
         assertThat(s.readAt()).isEqualTo(NOW);
         assertThat(named(s, 2).lastActivity()).isEqualTo(NOW.minusMinutes(3));
         assertThat(named(s, 1).lastActivity()).isNull();
@@ -78,6 +79,9 @@ class OperationsStatusServiceTest {
         assertThat(named(s, 9).effect()).contains("PAY.JP POST");
         assertThat(s.warnings()).anySatisfy(w -> assertThat(w).contains("無効ですが、取消を待つ決済が 2 件"));
         assertThat(s.warnings()).anySatisfy(w -> assertThat(w).contains("受け付けなかったものが 1 件"));
+        // Feature183: work left while a process is off is a setting matter; a rejected cancel is a state.
+        assertThat(s.alerts()).extracting(OperationsStatusService.Alert::key).containsExactly("THREE_DS_FLOW_CANCEL_REJECTED");
+        assertThat(s.alerts().getFirst().message()).contains("受け付けなかったものが 1 件");
         env.setProperty("app.three-ds-flow-cancel.enabled", "true");
         counts.remove("three_ds_flow_cancellations where status='REJECTED'");
         var on = service().read();
@@ -115,6 +119,11 @@ class OperationsStatusServiceTest {
         assertThat(s.warnings()).anySatisfy(w -> assertThat(w).contains("LIVE ではありません（TEST）"))
                 .anySatisfy(w -> assertThat(w).contains("runtime が使えません（STOPPED）").contains("処理中の一括編集が 2 件"))
                 .anySatisfy(w -> assertThat(w).contains("自動終了は有効ですが、runtime が使えない"));
+        // Feature183: only the runtime state is alerted; TEST mode and the closure consequence are page-only.
+        assertThat(s.alerts()).singleElement().satisfies(a -> {
+            assertThat(a.key()).isEqualTo("F125_RUNTIME_UNAVAILABLE");
+            assertThat(a.message()).contains("runtime が使えません（STOPPED）").contains("処理中の一括編集が 2 件");
+        });
     }
 
     @Test void anUnreadableRuntimeIsAWarningNotAFailure() {
@@ -122,6 +131,7 @@ class OperationsStatusServiceTest {
         var s = service().read();
         assertThat(s.runtime().readable()).isFalse();
         assertThat(s.warnings()).anySatisfy(w -> assertThat(w).contains("runtime の状態を読み取れません"));
+        assertThat(s.alerts()).extracting(OperationsStatusService.Alert::key).containsExactly("F125_RUNTIME_UNREADABLE");
     }
 
     @Test void warnsAboutWorkWaitingForADisabledProcess() {
@@ -132,18 +142,24 @@ class OperationsStatusServiceTest {
         assertThat(s.warnings()).anySatisfy(w -> assertThat(w).startsWith("お客様への注文メールは無効ですが、送信待ち・送信中が 4 件"))
                 .anySatisfy(w -> assertThat(w).startsWith("倉庫ファイルの書き出しは無効ですが、書き出し待ちが 1 件"))
                 .anySatisfy(w -> assertThat(w).startsWith("出荷済み CSV の取り込みと出荷は無効ですが、出荷待ちが 3 件"));
+        assertThat(s.alerts()).isEmpty();
     }
 
     @Test void warnsAboutFailuresOnlyForEnabledProcesses() {
         counts.put("from customer_order_notifications where status='EXHAUSTED'", 2L);
         counts.put("from warehouse_file_outputs where state='FAILED'", 5L);
         assertThat(service().read().warnings()).noneSatisfy(w -> assertThat(w).contains("上限")).noneSatisfy(w -> assertThat(w).contains("失敗"));
+        assertThat(service().read().alerts()).isEmpty();
         env.setProperty("app.customer-notification.enabled", "true");
         env.setProperty("app.warehouse-file.enabled", "true");
         env.setProperty("app.warehouse-export.enabled", "true");
-        assertThat(service().read().warnings())
+        var s = service().read();
+        assertThat(s.warnings())
                 .anySatisfy(w -> assertThat(w).isEqualTo("お客様への注文メール：送信できず（上限）が 2 件あります。"))
                 .anySatisfy(w -> assertThat(w).isEqualTo("倉庫ファイルの書き出し：書き出しの失敗が 5 件あります。"));
+        // Feature183: the key names the process and the count, not the number, so it stays the same while it grows.
+        assertThat(s.alerts()).extracting(OperationsStatusService.Alert::key)
+                .containsExactly("FAILURES_CUSTOMER_NOTIFICATION_1", "FAILURES_WAREHOUSE_FILE_1");
     }
 
     @Test void warnsAboutAnEnablingOrderThatSkipsAStep() {
@@ -152,5 +168,6 @@ class OperationsStatusServiceTest {
         env.setProperty("app.warehouse-file.enabled", "true");
         assertThat(service().read().warnings()).anySatisfy(w -> assertThat(w).contains("14:05 の倉庫向け出力は無効です"))
                 .noneSatisfy(w -> assertThat(w).contains("倉庫ファイルの書き出しは無効です"));
+        assertThat(service().read().alerts()).isEmpty();
     }
 }
