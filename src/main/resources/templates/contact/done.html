@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>お問い合わせを受け付けました</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <header th:replace="~{fragments/header :: header}">
+    </header>
+
+    <h1>お問い合わせを受け付けました</h1>
+
+    <p id="contact-receipt" th:if="${receiptNumber}">
+        受付番号：<strong th:text="${receiptNumber}"></strong>
+    </p>
+    <p>お問い合わせありがとうございます。担当者から、入力いただいたメールアドレスへご返信します。</p>
+    <p>受け付けのメールはお送りしていません。<span th:if="${receiptNumber}">再度お問い合わせいただくときは、受付番号を添えてください。</span></p>
+
+    <p><a th:href="@{/}">トップページへ戻る</a></p>
+
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
+</body>
+
+</html>

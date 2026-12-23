@@ -53,7 +53,8 @@ public class OperationsStatusService {
     @Transactional(readOnly = true)
     public Status read() {
         var enabling = List.of(auditNotification(), customerNotification(), expiryRefresh(), unpaidClosure(),
-                changeClosure(), warehouseExport(), warehouseFile(), shipmentImport(), threeDsFlowCancel());
+                changeClosure(), warehouseExport(), warehouseFile(), shipmentImport(), threeDsFlowCancel(),
+                contactNotification());
         var alwaysOn = List.of(reconciliation(), discrepancyAudit());
         var runtime = runtime();
         var connection = connection();
@@ -172,6 +173,18 @@ public class OperationsStatusService {
                 null);
     }
 
+    /** Feature184-A. */
+    private Process contactNotification() {
+        boolean on = flag("app.contact.notification.enabled", false);
+        return new Process(10, "お問い合わせの通知メール（運用担当あて）", "CONTACT_NOTIFICATION_ENABLED", on, true, "メール",
+                List.of(new Setting("宛先", addressCount("app.contact.notification.recipients") + "件"),
+                        setting("間隔", "app.contact.notification.fixed-delay", "1m")),
+                "最後の送信", time("select max(notified_at) from contact_inquiries"),
+                List.of(count("送信待ち", "select count(*) from contact_inquiries where notification_state='PENDING'"),
+                        count("送信できず（上限）・届いたか不明", "select count(*) from contact_inquiries where notification_state in ('FAILED','UNKNOWN')")),
+                "/admin/contacts");
+    }
+
     private Process reconciliation() {
         boolean on = flag("app.payment.reconciliation.enabled", false);
         return new Process(0, "決済の照合と注文変更の後片付け", "app.payment.reconciliation.enabled", on, true, "PAY.JP GET・POST",
@@ -272,8 +285,12 @@ public class OperationsStatusService {
     }
 
     private int recipients() {
-        return (int) Arrays.stream(env.getProperty("app.payment.discrepancy-audit.notification.recipients", "").split(","))
-                .filter(s -> !s.isBlank()).count();
+        return addressCount("app.payment.discrepancy-audit.notification.recipients");
+    }
+
+    /** How many comma-separated addresses a setting has (never the addresses themselves). */
+    private int addressCount(String key) {
+        return (int) Arrays.stream(env.getProperty(key, "").split(",")).filter(s -> !s.isBlank()).count();
     }
 
     private LocalDateTime time(String sql) {

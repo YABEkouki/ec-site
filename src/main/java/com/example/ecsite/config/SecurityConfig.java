@@ -137,7 +137,10 @@ public class SecurityConfig {
                                 // Feature173: legal pages (LegalController)
                                 "/legal/**",
                                 // Feature176: RobotsController
-                                "/robots.txt")
+                                "/robots.txt",
+                                // Feature184-A: contact form for guests and members (ContactController)
+                                "/contact",
+                                "/contact/done")
                         .permitAll()
                         // Feature173-B: guests browse the top page, the catalog and the announcements (GET only).
                         // Cart, favorites, reviews and everything else stay members-only.

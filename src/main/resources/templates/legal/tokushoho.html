@@ -37,7 +37,10 @@
                 </tr>
                 <tr>
                     <th>メールアドレス</th>
-                    <td th:text="${@legalInfo.contactEmail}"></td>
+                    <td>
+                        <span th:text="${@legalInfo.contactEmail}"></span>
+                        （<a th:href="@{/contact}">お問い合わせフォーム</a>からも受け付けます）
+                    </td>
                 </tr>
                 <tr>
                     <th>販売価格</th>

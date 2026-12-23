@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>お問い合わせ</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <header th:replace="~{fragments/header :: header}">
+    </header>
+
+    <h1>お問い合わせ</h1>
+
+    <p>ご注文・商品・会員情報などについて、お気軽にお問い合わせください。担当者から、入力いただいたメールアドレスへご返信します。</p>
+    <p>ご注文についてのお問い合わせは、注文番号を添えていただくと、早くご案内できます。</p>
+
+    <div id="contact-error" th:if="${errorMessage}" class="message-error">
+        <p th:text="${errorMessage}"></p>
+    </div>
+
+    <form th:action="@{/contact}" th:object="${contactForm}" method="post" class="form-card" id="contact-form">
+
+        <div class="form-group">
+            <label for="name">お名前 <span class="required">必須</span></label>
+            <input type="text" th:field="*{name}" maxlength="100" autocomplete="name" required>
+            <span th:if="${#fields.hasErrors('name')}" th:errors="*{name}" class="field-error"></span>
+        </div>
+
+        <div class="form-group">
+            <label for="email">メールアドレス <span class="required">必須</span></label>
+            <input type="email" th:field="*{email}" maxlength="254" autocomplete="email" required>
+            <span th:if="${#fields.hasErrors('email')}" th:errors="*{email}" class="field-error"></span>
+        </div>
+
+        <div class="form-group">
+            <label for="category">お問い合わせの種類 <span class="required">必須</span></label>
+            <select th:field="*{category}" required>
+                <option value="">選んでください</option>
+                <option th:each="c : ${categories}" th:value="${c}" th:text="${c.displayName}"></option>
+            </select>
+            <span th:if="${#fields.hasErrors('category')}" th:errors="*{category}" class="field-error"></span>
+        </div>
+
+        <div class="form-group">
+            <label for="orderNumber">注文番号（ご注文についてのとき）</label>
+            <input type="text" th:field="*{orderNumber}" maxlength="18" inputmode="numeric">
+            <span th:if="${#fields.hasErrors('orderNumber')}" th:errors="*{orderNumber}" class="field-error"></span>
+        </div>
+
+        <div class="form-group">
+            <label for="body">お問い合わせの内容 <span class="required">必須</span>（2000文字まで）</label>
+            <textarea th:field="*{body}" rows="8" maxlength="2000" required></textarea>
+            <span th:if="${#fields.hasErrors('body')}" th:errors="*{body}" class="field-error"></span>
+        </div>
+
+        <!-- Feature184-A: honeypot. Hidden from people; a robot that fills it in is quietly ignored. -->
+        <div class="contact-hp" aria-hidden="true">
+            <label for="website">この欄は空のままにしてください</label>
+            <input type="text" th:field="*{website}" tabindex="-1" autocomplete="off">
+        </div>
+
+        <p class="form-note">
+            入力いただいた内容は、お問い合わせへの返信のためにだけ使います
+            （<a th:href="@{/legal/privacy}">プライバシーポリシー</a>）。
+        </p>
+
+        <button type="submit" class="button">送信する</button>
+    </form>
+
+    <footer th:replace="~{fragments/footer :: footer}"></footer>
+</body>
+
+</html>
