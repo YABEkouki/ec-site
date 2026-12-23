@@ -53,7 +53,8 @@
         <h2>8. お問い合わせ先</h2>
         <p>
             <span th:text="${@legalInfo.sellerName}"></span><br>
-            メールアドレス：<span th:text="${@legalInfo.contactEmail}"></span>
+            メールアドレス：<span th:text="${@legalInfo.contactEmail}"></span><br>
+            <a th:href="@{/contact}">お問い合わせフォーム</a>
         </p>
 
         <p class="legal-date">制定日：<span th:text="${@legalInfo.enactedDate}"></span></p>

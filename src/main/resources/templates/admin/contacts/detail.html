@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>お問い合わせ詳細</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <header th:replace="~{fragments/admin-header :: header}">
+    </header>
+
+    <h1>お問い合わせ 受付番号 <span th:text="${inquiry.id}"></span></h1>
+
+    <div id="contact-success" th:if="${successMessage}" class="message-success"><p th:text="${successMessage}"></p></div>
+    <div id="contact-error" th:if="${errorMessage}" class="message-error"><p th:text="${errorMessage}"></p></div>
+
+    <table id="contact-detail">
+        <tr><th>受付日時</th><td th:text="${#temporals.format(inquiry.receivedAt, 'yyyy-MM-dd HH:mm:ss')}"></td></tr>
+        <tr><th>種類</th><td th:text="${inquiry.category.displayName}"></td></tr>
+        <tr><th>お名前</th><td th:text="${inquiry.name}"></td></tr>
+        <tr><th>メールアドレス</th><td th:text="${inquiry.email}"></td></tr>
+        <tr>
+            <th>会員</th>
+            <td>
+                <a th:if="${inquiry.userId}" th:href="@{/admin/customers/{id}(id=${inquiry.userId})}">会員（顧客詳細）</a>
+                <span th:unless="${inquiry.userId}">ゲスト（ログインせずに送られた）</span>
+            </td>
+        </tr>
+        <tr>
+            <th>注文番号</th>
+            <td>
+                <span th:unless="${inquiry.orderNumber}">-</span>
+                <a th:if="${inquiry.orderExists}" th:href="@{/admin/orders/{id}(id=${inquiry.orderNumber})}" th:text="${inquiry.orderNumber}"></a>
+                <span th:if="${inquiry.orderNumber != null and !inquiry.orderExists}">
+                    <span th:text="${inquiry.orderNumber}"></span>（この番号の注文はありません）
+                </span>
+            </td>
+        </tr>
+        <tr>
+            <th>運用担当への通知</th>
+            <td>
+                <span th:switch="${inquiry.notificationState}">
+                    <span th:case="'SENT'">送信済み（<span th:text="${#temporals.format(inquiry.notifiedAt, 'yyyy-MM-dd HH:mm')}"></span>）</span>
+                    <span th:case="'PENDING'">送信待ち（通知が無効なときは送られません）</span>
+                    <span th:case="'FAILED'">送れなかった</span>
+                    <span th:case="'UNKNOWN'">届いたか分からない</span>
+                    <span th:case="'EXPIRED'">送らなかった（受付から時間がたっていた）</span>
+                </span>
+            </td>
+        </tr>
+    </table>
+
+    <h2>お問い合わせの内容</h2>
+    <div class="contact-body" id="contact-body" th:text="${inquiry.body}"></div>
+
+    <h2>対応状況</h2>
+    <form th:action="@{/admin/contacts/{id}(id=${inquiry.id})}" th:object="${updateForm}" method="post" class="form-card">
+        <input type="hidden" th:field="*{version}">
+
+        <div class="form-group">
+            <label for="status">対応状況</label>
+            <select th:field="*{status}">
+                <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.displayName}"></option>
+            </select>
+            <span th:if="${#fields.hasErrors('status')}" th:errors="*{status}" class="field-error"></span>
+        </div>
+
+        <div class="form-group">
+            <label for="assigneeAdminAccountId">担当者</label>
+            <select th:field="*{assigneeAdminAccountId}">
+                <option value="">（なし）</option>
+                <option th:each="a : ${admins}" th:value="${a.id}" th:text="${a.username}"></option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="staffMemo">メモ（社内用。お客様には見えません）</label>
+            <textarea th:field="*{staffMemo}" rows="5" maxlength="2000"></textarea>
+            <span th:if="${#fields.hasErrors('staffMemo')}" th:errors="*{staffMemo}" class="field-error"></span>
+        </div>
+
+        <button type="submit" class="button">保存する</button>
+    </form>
+
+    <p th:if="${inquiry.updatedBy}">
+        最後の更新：<span th:text="${#temporals.format(inquiry.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+        （<span th:text="${inquiry.updatedBy}"></span>）
+    </p>
+
+    <p><a th:href="@{/admin/contacts}">一覧へ戻る</a></p>
+</body>
+
+</html>

@@ -815,3 +815,25 @@ nav strong {
     width: auto;
     margin: 0 6px 0 0;
 }
+
+/* Feature184-A: contact form honeypot (off-screen rather than display:none, which some robots skip) */
+.contact-hp {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+.form-note {
+    font-size: 0.9em;
+    color: #555;
+}
+
+.contact-body {
+    white-space: pre-wrap;
+    word-break: break-word;
+    border: 1px solid #ddd;
+    padding: 12px;
+    background: #fafafa;
+}

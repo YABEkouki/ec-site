@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 import com.example.ecsite.exception.AnnouncementNotFoundException;
+import com.example.ecsite.exception.ContactInquiryNotFoundException;
 import com.example.ecsite.exception.CustomerNotFoundException;
 import com.example.ecsite.exception.OrderNotFoundException;
 import com.example.ecsite.exception.ProductNotFoundException;
@@ -62,6 +63,12 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public String handleAnnouncementNotFound(AnnouncementNotFoundException e) {
 
+        return "error/not_found";
+    }
+
+    @ExceptionHandler(ContactInquiryNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public String handleContactInquiryNotFound(ContactInquiryNotFoundException e) {
         return "error/not_found";
     }
 

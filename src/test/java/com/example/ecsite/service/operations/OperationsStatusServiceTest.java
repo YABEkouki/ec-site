@@ -50,7 +50,7 @@ class OperationsStatusServiceTest {
 
     @Test void everythingOffShowsTheDefaultsWithoutWarnings() {
         var s = service().read();
-        assertThat(s.enabling()).extracting(Process::order).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9);
+        assertThat(s.enabling()).extracting(Process::order).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
         assertThat(s.enabling()).allSatisfy(p -> assertThat(p.enabled()).isFalse());
         assertThat(s.alwaysOn()).allSatisfy(p -> assertThat(p.enabled()).isTrue());
         assertThat(s.warnings()).isEmpty();
@@ -160,6 +160,18 @@ class OperationsStatusServiceTest {
         // Feature183: the key names the process and the count, not the number, so it stays the same while it grows.
         assertThat(s.alerts()).extracting(OperationsStatusService.Alert::key)
                 .containsExactly("FAILURES_CUSTOMER_NOTIFICATION_1", "FAILURES_WAREHOUSE_FILE_1");
+    }
+
+    @Test void contactNoticeFailuresAreAnAlertWhileItIsOn() {
+        counts.put("from contact_inquiries where notification_state in ('FAILED','UNKNOWN')", 2L);
+        assertThat(service().read().alerts()).isEmpty();
+        env.setProperty("app.contact.notification.enabled", "true");
+        env.setProperty("app.contact.notification.recipients", "ops@example.com, second@example.com");
+        var s = service().read();
+        assertThat(named(s, 10).variable()).isEqualTo("CONTACT_NOTIFICATION_ENABLED");
+        assertThat(named(s, 10).settings()).extracting(OperationsStatusService.Setting::value).contains("2件");
+        assertThat(s.toString()).doesNotContain("example.com");
+        assertThat(s.alerts()).extracting(OperationsStatusService.Alert::key).containsExactly("FAILURES_CONTACT_NOTIFICATION_1");
     }
 
     @Test void warnsAboutAnEnablingOrderThatSkipsAStep() {
